@@ -3,6 +3,8 @@
 - **Status:** Accepted for planning baseline
 - **Date:** 2026-07-28
 
+The v1.0 connectivity target is now VPS-hosted PostgreSQL through Hyperdrive. The [VPS and Hyperdrive handoff](../deployment/vps-postgresql-hyperdrive.md) records that decision and its verification gates. The current deployed baseline still needs a verified cutover.
+
 ## Context
 
 The application runs on Cloudflare Workers and requires PostgreSQL transactions, row-level security, branching for isolated development, autoscaling and serverless connection management. Neon provides a serverless driver that can connect directly from Workers over HTTP or WebSockets and also provides pooled endpoints.

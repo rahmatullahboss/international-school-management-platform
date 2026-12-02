@@ -3,7 +3,7 @@
 **Project status:** Research and architecture documentation baseline
 **Prepared on:** 2026-07-28
 **Target product:** International, multi-tenant K–12 Student Information System (SIS) and School ERP
-**Primary deployment recommendation:** Cloudflare Workers with direct Neon Serverless PostgreSQL connections
+**v1.0 deployment target:** Cloudflare Workers with VPS-hosted PostgreSQL through Hyperdrive
 
 ## Purpose
 
@@ -13,6 +13,7 @@
 
 - [স্কুল ম্যানেজমেন্ট v1.0 — প্রথম ব্যবহারযোগ্য রিলিজ পরিকল্পনা](execution/2026-12-02-basic-v1-release-plan.md)
 - [স্কুল ম্যানেজমেন্ট v1.0 — বাস্তবায়নের Goal prompt](agent-prompts/2026-12-02-basic-v1-goal.md)
+- [VPS PostgreSQL ও Hyperdrive — রিভিউ এবং এজেন্ট হ্যান্ডঅফ](deployment/vps-postgresql-hyperdrive.md)
 
 1. [Executive summary](01-executive-summary.md)
 2. [Market and competitor research](02-market-research.md)
@@ -59,7 +60,7 @@
 
 - **Product scope:** International K–12 SIS + School ERP; higher education is not the first release target.
 - **Architecture:** Cloudflare is the edge, application, security and asynchronous platform; Neon Serverless PostgreSQL is the initial authoritative transactional database.
-- **Database connectivity:** Workers connect through `@neondatabase/serverless`; Neon pooled endpoints are used for serverless concurrency. Hyperdrive is an optional benchmarked optimization, not a baseline dependency.
+- **Database connectivity:** Current baseline code uses `@neondatabase/serverless`. The v1.0 target is `pg` over Hyperdrive to VPS-hosted PostgreSQL. See the [implementation handoff](deployment/vps-postgresql-hyperdrive.md).
 - **Application shape:** Domain-oriented modular monolith first, with asynchronous events and explicit module contracts.
 - **Tenancy:** Shared regional database with strict tenant isolation by default; dedicated database/region is available for large or regulated customers.
 - **Files:** Object storage; files are never stored as database blobs.
