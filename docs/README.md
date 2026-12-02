@@ -11,6 +11,9 @@
 
 ## Recommended reading order
 
+- [স্কুল ম্যানেজমেন্ট v1.0 — প্রথম ব্যবহারযোগ্য রিলিজ পরিকল্পনা](execution/2026-12-02-basic-v1-release-plan.md)
+- [স্কুল ম্যানেজমেন্ট v1.0 — বাস্তবায়নের Goal prompt](agent-prompts/2026-12-02-basic-v1-goal.md)
+
 1. [Executive summary](01-executive-summary.md)
 2. [Market and competitor research](02-market-research.md)
 3. [Product requirements and full feature catalog](03-product-requirements-and-feature-catalog.md)
