@@ -12,13 +12,13 @@ Package source distributions remain the authoritative location for full licence 
 | Apache-2.0 AND LGPL-3.0-or-later | 3 |
 | Apache-2.0 AND LGPL-3.0-or-later AND MIT | 1 |
 | BlueOak-1.0.0 | 2 |
-| BSD-2-Clause | 8 |
+| BSD-2-Clause | 9 |
 | BSD-3-Clause | 6 |
 | CC-BY-4.0 | 1 |
 | CC0-1.0 | 1 |
 | ISC | 12 |
 | LGPL-3.0-or-later | 10 |
-| MIT | 291 |
+| MIT | 296 |
 | MIT OR Apache-2.0 | 5 |
 | MPL-2.0 | 12 |
 
@@ -207,6 +207,8 @@ Package source distributions remain the authoritative location for full licence 
 | @types/node-fetch | 2.6.13 | MIT | yes | no |
 | @types/react | 19.2.17 | MIT | yes | no |
 | @types/react-dom | 19.2.3 | MIT | yes | no |
+| @types/whatwg-mimetype | 3.0.2 | MIT | yes | no |
+| @types/ws | 8.18.2 | MIT | yes | no |
 | @types/yargs | 17.0.24 | MIT | yes | no |
 | @types/yargs-parser | 21.0.3 | MIT | yes | no |
 | @typescript-eslint/eslint-plugin | 8.74.0 | MIT | yes | no |
@@ -241,6 +243,7 @@ Package source distributions remain the authoritative location for full licence 
 | baseline-browser-mapping | 2.11.5 | Apache-2.0 | yes | no |
 | brace-expansion | 5.1.2 | MIT | yes | no |
 | browserslist | 4.28.7 | MIT | yes | no |
+| buffer-image-size | 0.6.4 | MIT | yes | no |
 | cacheable | 2.5.0 | MIT | yes | no |
 | call-bind-apply-helpers | 1.0.2 | MIT | yes | no |
 | caniuse-lite | 1.0.30001806 | CC-BY-4.0 | yes | no |
@@ -262,6 +265,7 @@ Package source distributions remain the authoritative location for full licence 
 | dotenv | 16.3.1 | BSD-2-Clause | yes | no |
 | dunder-proto | 1.0.1 | MIT | yes | no |
 | electron-to-chromium | 1.5.396 | ISC | yes | no |
+| entities | 7.0.1 | BSD-2-Clause | yes | no |
 | error-stack-parser-es | 1.0.5 | MIT | yes | no |
 | es-define-property | 1.0.1 | MIT | yes | no |
 | es-errors | 1.3.0 | MIT | yes | no |
@@ -300,6 +304,7 @@ Package source distributions remain the authoritative location for full licence 
 | get-proto | 1.0.1 | MIT | yes | no |
 | glob-parent | 6.0.2 | ISC | yes | no |
 | gopd | 1.2.0 | MIT | yes | no |
+| happy-dom | 21.0.4 | MIT | yes | no |
 | has-flag | 4.0.0 | MIT | yes | no |
 | has-symbols | 1.1.0 | MIT | yes | no |
 | has-tostringtag | 1.0.2 | MIT | yes | no |
@@ -406,6 +411,7 @@ Package source distributions remain the authoritative location for full licence 
 | vitest | 4.1.12 | MIT | yes | no |
 | web-streams-polyfill | 4.0.0-beta.3 | MIT | yes | no |
 | webidl-conversions | 3.0.1 | BSD-2-Clause | yes | no |
+| whatwg-mimetype | 3.0.0 | MIT | yes | no |
 | whatwg-url | 5.0.0 | MIT | yes | no |
 | which | 2.0.2 | ISC | yes | no |
 | why-is-node-running | 2.3.0 | MIT | yes | no |

@@ -78,7 +78,7 @@ export function ManagementFinanceSnapshot({ href }: { href: string }): ReactElem
             'expenseMinor',
             'cashInMinor',
             'cashOutMinor',
-          ].every((k) => /^-?\\d+$/.test(String(v.totals[k as keyof Totals])))
+          ].every((k) => /^-?\d+$/.test(String(v.totals[k as keyof Totals])))
         )
           throw Error();
         if (!c.signal.aborted) setSnapshot({ reportDate: v.reportDate, totals: v.totals });

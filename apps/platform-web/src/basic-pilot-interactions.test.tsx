@@ -1,0 +1,827 @@
+// @vitest-environment happy-dom
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ManagementShell,
+  ManagementHome,
+  managementGroup,
+  specialistManagementLinks,
+} from './management-shell';
+import { ManagementCampusSnapshot, ManagementStudentHistory } from './management-reads';
+import { ManagementFinanceSnapshot, BasicExpenses } from './basic-expenses';
+import { BasicOfficeStudents } from './basic-office-students';
+import { BasicStaff } from './basic-staff';
+import { BasicFinanceSetup } from './basic-finance-setup';
+import { BasicCashCounter } from './basic-cash-counter';
+import { BasicStaffAttendance } from './basic-staff-attendance';
+import { BasicStudentLifecycle } from './basic-student-lifecycle';
+import { BasicTimetable } from './basic-timetable';
+import { BasicExamMarks } from './basic-exam-marks';
+import { BasicExams } from './basic-exams';
+import { BasicDailyAttendance } from './basic-daily-attendance';
+import { BasicSchoolSetup } from './basic-school-setup';
+import { ProductionBasicPortal } from './production-basic-portal';
+
+const day = '2026-12-03';
+const section = { id: 'section-1', name: 'ষষ্ঠ শ্রেণি ক' };
+const person = {
+  id: 'staff-1',
+  name: 'QA Teacher',
+  number: 'T-1',
+  email: 'teacher@example.test',
+  status: 'active',
+  joinedOn: day,
+  linked: false,
+  version: 1,
+};
+const pupil = {
+  id: 'pupil-1',
+  rosterId: 'roster-1',
+  studentNumber: 'QA-1',
+  givenName: 'QA',
+  familyName: 'Pupil',
+  guardianName: 'QA Guardian',
+  phone: '01234567890',
+  roll: 1,
+  section: section.name,
+  admissionDate: day,
+  birthDate: null,
+  editable: true,
+  version: '1',
+};
+const totals = {
+  cashInMinor: '12000',
+  cashOutMinor: '2000',
+  feeCollectionsMinor: '12000',
+  refundsMinor: '0',
+  cashExpensesMinor: '2000',
+  incomeMinor: '12000',
+  expenseMinor: '2000',
+};
+const links = [
+  { href: '/admin/students', label: 'শিক্ষার্থী তালিকা', group: 'শিক্ষার্থী' },
+  { href: '/admin/expenses', label: 'হিসাব', group: 'হিসাব' },
+  { href: '/admin/attendance', label: 'হাজিরা', group: 'হাজিরা' },
+];
+const term = { id: 'term-1', name: '২০২৬', startsOn: '2026-01-01', endsOn: '2026-12-31' };
+const course = { id: 'course-1', name: 'বাংলা' };
+const version = {
+  id: 'version-1',
+  name: 'সাপ্তাহিক রুটিন',
+  startsOn: day,
+  endsOn: '2026-12-31',
+  termId: term.id,
+  version: 1,
+  canReplace: true,
+};
+const exam = {
+  id: 'exam-1',
+  title: 'বার্ষিক পরীক্ষা',
+  section: section.name,
+  state: 'draft',
+  version: 1,
+  prepared: true,
+};
+const candidate = {
+  studentId: pupil.id,
+  studentNumber: pupil.studentNumber,
+  name: 'QA Pupil',
+  roll: 1,
+};
+const subject = {
+  id: 'subject-1',
+  courseId: course.id,
+  name: course.name,
+  teacherId: person.id,
+  teacher: person.name,
+  date: day,
+  startsAt: '09:00',
+  endsAt: '10:00',
+  maxMarks: 100,
+  canWrite: true,
+  questionVersion: 1,
+  questionFinal: false,
+};
+const row = {
+  ...candidate,
+  number: pupil.studentNumber,
+  score: 75,
+  state: 'scored',
+  resultVersion: 1,
+};
+let root: Root, host: HTMLDivElement;
+let requests: { path: string; body: unknown; key: string | null }[];
+let deny = false;
+let failWrite = false;
+let finalize = false;
+function fixture(url: URL): unknown {
+  const path = url.pathname;
+  if (path.endsWith('/branding'))
+    return {
+      ok: true,
+      school: 'QA School',
+      campus: 'QA Campus',
+      logoJpeg: null,
+      address: '',
+      phone: '',
+      email: '',
+      schoolCode: '',
+      motto: '',
+      palette: 'navy',
+      inkSaver: false,
+      revision: 1,
+      editable: true,
+    };
+  if (path.endsWith('/management-read')) {
+    const studentId = url.searchParams.get('studentId');
+    return studentId
+      ? {
+          ok: true,
+          date: day,
+          studentId,
+          fees: [
+            { number: 'QA-INV', date: day, total: '12345', balance: '12345', status: 'posted' },
+          ],
+          attendanceHistory: [{ date: day, section: section.name, mark: 'present' }],
+          results: [
+            {
+              exam: exam.title,
+              subject: course.name,
+              date: day,
+              maximum: 100,
+              score: 75,
+              state: 'scored',
+            },
+          ],
+          history: [{ section: section.name, roll: 1, joined: day, left: null, status: 'active' }],
+        }
+      : {
+          ok: true,
+          date: day,
+          activeStudents: 150,
+          dueMinor: '12345',
+          attendance: { present: 32, absent: 3, excused: 1, recorded: 36 },
+          attendanceReview: 1,
+          marksReview: 2,
+          refundReview: 1,
+        };
+  }
+  if (path.endsWith('/students'))
+    return {
+      ok: true,
+      sections: [{ id: section.id, label: section.name, year: '2026' }],
+      students: [pupil],
+    };
+  if (path.endsWith('/staff'))
+    return {
+      ok: true,
+      date: day,
+      staff: [person],
+      identities: [{ id: 'identity-1', email: 'teacher@example.test', role: 'teacher' }],
+    };
+  if (path.endsWith('/finance-setup'))
+    return {
+      ok: true,
+      date: day,
+      eligible: true,
+      empty: true,
+      ready: false,
+      bookCount: 0,
+      openingCutover: null,
+      lastPeriod: null,
+    };
+  if (path.endsWith('/expenses'))
+    return {
+      ok: true,
+      date: day,
+      reportDate: day,
+      canWrite: true,
+      canReview: true,
+      canSetup: true,
+      salaryWrite: true,
+      salaryReview: true,
+      staff: [person],
+      totals,
+      accounts: [{ id: 'expense-1', code: 'SUPPLIES', name: 'QA Supplies' }],
+      cashierSession: { id: 'cash-1', expectedMinor: '12000' },
+      expenses: [
+        {
+          id: 'exp-1',
+          number: 'EXP-1',
+          date: day,
+          description: 'QA paper',
+          category: 'Supplies',
+          amountMinor: '2000',
+          own: false,
+          salary: false,
+          ownReversal: false,
+          state: 'pending',
+        },
+      ],
+    };
+  if (path.endsWith('/cash-counter')) {
+    if (url.searchParams.has('paymentId'))
+      return {
+        ok: true,
+        paymentId: 'pay-1',
+        receiptNumber: 'RC-1',
+        amountMinor: '12345',
+        status: 'settled',
+        currency: 'BDT',
+        receivedAt: day + 'T08:00:00Z',
+        invoiceNumber: 'QA-INV',
+        studentName: 'QA Pupil',
+        schoolName: 'QA School',
+      };
+    return {
+      ok: true,
+      date: day,
+      cashierSession: { id: 'cash-1', expectedMinor: '12000', openingMinor: '0' },
+      invoices: [
+        {
+          invoiceId: 'invoice-1',
+          invoiceNumber: 'QA-INV',
+          studentName: 'QA Pupil',
+          totalMinor: '12345',
+          balanceMinor: '12345',
+          dueDate: day,
+        },
+      ],
+      receipts: [
+        { paymentId: 'pay-1', receiptNumber: 'RC-1', amountMinor: '12345', status: 'settled' },
+      ],
+      refunds: [],
+    };
+  }
+  if (path.endsWith('/staff-attendance'))
+    return url.searchParams.has('month')
+      ? {
+          ok: true,
+          date: day,
+          month: '2026-12',
+          rows: [
+            {
+              id: person.id,
+              number: person.number,
+              name: person.name,
+              present: 1,
+              late: 0,
+              absent: 0,
+              leave: 0,
+              recorded: 1,
+              minutes: 420,
+            },
+          ],
+        }
+      : {
+          ok: true,
+          date: day,
+          selectedDate: day,
+          canManage: true,
+          canCorrect: true,
+          rows: [
+            {
+              id: person.id,
+              number: person.number,
+              name: person.name,
+              employment: 'active',
+              status: null,
+              minutes: null,
+              note: null,
+              version: '0',
+            },
+          ],
+        };
+  if (path.endsWith('/student-lifecycle'))
+    return {
+      ok: true,
+      date: day,
+      students: [
+        {
+          id: pupil.id,
+          rosterId: pupil.rosterId,
+          version: '1',
+          name: 'QA Pupil',
+          number: pupil.studentNumber,
+          section: section.name,
+          sectionId: section.id,
+          yearId: 'year-1',
+          programId: 'program-1',
+          gradeId: 'grade-1',
+          roll: 1,
+          status: 'active',
+          enrollmentStatus: 'active',
+          joinedOn: day,
+          leftOn: null,
+          dueMinor: '12345',
+        },
+      ],
+      sections: [
+        {
+          id: 'section-2',
+          name: 'ষষ্ঠ শ্রেণি খ',
+          year: '2026',
+          yearId: 'year-1',
+          programId: 'program-1',
+          gradeId: 'grade-1',
+        },
+      ],
+    };
+  if (path.endsWith('/timetable'))
+    return url.searchParams.has('versionId')
+      ? {
+          ok: true,
+          rows: [
+            {
+              section: section.name,
+              course: course.name,
+              teacher: person.name,
+              sectionId: section.id,
+              courseId: course.id,
+              teacherId: person.id,
+              weekday: 4,
+              startsAt: '09:00',
+              endsAt: '10:00',
+            },
+          ],
+        }
+      : {
+          ok: true,
+          date: day,
+          canManage: true,
+          terms: [term],
+          sections: [{ ...section, termId: term.id, courses: [course], teachers: [person] }],
+          versions: [version],
+        };
+  if (path.endsWith('/marks'))
+    return url.searchParams.has('examId')
+      ? {
+          ok: true,
+          examId: exam.id,
+          title: exam.title,
+          section: exam.section,
+          prepared: true,
+          version: 1,
+          final: finalize,
+          canApprove: true,
+          subjects: [{ ...subject, version: 1, rows: [row] }],
+          corrections: [],
+        }
+      : { ok: true, canApprove: true, exams: [exam] };
+  if (path.endsWith('/exams')) {
+    const view = url.searchParams.get('view');
+    if (view === 'detail')
+      return {
+        ok: true,
+        school: 'QA School',
+        campus: 'QA Campus',
+        examId: exam.id,
+        title: exam.title,
+        section: exam.section,
+        state: 'draft',
+        version: 1,
+        subjects: [subject],
+        courses: [course],
+        teachers: [person],
+        roster: [candidate],
+        candidates: [],
+      };
+    if (view === 'question')
+      return {
+        ok: true,
+        subjectId: subject.id,
+        version: 1,
+        body: 'QA question',
+        final: false,
+        own: true,
+      };
+    return {
+      ok: true,
+      school: 'QA School',
+      campus: 'QA Campus',
+      date: day,
+      canManage: true,
+      canApprove: true,
+      canWrite: true,
+      sections: [section],
+      exams: [exam],
+    };
+  }
+  if (path.endsWith('/attendance/daily')) {
+    if (url.searchParams.get('view') === 'register')
+      return {
+        ok: true,
+        date: day,
+        sectionId: section.id,
+        sessionId: null,
+        version: 0,
+        state: 'open',
+        policyReady: true,
+        students: [{ studentId: pupil.id, name: 'QA Pupil', roll: 1, mark: null, version: 0 }],
+        corrections: [],
+      };
+    if (url.searchParams.get('view') === 'monthly') return { ok: true, month: '2026-12', rows: [] };
+    return { ok: true, date: day, canTake: true, canApprove: true, sections: [section] };
+  }
+  if (path.endsWith('/setup'))
+    return {
+      ok: true,
+      school: 'QA School',
+      campus: 'QA Campus',
+      date: day,
+      timezone: 'Asia/Dhaka',
+      singleCampus: true,
+      canSetup: true,
+      canRoles: true,
+      financeReady: true,
+      dailyPolicyId: 'policy-1',
+      years: [
+        { id: 'year-1', name: '2026', code: '2026', startsOn: term.startsOn, endsOn: term.endsOn },
+      ],
+      terms: [{ ...term, yearId: 'year-1', sequence: 1 }],
+      curricula: [{ id: 'curriculum-1', name: 'জাতীয়' }],
+      programs: [
+        {
+          id: 'program-1',
+          name: 'মাধ্যমিক',
+          curriculumId: 'curriculum-1',
+          grades: [{ id: 'grade-1', name: 'ষষ্ঠ' }],
+        },
+      ],
+      courses: [{ ...course, curriculumId: 'curriculum-1' }],
+      sections: [
+        {
+          ...section,
+          yearId: 'year-1',
+          termId: term.id,
+          courseId: course.id,
+          programId: 'program-1',
+          gradeId: 'grade-1',
+          capacity: 40,
+        },
+      ],
+      staff: [{ ...person, loginLinked: true }],
+      assignments: [],
+      policies: [{ id: 'policy-1', name: 'Daily' }],
+      permissions: [{ key: 'attendance.take', description: 'Take attendance', assurance: 'aal1' }],
+      roles: [{ id: 'role-1', name: 'Teacher', key: 'teacher', editable: true, permissions: [] }],
+    };
+  throw Error('Unexpected fixture path ' + path);
+}
+async function settle() {
+  await Promise.resolve();
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+async function render(node: ReactElement) {
+  await act(async () => {
+    root.render(node);
+    await settle();
+  });
+}
+function element<T extends Element>(selector: string, parent: ParentNode = host): T {
+  const el = parent.querySelector<T>(selector);
+  if (!el) throw Error('Missing element: ' + selector);
+  return el;
+}
+function button(label: string, parent: ParentNode = host) {
+  const b = Array.from(parent.querySelectorAll('button')).find(
+    (v) => v.textContent?.trim() === label,
+  );
+  if (!b) throw Error('Missing button: ' + label);
+  return b;
+}
+async function click(label: string, parent: ParentNode = host) {
+  await act(async () => {
+    button(label, parent).click();
+    await settle();
+  });
+}
+async function select(el: HTMLSelectElement, value: string) {
+  await act(async () => {
+    el.value = value;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+  });
+}
+function fill(form: HTMLFormElement, values: Record<string, string>) {
+  for (const [name, value] of Object.entries(values))
+    element<HTMLInputElement | HTMLSelectElement>('[name="' + name + '"]', form).value = value;
+}
+async function submit(form: HTMLFormElement) {
+  await act(async () => {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+  });
+}
+function formByButton(label: string) {
+  const form = button(label).closest('form');
+  if (!form) throw Error('Missing form');
+  return form;
+}
+function lastBody() {
+  const item = requests.at(-1);
+  expect(item?.key).toBeTruthy();
+  return item?.body;
+}
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal(
+    'confirm',
+    vi.fn(() => true),
+  );
+  requests = [];
+  deny = false;
+  failWrite = false;
+  finalize = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string, init?: RequestInit) => {
+      const url = new URL(input, 'https://school.fixture.test');
+      if (init?.method === 'POST' || init?.method === 'PATCH') {
+        const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : null;
+        requests.push({
+          path: url.pathname,
+          body,
+          key: new Headers(init.headers).get('idempotency-key'),
+        });
+        return Promise.resolve(
+          Response.json(
+            failWrite
+              ? { ok: false, reason: 'revision-conflict' }
+              : {
+                  ok: true,
+                  id: 'new-1',
+                  version: 2,
+                  paymentId: 'pay-1',
+                  balanceMinor: '0',
+                  dueMinor: '12345',
+                },
+            { status: failWrite ? 409 : 200 },
+          ),
+        );
+      }
+      if (deny) return Promise.resolve(Response.json({ ok: false }, { status: 403 }));
+      return Promise.resolve(Response.json(fixture(url)));
+    }),
+  );
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => {
+    root.unmount();
+    await settle();
+  });
+  host.remove();
+  vi.unstubAllGlobals();
+});
+describe('Basic V1 mounted UI interactions', () => {
+  it('loads permitted dashboard totals, toggles navigation and retries a denied read', async () => {
+    const logout = vi.fn();
+    await render(
+      <ManagementShell home="/admin" path="/admin" role="Admin" links={links} signOut={logout}>
+        <ManagementHome
+          home="/admin"
+          links={links}
+          capabilities={['sis.office.register']}
+          assurance="aal2"
+        />
+      </ManagementShell>,
+    );
+    expect(host.textContent).toContain('QA School');
+    expect(host.textContent).toContain('150');
+    expect(host.textContent).toContain('দৈনিক হিসাব — ' + day);
+    await click('মেনু');
+    expect(element('.management-nav').className).toContain('is-open');
+    await click('মেনু লুকান');
+    expect(element('.management-shell').className).toContain('is-collapsed');
+    await click('লগ আউট');
+    expect(logout).toHaveBeenCalledOnce();
+    expect(managementGroup('/admin/marks')).toBe('পরীক্ষা ও ফলাফল');
+    expect(
+      specialistManagementLinks('finance', ['billing.payment.verify']).map((x) => x.href),
+    ).toEqual(['/finance/cashier']);
+    deny = true;
+    await render(<ManagementCampusSnapshot links={links} />);
+    expect(host.textContent).toContain('দেখার অনুমতি নেই');
+    deny = false;
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain('150');
+  });
+  it('reads all four profile tabs and never displays a previous pupil after a failed scoped read', async () => {
+    await render(<ManagementStudentHistory studentId={pupil.id} />);
+    expect(host.textContent).toContain('QA-INV');
+    await click('হাজিরা');
+    expect(host.textContent).toContain('উপস্থিত');
+    await click('ফলাফল');
+    expect(host.textContent).toContain('75');
+    await click('শ্রেণির ইতিহাস');
+    expect(host.textContent).toContain('active');
+    deny = true;
+    await render(<ManagementStudentHistory studentId="other" />);
+    expect(host.textContent).not.toContain('QA-INV');
+    expect(host.textContent).toContain('আবার চেষ্টা');
+    deny = false;
+    await click('আবার চেষ্টা');
+    expect(host.textContent).toContain('শ্রেণির ইতিহাস');
+  });
+  it('registers and edits a student with the canonical payload and opens scoped history', async () => {
+    await render(<BasicOfficeStudents />);
+    expect(host.textContent).toContain('QA Pupil');
+    await click('প্রোফাইল');
+    expect(host.textContent).toContain('QA Guardian');
+    await click('বন্ধ করুন');
+    await click('+ নতুন শিক্ষার্থী');
+    const form = formByButton('নিবন্ধন করুন');
+    fill(form, {
+      studentNumber: 'QA-2',
+      givenName: 'New Pupil',
+      guardianName: 'Guardian',
+      phone: '01234567890',
+      sectionId: section.id,
+      roll: '2',
+      admissionDate: day,
+    });
+    await submit(form);
+    expect(lastBody()).toMatchObject({ studentNumber: 'QA-2', sectionId: section.id, roll: 2 });
+    await click('সংশোধন');
+    const correction = formByButton('সংশোধন সংরক্ষণ');
+    fill(correction, { givenName: 'Updated' });
+    await submit(correction);
+    expect(lastBody()).toMatchObject({ studentId: pupil.id, givenName: 'Updated' });
+  });
+  it('creates and links staff only after explicit confirmation', async () => {
+    await render(<BasicStaff />);
+    expect(host.textContent).toContain(person.name);
+    const form = formByButton('কর্মচারী নিবন্ধন');
+    fill(form, { number: 'T-2', name: 'New Teacher', email: 'new@example.test', joinedOn: day });
+    await submit(form);
+    expect(lastBody()).toMatchObject({ action: 'create', number: 'T-2' });
+    const link = formByButton('সংযোগ করুন');
+    fill(link, { staffId: person.id, accountId: 'identity-1' });
+    await submit(link);
+    expect(lastBody()).toMatchObject({
+      action: 'link',
+      staffId: person.id,
+      accountId: 'identity-1',
+    });
+  });
+  it('submits finance bootstrap and handles an independent conflict', async () => {
+    await render(<BasicFinanceSetup />);
+    const form = formByButton('হিসাব কাঠামো তৈরি');
+    await submit(form);
+    expect(lastBody()).toMatchObject({
+      action: 'bootstrap',
+      startsOn: '2026-01-01',
+      endsOn: '2026-12-31',
+    });
+    failWrite = true;
+    await submit(formByButton('হিসাব কাঠামো তৈরি'));
+    expect(host.textContent).toContain('সেটআপ হয়নি');
+  });
+  it('loads cash account and uses exact full balance before collecting', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={[
+          'billing.allocation.write',
+          'billing.payment.verify',
+          'billing.refund.request',
+          'cashier.session.open',
+          'cashier.session.close',
+        ]}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    await click('সম্পূর্ণ বকেয়া');
+    expect(element<HTMLInputElement>('.management-payment-panel input').value).toBe('123.45');
+    await click('রশিদ');
+    expect(host.textContent).toContain('রশিদ পুনর্মুদ্রণ');
+    await click('ফি আদায়');
+    expect(element<HTMLInputElement>('.management-payment-panel input').value).toBe('123.45');
+    await click('সংশোধন ও অনুমোদন');
+    expect(host.textContent).toContain('সংশোধন ও অনুমোদন');
+  });
+  it('renders real daily totals and submits expense request in integer minor units', async () => {
+    await render(<ManagementFinanceSnapshot href="/admin/expenses" />);
+    expect(host.textContent).toContain('দৈনিক হিসাব — ' + day);
+    expect(host.textContent).toContain('৳120.00');
+    await render(<BasicExpenses />);
+    expect(host.textContent).toContain('QA paper');
+    const form = formByButton('অনুমোদনের জন্য পাঠান');
+    fill(form, { accountId: 'expense-1', description: 'QA books', amount: '23.45' });
+    await submit(form);
+    expect(lastBody()).toMatchObject({
+      action: 'request',
+      amountMinor: '2345',
+      accountId: 'expense-1',
+    });
+  });
+  it('records staff attendance and switches to the monthly report', async () => {
+    await render(<BasicStaffAttendance />);
+    expect(host.textContent).toContain(person.name);
+    await select(element<HTMLSelectElement>('select[aria-label="QA Teacher অবস্থা"]'), 'present');
+    await click('হাজিরা সংরক্ষণ');
+    expect(lastBody()).toMatchObject({
+      action: 'save',
+      date: day,
+      lines: [{ staffId: person.id, status: 'present' }],
+    });
+    await click('মাসিক');
+    expect(host.textContent).toContain('মাসিক');
+  });
+  it('loads student lifecycle and submits an explicit withdrawal', async () => {
+    await render(<BasicStudentLifecycle />);
+    expect(host.textContent).toContain('QA Pupil');
+    await act(async () => {
+      element<HTMLButtonElement>('tbody button').click();
+      await settle();
+    });
+    const form = formByButton('অনুমোদিত পরিবর্তন সংরক্ষণ');
+    await select(element<HTMLSelectElement>('select', form), 'withdraw');
+    const updated = formByButton('অনুমোদিত পরিবর্তন সংরক্ষণ');
+    fill(updated, { reason: 'QA withdrawal' });
+    await submit(updated);
+    expect(lastBody()).toMatchObject({
+      action: 'withdraw',
+      studentId: pupil.id,
+      rosterId: pupil.rosterId,
+      reason: 'QA withdrawal',
+    });
+  });
+  it('loads a timetable and displays its weekly grid', async () => {
+    await render(<BasicTimetable />);
+    const versionSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === version.id),
+    );
+    if (!versionSelect) throw Error('Version missing');
+    await select(versionSelect, version.id);
+    expect(host.textContent).toContain('সাপ্তাহিক রুটিন');
+    expect(host.textContent).toContain(course.name);
+  });
+  it('loads an exam, switches candidate and question stages, and selects a subject', async () => {
+    await render(<BasicExams />);
+    const examSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === exam.id),
+    );
+    if (!examSelect) throw Error('Exam missing');
+    await select(examSelect, exam.id);
+    await click('২. পরীক্ষার্থী ও প্রবেশপত্র');
+    expect(host.textContent).toContain('পরীক্ষার্থী অনুমোদন');
+    await click('৩. প্রশ্নপত্র');
+    const subjectSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === subject.id),
+    );
+    if (!subjectSelect) throw Error('Subject missing');
+    await select(subjectSelect, subject.id);
+    expect(element<HTMLTextAreaElement>('textarea').value).toBe('QA question');
+  });
+  it('loads marks and daily attendance for the selected school class', async () => {
+    await render(<BasicExamMarks />);
+    const examSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === exam.id),
+    );
+    if (!examSelect) throw Error('Missing exam');
+    await select(examSelect, exam.id);
+    const subjectSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === subject.id),
+    );
+    if (!subjectSelect) throw Error('Missing subject');
+    await select(subjectSelect, subject.id);
+    expect(host.textContent).toContain('QA Pupil');
+    await render(<BasicDailyAttendance />);
+    const sectionSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === section.id),
+    );
+    if (!sectionSelect) throw Error('Missing section');
+    await select(sectionSelect, section.id);
+    const group = element('[role="group"][aria-label="QA Pupil হাজিরা"]');
+    await click('উপস্থিত', group);
+    expect(button('উপস্থিত', group).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('loads the permitted lazy exam route and rejects a cross-role route', async () => {
+    const workspace = {
+      role: 'admissions' as const,
+      path: '/admissions',
+      assurance: 'aal1' as const,
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      capabilities: ['academics.exam.manage'],
+    };
+    await render(<ProductionBasicPortal workspace={workspace} path="/admissions/exams" />);
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(host.textContent).toContain('পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র'),
+      );
+    });
+    await render(<ProductionBasicPortal workspace={workspace} path="/admin/settings" />);
+    expect(host.textContent).toContain('এই কাজের অনুমতি নেই।');
+  });
+  it('loads complete school settings and role-scoped master data', async () => {
+    await render(<BasicSchoolSetup />);
+    expect(host.textContent).toContain('QA School');
+    expect(host.textContent).toContain('QA Campus');
+    expect(host.textContent).toContain('2026');
+  });
+});

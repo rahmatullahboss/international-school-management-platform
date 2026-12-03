@@ -57,7 +57,8 @@ describe('Production Basic V1 role navigation', () => {
     const html = renderToStaticMarkup(
       <ProductionBasicPortal workspace={office} path="/admissions/exams" />,
     );
-    expect(html).toContain('পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র');
+    expect(html).toContain('/admissions/exams');
+    expect(html).not.toContain('এই কাজের অনুমতি নেই।');
   });
 });
 

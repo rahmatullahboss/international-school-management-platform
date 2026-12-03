@@ -3452,6 +3452,44 @@
     },
     {
       "type": "library",
+      "name": "@types/whatwg-mimetype",
+      "version": "3.0.2",
+      "purl": "pkg:npm/%40types/whatwg-mimetype@3.0.2",
+      "bom-ref": "pkg:npm/%40types/whatwg-mimetype@3.0.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@types/ws",
+      "version": "8.18.2",
+      "purl": "pkg:npm/%40types/ws@8.18.2",
+      "bom-ref": "pkg:npm/%40types/ws@8.18.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "@types/yargs",
       "version": "17.0.24",
       "purl": "pkg:npm/%40types/yargs@17.0.24",
@@ -4098,6 +4136,25 @@
     },
     {
       "type": "library",
+      "name": "buffer-image-size",
+      "version": "0.6.4",
+      "purl": "pkg:npm/buffer-image-size@0.6.4",
+      "bom-ref": "pkg:npm/buffer-image-size@0.6.4",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "cacheable",
       "version": "2.5.0",
       "purl": "pkg:npm/cacheable@2.5.0",
@@ -4486,6 +4543,25 @@
       "licenses": [
         {
           "expression": "ISC"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "entities",
+      "version": "7.0.1",
+      "purl": "pkg:npm/entities@7.0.1",
+      "bom-ref": "pkg:npm/entities@7.0.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "BSD-2-Clause"
         }
       ],
       "properties": [
@@ -5204,6 +5280,25 @@
       "version": "1.2.0",
       "purl": "pkg:npm/gopd@1.2.0",
       "bom-ref": "pkg:npm/gopd@1.2.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "happy-dom",
+      "version": "21.0.4",
+      "purl": "pkg:npm/happy-dom@21.0.4",
+      "bom-ref": "pkg:npm/happy-dom@21.0.4",
       "scope": "required",
       "licenses": [
         {
@@ -7222,6 +7317,25 @@
       "licenses": [
         {
           "expression": "BSD-2-Clause"
+        }
+      ],
+      "properties": [
+        {
+          "name": "school:development-only",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "whatwg-mimetype",
+      "version": "3.0.0",
+      "purl": "pkg:npm/whatwg-mimetype@3.0.0",
+      "bom-ref": "pkg:npm/whatwg-mimetype@3.0.0",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT"
         }
       ],
       "properties": [

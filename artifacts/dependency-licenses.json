@@ -1454,6 +1454,22 @@
       "purl": "pkg:npm/%40types/react-dom@19.2.3"
     },
     {
+      "name": "@types/whatwg-mimetype",
+      "version": "3.0.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/whatwg-mimetype@3.0.2"
+    },
+    {
+      "name": "@types/ws",
+      "version": "8.18.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/ws@8.18.2"
+    },
+    {
       "name": "@types/yargs",
       "version": "17.0.24",
       "license": "MIT",
@@ -1726,6 +1742,14 @@
       "purl": "pkg:npm/browserslist@4.28.7"
     },
     {
+      "name": "buffer-image-size",
+      "version": "0.6.4",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/buffer-image-size@0.6.4"
+    },
+    {
       "name": "cacheable",
       "version": "2.5.0",
       "license": "MIT",
@@ -1892,6 +1916,14 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/electron-to-chromium@1.5.396"
+    },
+    {
+      "name": "entities",
+      "version": "7.0.1",
+      "license": "BSD-2-Clause",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/entities@7.0.1"
     },
     {
       "name": "error-stack-parser-es",
@@ -2196,6 +2228,14 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/gopd@1.2.0"
+    },
+    {
+      "name": "happy-dom",
+      "version": "21.0.4",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/happy-dom@21.0.4"
     },
     {
       "name": "has-flag",
@@ -3044,6 +3084,14 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/webidl-conversions@3.0.1"
+    },
+    {
+      "name": "whatwg-mimetype",
+      "version": "3.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/whatwg-mimetype@3.0.0"
     },
     {
       "name": "whatwg-url",
