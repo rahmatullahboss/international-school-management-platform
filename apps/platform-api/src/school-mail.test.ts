@@ -32,7 +32,7 @@ describe('school transactional mail', () => {
     });
     expect(transport).toHaveBeenCalledWith('https://api.resend.com/emails', {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: {
         Authorization: 'Bearer fixture',
         'Content-Type': 'application/json',
@@ -58,6 +58,17 @@ describe('school transactional mail', () => {
     } finally {
       vi.stubGlobal('fetch', original);
     }
+  });
+
+  it('rejects a provider redirect without following it', async () => {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(null, { status: 307, headers: { Location: 'https://example.com/redirect' } }),
+    );
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+      ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: 307,
+    });
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0]?.[1]?.redirect).toBe('manual');
   });
 
   it('rejects recipient injection before contacting Resend', async () => {
