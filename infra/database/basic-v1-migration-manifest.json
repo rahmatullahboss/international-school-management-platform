@@ -147,6 +147,12 @@
       "id": "202612020024_BASIC-24_management_reads",
       "stream": "BASIC-24",
       "path": "infra/database/post-integration-migrations/202612020024_BASIC-24_management_reads.sql"
+    },
+    {
+      "order": 25,
+      "id": "202612030001_AUTH-09_native_school_owner",
+      "stream": "AUTH-09",
+      "path": "infra/database/post-integration-migrations/202612030001_AUTH-09_native_school_owner.sql"
     }
   ]
 }
