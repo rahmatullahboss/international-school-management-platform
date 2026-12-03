@@ -157,6 +157,17 @@ describe('non-production entry bootstrap', () => {
 });
 
 describe('production entry bootstrap', () => {
+  it('renders public marketing at root without querying the school session', async () => {
+    installBrowser('/');
+    gatewayMocks.isProductionWebHost.mockReturnValue(true);
+    await importEntry();
+    await vi.waitFor(() => expect(rootMocks.render).toHaveBeenCalledOnce());
+    const html = renderedHtml();
+    expect(html).toContain('এক প্ল্যাটফর্মে পুরো স্কুল পরিচালনা।');
+    expect(html).toContain('href="/login"');
+    expect(gatewayMocks.resolveProductionWorkspace).not.toHaveBeenCalled();
+    expect(gatewayMocks.mountProductionGate).not.toHaveBeenCalled();
+  });
   it('fails closed through the production gate when workspace resolution is not current', async () => {
     installBrowser('/admin');
     gatewayMocks.isProductionWebHost.mockReturnValue(true);
@@ -170,8 +181,8 @@ describe('production entry bootstrap', () => {
     expect(operatorMocks.mountProductionOperatorPortal).not.toHaveBeenCalled();
   });
 
-  it('redirects the production root to the resolved authorized workspace', async () => {
-    const browser = installBrowser('/');
+  it.each(['/app', '/login'])('redirects %s to the resolved authorized workspace', async (path) => {
+    const browser = installBrowser(path);
     gatewayMocks.isProductionWebHost.mockReturnValue(true);
     gatewayMocks.resolveProductionWorkspace.mockResolvedValue({
       state: 'current',
