@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
+import { schoolSetupDefaults, singleChoice, subjectPresets } from './school-setup-defaults';
 const endpoint = '/auth/v1/school/setup';
 type Action =
   | 'profile'
@@ -75,15 +76,17 @@ function Choice({
   name,
   label,
   items,
+  autoSelect = false,
 }: {
   name: string;
   label: string;
   items: readonly Option[];
+  autoSelect?: boolean;
 }): ReactElement {
   return (
     <label>
       {label}
-      <select name={name} required defaultValue="">
+      <select name={name} required defaultValue={autoSelect ? singleChoice(items) : ""} key={autoSelect ? singleChoice(items) : name}>
         <option value="">নির্বাচন করুন</option>
         {items.map((o) => (
           <option key={o.id} value={o.id}>
@@ -94,21 +97,21 @@ function Choice({
     </label>
   );
 }
-function CodeName({ nameLabel = 'নাম' }: { nameLabel?: string }): ReactElement {
+function CodeName({ nameLabel = 'নাম', defaults }: { nameLabel?: string; defaults?: {code:string;name:string} | undefined }): ReactElement {
   return (
     <>
       <label>
         কোড
-        <input name="code" required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}" />
+        <input name="code" defaultValue={defaults?.code ?? ""} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}" />
       </label>
       <label>
         {nameLabel}
-        <input name="name" required maxLength={160} />
+        <input name="name" defaultValue={defaults?.name ?? ""} required maxLength={160} />
       </label>
     </>
   );
 }
-function Dates({ today, end = true }: { today: string; end?: boolean }): ReactElement {
+function Dates({ today, end = true, endsOn = '' }: { today: string; end?: boolean; endsOn?: string }): ReactElement {
   return (
     <>
       <label>
@@ -118,11 +121,23 @@ function Dates({ today, end = true }: { today: string; end?: boolean }): ReactEl
       {end ? (
         <label>
           শেষ তারিখ
-          <input name="endsOn" type="date" required />
+          <input name="endsOn" type="date" defaultValue={endsOn} required />
         </label>
       ) : null}
     </>
   );
+}
+function CoursePreset({first}: {first:boolean}): ReactElement {
+  const [code,setCode]=useState(first?'BN':'');
+  const [name,setName]=useState(first?'বাংলা':'');
+  return <>
+    <label>বিষয়ের প্রস্তাবিত তালিকা<select value="" onChange={e=>{
+      const item=subjectPresets.find(p=>p.code===e.target.value);
+      if(item){setCode(item.code);setName(item.name);}
+    }}><option value="">বিষয় নির্বাচন করুন / নিজে লিখুন</option>{subjectPresets.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+    <label>কোড<input name="code" value={code} onChange={e=>setCode(e.target.value)} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}"/></label>
+    <label>বিষয়ের নাম<input name="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={160}/></label>
+  </>;
 }
 function GradeChoice({ programs }: { programs: Setup['programs'] }): ReactElement {
   return (
@@ -250,6 +265,7 @@ export function BasicSchoolSetup(): ReactElement {
   }
   const send = (action: Action, payload: Record<string, unknown>) =>
     void execute(JSON.stringify({ action, ...payload }));
+  const defaults = data ? schoolSetupDefaults(data.date,data.years,data.terms.length) : undefined;
   const disabled = pending || !!retry.current;
   const sharedDisabled = disabled || !data?.singleCampus;
   const role = data?.roles.find((r) => r.id === roleId);
@@ -367,8 +383,8 @@ export function BasicSchoolSetup(): ReactElement {
                     'নতুন শিক্ষাবর্ষ',
                     'year',
                     <>
-                      <CodeName />
-                      <Dates today={data.date} />
+                      <CodeName defaults={defaults?.year} />
+                      <Dates today={defaults?.year?.startsOn ?? data.date} endsOn={defaults?.year?.endsOn ?? ''} />
                     </>,
                   )}
                   {form(
@@ -395,7 +411,7 @@ export function BasicSchoolSetup(): ReactElement {
                     'পাঠ্যক্রম',
                     'curriculum',
                     <>
-                      <CodeName />
+                      <CodeName defaults={data.curricula.length === 0 ? defaults?.curriculum : undefined} />
                       <Dates today={data.date} end={false} />
                     </>,
                   )}
@@ -403,11 +419,11 @@ export function BasicSchoolSetup(): ReactElement {
                     'প্রোগ্রাম ও শ্রেণি',
                     'program',
                     <>
-                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
-                      <CodeName />
+                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} autoSelect />
+                      <CodeName defaults={data.programs.length === 0 ? defaults?.program : undefined} />
                       <label>
                         শ্রেণিগুলো (কমা দিয়ে লিখুন)
-                        <input name="grades" placeholder="6, 7, 8" maxLength={819} required />
+                        <input name="grades" defaultValue={data.programs.length === 0 ? defaults?.program.grades : ""} placeholder="6, 7, 8" maxLength={819} required />
                       </label>
                     </>,
                   )}
@@ -415,8 +431,8 @@ export function BasicSchoolSetup(): ReactElement {
                     'বিষয়',
                     'course',
                     <>
-                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
-                      <CodeName nameLabel="বিষয়ের নাম" />
+                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} autoSelect />
+                      <CoursePreset first={data.courses.length === 0} />
                     </>,
                   )}
                   {form(
@@ -533,14 +549,14 @@ export function BasicSchoolSetup(): ReactElement {
                   {form(
                     'বিদ্যমান হাজিরা নীতি নির্বাচন',
                     'policy-select',
-                    <Choice name="policyId" label="নীতি" items={data.policies} />,
+                    <Choice name="policyId" label="নীতি" items={data.policies} autoSelect />,
                     false,
                   )}
                   {form(
                     'নতুন দৈনিক হাজিরা নীতি তৈরি',
                     'policy',
                     <>
-                      <CodeName nameLabel="সংস্করণ" />
+                      <CodeName nameLabel="সংস্করণ" defaults={data.policies.length === 0 ? defaults?.policy : undefined} />
                       <p>উপস্থিত, অনুপস্থিত ও ছুটি — এই তিনটি দৈনিক চিহ্ন থাকবে।</p>
                     </>,
                   )}
