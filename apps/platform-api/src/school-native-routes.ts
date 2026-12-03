@@ -119,7 +119,9 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       const action=field(input,'action');
       if(action==='status') return json({enabled:!!row.mfa_envelope});
       if(!['begin','enable'].includes(action)||row.mfa_envelope) return error('invalid-request',400);
-      if(!(await verifySchoolPassword(field(input,'password'),row.password_hash))) return error('invalid-credentials',401);
+      const credentials=await db.query<CredentialRow>('SELECT * FROM iam.school_native_lookup($1::text)',[row.email]);
+      const current=credentials.length===1?credentials[0]:undefined;
+      if(!(await verifySchoolPassword(field(input,'password'),current?.password_hash))||!current||current.disabled||current.mfa_envelope||current.password_hash!==row.password_hash) return error('invalid-credentials',401);
       if(action==='begin') {
         const secret=createSchoolMfaSecret();
         return json({secret,envelope:sealSchoolMfa(secret,mfaKey,row.email)});
