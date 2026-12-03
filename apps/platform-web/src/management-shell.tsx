@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { brandLogo, usePrintBrand } from './basic-school-branding';
 import { ManagementFinanceSnapshot } from './basic-expenses';
 import { ManagementCampusSnapshot } from './management-reads';
+import { SchoolSetupChecklist } from './school-setup-checklist';
 import './management-shell.css';
 
 export interface ManagementLink {
@@ -145,6 +146,7 @@ export function ManagementHome({
       ) ? (
         <ManagementCampusSnapshot links={allowed} />
       ) : null}
+      {home === '/admin' && capabilities.includes('school.basic.setup') && allowed.some(link=>link.href==='/admin/settings') ? <SchoolSetupChecklist allowed={allowed.map(link=>link.href)} /> : null}
       {finance ? <ManagementFinanceSnapshot href={finance.href} setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href} /> : null}
       {allowed.length ? (
         groupOrder.map((group) => {
