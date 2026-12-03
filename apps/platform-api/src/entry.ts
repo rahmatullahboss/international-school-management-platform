@@ -1,4 +1,5 @@
 import coreWorkerModule from './index.js';
+import { resolveDatabaseTransport } from './database-transport.js';
 import { handleAuthLoginRequest, type AuthLoginBindings } from './auth-login-routes.js';
 import { handlePilotOperatorRequest, type PilotOperatorBindings } from './pilot-operator-api.js';
 import {
@@ -36,6 +37,10 @@ interface WorkerEnvironment
     ProductionOperatorWorkQueueBindings,
     ProductionOperatorRouteReadBindings {
   readonly APP_REGION: string;
+  readonly DATABASE_TRANSPORT?: string;
+  readonly DATABASE_HYPERDRIVE?: unknown;
+  readonly PROJECTION_HYPERDRIVE?: unknown;
+  readonly RUNTIME_PROJECTION_DATABASE_URL?: string;
   readonly [key: string]: unknown;
 }
 
@@ -63,6 +68,7 @@ const worker = {
     executionContext: ExecutionContext,
   ): Promise<Response> {
     try {
+      environment = resolveDatabaseTransport(environment);
       const rateLimitResponse = await enforceProductionPreAuthRateLimit(request, environment);
       if (rateLimitResponse !== undefined) return rateLimitResponse;
 
@@ -108,7 +114,11 @@ const worker = {
     environment: WorkerEnvironment,
     executionContext: ExecutionContext,
   ): void | Promise<void> {
-    return coreWorker.scheduled?.(controller, environment, executionContext);
+    return coreWorker.scheduled?.(
+      controller,
+      resolveDatabaseTransport(environment),
+      executionContext,
+    );
   },
 };
 

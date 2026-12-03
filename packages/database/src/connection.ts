@@ -1,4 +1,4 @@
-import { Pool, neon } from '@neondatabase/serverless';
+import { Client, Pool } from 'pg';
 
 export interface HttpDatabase {
   query<Row extends Record<string, unknown> = Record<string, unknown>>(
@@ -26,13 +26,36 @@ export interface TransactionPool {
 export type TransactionPoolFactory = (connectionString: string) => TransactionPool;
 
 function defaultHttpFactory(connectionString: string): HttpQueryFunction {
-  return neon(connectionString);
+  return {
+    async query(statement, parameters = []) {
+      // Hyperdrive pools origin connections. Never keep a socket across Worker requests.
+      const client = new Client({ connectionString, connectionTimeoutMillis: 10_000 });
+      try {
+        await client.connect();
+        const result = await client.query<Record<string, unknown>>(statement, [...parameters]);
+        return result.rows;
+      } finally {
+        await client.end();
+      }
+    },
+  };
 }
 
 function defaultPoolFactory(connectionString: string): TransactionPool {
-  return new Pool({ connectionString });
+  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000 });
+  return {
+    async connect() {
+      const client = await pool.connect();
+      return {
+        query: (statement, parameters = []) => client.query(statement, [...parameters]),
+        release: () => client.release(),
+      };
+    },
+    end: () => pool.end(),
+  };
 }
 
+/** Historical API name retained for existing application call sites; transport is standard PostgreSQL. */
 export function createHttpDatabase(
   connectionString: string,
   factory: HttpQueryFactory = defaultHttpFactory,
@@ -46,6 +69,7 @@ export function createHttpDatabase(
   };
 }
 
+/** Historical API name retained for compatibility; uses one PostgreSQL connection per transaction. */
 export async function withWebSocketTransaction<Result>(
   connectionString: string,
   operation: (client: TransactionClient) => Promise<Result>,
@@ -70,3 +94,7 @@ export async function withWebSocketTransaction<Result>(
     await pool.end();
   }
 }
+
+export const createPostgresDatabase = createHttpDatabase;
+export const withPostgresTransaction = withWebSocketTransaction;
+export type PostgresDatabase = HttpDatabase;

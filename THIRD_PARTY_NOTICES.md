@@ -16,9 +16,9 @@ Package source distributions remain the authoritative location for full licence 
 | BSD-3-Clause | 6 |
 | CC-BY-4.0 | 1 |
 | CC0-1.0 | 1 |
-| ISC | 12 |
+| ISC | 14 |
 | LGPL-3.0-or-later | 10 |
-| MIT | 296 |
+| MIT | 308 |
 | MIT OR Apache-2.0 | 5 |
 | MPL-2.0 | 12 |
 
@@ -142,7 +142,6 @@ Package source distributions remain the authoritative location for full licence 
 | @keyv/bigmap | 1.3.1 | MIT | yes | no |
 | @keyv/serialize | 1.1.1 | MIT | yes | no |
 | @napi-rs/wasm-runtime | 1.1.6 | MIT | yes | yes |
-| @neondatabase/serverless | 1.1.0 | MIT | no | no |
 | @oxc-project/types | 0.139.0 | MIT | yes | no |
 | @playwright/test | 1.62.1 | Apache-2.0 | yes | no |
 | @poppinss/colors | 4.1.6 | MIT | yes | no |
@@ -205,6 +204,7 @@ Package source distributions remain the authoritative location for full licence 
 | @types/json-schema | 7.0.15 | MIT | yes | no |
 | @types/node | 26.1.2 | MIT | yes | no |
 | @types/node-fetch | 2.6.13 | MIT | yes | no |
+| @types/pg | 8.23.1 | MIT | yes | no |
 | @types/react | 19.2.17 | MIT | yes | no |
 | @types/react-dom | 19.2.3 | MIT | yes | no |
 | @types/whatwg-mimetype | 3.0.2 | MIT | yes | no |
@@ -365,11 +365,23 @@ Package source distributions remain the authoritative location for full licence 
 | path-key | 3.1.1 | MIT | yes | no |
 | path-to-regexp | 6.3.0 | MIT | yes | no |
 | pathe | 2.0.3 | MIT | yes | no |
+| pg | 8.23.1 | MIT | no | no |
+| pg-cloudflare | 1.4.1 | MIT | no | yes |
+| pg-connection-string | 2.14.1 | MIT | no | no |
+| pg-int8 | 1.0.1 | ISC | no | no |
+| pg-pool | 3.14.0 | MIT | no | no |
+| pg-protocol | 1.16.1 | MIT | no | no |
+| pg-types | 2.2.0 | MIT | no | no |
+| pgpass | 1.0.5 | MIT | no | no |
 | picocolors | 1.1.1 | ISC | yes | no |
 | picomatch | 4.0.5 | MIT | yes | no |
 | playwright | 1.62.1 | Apache-2.0 | yes | no |
 | playwright-core | 1.62.1 | Apache-2.0 | yes | no |
 | postcss | 8.5.23 | MIT | yes | no |
+| postgres-array | 2.0.0 | MIT | no | no |
+| postgres-bytea | 1.0.1 | MIT | no | no |
+| postgres-date | 1.0.7 | MIT | no | no |
+| postgres-interval | 1.2.0 | MIT | no | no |
 | prelude-ls | 1.2.1 | MIT | yes | no |
 | prettier | 3.9.6 | MIT | yes | no |
 | punycode | 2.3.1 | MIT | yes | no |
@@ -388,6 +400,7 @@ Package source distributions remain the authoritative location for full licence 
 | shebang-regex | 3.0.0 | MIT | yes | no |
 | siginfo | 2.0.0 | ISC | yes | no |
 | source-map-js | 1.2.2 | BSD-3-Clause | yes | no |
+| split2 | 4.2.0 | ISC | no | no |
 | stackback | 0.0.2 | MIT | yes | no |
 | std-env | 4.3.0 | MIT | yes | no |
 | supports-color | 7.2.0 | MIT | yes | no |
@@ -420,6 +433,7 @@ Package source distributions remain the authoritative location for full licence 
 | wrangler | 4.170.0 | MIT OR Apache-2.0 | yes | no |
 | wrangler/node_modules/fsevents | 2.3.3 | MIT | yes | yes |
 | ws | 8.23.1 | MIT | yes | no |
+| xtend | 4.0.2 | MIT | no | no |
 | yallist | 3.1.1 | ISC | yes | no |
 | yocto-queue | 0.1.0 | MIT | yes | no |
 | youch | 4.1.0-beta.10 | MIT | yes | no |
