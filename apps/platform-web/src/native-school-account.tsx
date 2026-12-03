@@ -1,0 +1,76 @@
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
+
+type Fields = Record<string, string>;
+
+async function post(action: string, fields: Fields): Promise<Record<string, unknown>> {
+  const response = await fetch(`/auth/v1/native/${action}`, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields),
+  });
+  if (!response.ok) throw new Error(response.status === 429 ? 'Too many requests. Try again later.' : 'Request could not be completed. Check your details or try again.');
+  return await response.json() as Record<string, unknown>;
+}
+
+export function NativeSchoolAccount({ signup, token }: { signup: boolean; token?: string }): ReactElement {
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [secret,setSecret]=useState('');
+  const [created,setCreated]=useState(false);
+  useEffect(()=>{
+    if (!token) return;
+    let active=true;
+    setBusy(true);
+    void post('enrollment',{token}).then(value=>{
+      if(active && typeof value.secret==='string') setSecret(value.secret);
+    }).catch(()=>{if(active)setMessage('Verification link is invalid or expired. Request a new link.');})
+      .finally(()=>{if(active)setBusy(false);});
+    return ()=>{active=false;};
+  },[token]);
+  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if(busy) return;
+    const fields=Object.fromEntries(Array.from(new FormData(event.currentTarget),([name,value])=>[name,String(value)]));
+    setBusy(true);setMessage('');
+    try {
+      if(token) {
+        await post('complete',{token,password:fields.password??'',code:fields.code??''});
+        setSecret('');setCreated(true);setMessage('Account created. Sign in using your authenticator’s next code.');
+      } else if(signup) {
+        await post('signup',fields);
+        setMessage('If this address is eligible, a verification link will arrive by email. Check your inbox and spam folder.');
+      } else {
+        await post('login',fields);
+        window.location.assign('/app');
+      }
+    } catch(error) { setMessage(error instanceof Error?error.message:'Request failed.'); }
+    finally {setBusy(false);}
+  }
+  return (
+    <div className="school-native-account">
+      {created ? <a className="school-login-primary" href="/login">Sign in / লগইন করুন</a> :
+      <form onSubmit={event=>void submit(event)} className="school-native-form">
+        {token ? <>
+          <p>Authenticator app-এ নিচের setup key যোগ করুন। এটি কাউকে শেয়ার করবেন না।</p>
+          {secret && <code className="school-native-key">{secret}</code>}
+          <label>নতুন পাসওয়ার্ড / Password<input type="password" name="password" autoComplete="new-password" minLength={15} maxLength={256} required /></label>
+          <label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required /></label>
+        </> : <>
+          {signup && <>
+            <label>School name / স্কুলের নাম<input name="schoolName" autoComplete="organization" required maxLength={160}/></label>
+            <label>Owner name / মালিকের নাম<input name="ownerName" autoComplete="name" required maxLength={160}/></label>
+          </>}
+          <label>Email / ইমেইল<input type="email" name="email" autoComplete="username" required maxLength={254}/></label>
+          {!signup && <>
+            <label>Password / পাসওয়ার্ড<input type="password" name="password" autoComplete="current-password" required maxLength={256}/></label>
+            <label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required/></label>
+          </>}
+        </>}
+        <button className="school-login-primary" type="submit" disabled={busy || (!!token&&!secret)}>
+          {busy?'Processing…':token?'Create verified account':signup?'Send verification email':'Sign in'}
+        </button>
+      </form>}
+      {message&&<p className="school-login-status" role="status">{message}</p>}
+      {!token&&!created&&<a className="school-login-home" href={signup?'/login':'/signup'}>{signup?'Already have an account? Sign in':'Create School Account / নতুন স্কুল নিবন্ধন'}</a>}
+    </div>
+  );
+}
