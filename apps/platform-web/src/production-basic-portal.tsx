@@ -200,7 +200,7 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/invitations') ? (
       <SchoolStaffInvitations />
     ) : path.endsWith('/staff') ? (
-      <BasicStaff />
+      <BasicStaff assurance={workspace.assurance} />
     ) : path.endsWith('/attendance') ? (
       <BasicDailyAttendance />
     ) : path.endsWith('/exams') ? (
