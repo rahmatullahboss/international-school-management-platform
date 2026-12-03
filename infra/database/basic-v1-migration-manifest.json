@@ -183,6 +183,12 @@
       "id": "202612030006_AUTH-14_staff_login_reactivation",
       "stream": "AUTH-14",
       "path": "infra/database/post-integration-migrations/202612030006_AUTH-14_staff_login_reactivation.sql"
+    },
+    {
+      "order": 31,
+      "id": "202612030007_AUTH-15_school_role_creation",
+      "stream": "AUTH-15",
+      "path": "infra/database/post-integration-migrations/202612030007_AUTH-15_school_role_creation.sql"
     }
   ]
 }
