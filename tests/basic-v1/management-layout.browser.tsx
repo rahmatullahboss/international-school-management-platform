@@ -123,6 +123,8 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     ];
     let role: 'admin' | 'finance' = 'admin';
     const errors: string[] = [];
+    let releaseAttendance: (() => void) | undefined;
+    let holdAttendance: Promise<void> | undefined;
     let workspaceRequests = 0;
     let documentRequests = 0;
     page.on('request', (request) => {
@@ -263,8 +265,10 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       if (url.pathname === '/auth/v1/attendance/daily') {
         if (route.request().method() !== 'GET') throw Error('unexpected write');
         const view = url.searchParams.get('view');
-        if (view === 'sections')
+        if (view === 'sections') {
+          if (holdAttendance) await holdAttendance;
           return json({ ok: true, date: day, canTake: true, canApprove: true, sections: [branch] });
+        }
         if (view === 'register')
           return json({
             ok: true,
@@ -315,7 +319,22 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.locator('.management-nav').isVisible()).toBe(false);
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     expect(await page.locator('.management-nav').isVisible()).toBe(true);
-    await page.locator('.management-nav a[href="/admin/students"]').click();
+    const search = page.getByRole('searchbox', { name: 'কাজ খুঁজুন' });
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await search.fill('not-a-module');
+    expect(await page.getByText('কোনো কাজ পাওয়া যায়নি').isVisible()).toBe(true);
+    await search.press('Escape');
+    expect(await page.locator('.management-nav').isVisible()).toBe(false);
+    expect(
+      await page
+        .getByRole('button', { name: 'মেনু', exact: true })
+        .evaluate((el) => el === document.activeElement),
+    ).toBe(true);
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await search.fill('STUDENTS');
+    expect(await page.locator('.management-nav a[href="/admin/students"]').isVisible()).toBe(true);
+    expect(await page.locator('.management-nav a[href="/admin/attendance"]').count()).toBe(0);
+    await search.press('Enter');
     await page
       .getByRole('table', { name: 'শিক্ষার্থী তালিকা' })
       .getByRole('cell', { name: /পরীক্ষামূলক শিক্ষার্থী/ })
@@ -360,7 +379,27 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     );
     expect(overflow).toBe(false);
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    holdAttendance = new Promise<void>((resolve) => {
+      releaseAttendance = resolve;
+    });
+    const attendanceRequest = page.waitForRequest(
+      (request) =>
+        request.url().includes('/auth/v1/attendance/daily') &&
+        request.url().includes('view=sections'),
+    );
     await page.locator('.management-nav a[href="/admin/attendance"]').click();
+    await attendanceRequest;
+    try {
+      expect(await page.locator('.management-topbar').isVisible()).toBe(true);
+      expect(await page.getByRole('button', { name: 'মেনু', exact: true }).isEnabled()).toBe(true);
+      expect(
+        await page.locator('.management-content').evaluate((el) => el === document.activeElement),
+      ).toBe(true);
+      expect(await page.getByRole('table', { name: 'শিক্ষার্থী তালিকা' }).count()).toBe(0);
+    } finally {
+      releaseAttendance?.();
+      holdAttendance = undefined;
+    }
     expect(documentRequests).toBe(1);
     expect(workspaceRequests).toBe(1);
     const marks = page.getByRole('group', { name: 'পরীক্ষামূলক শিক্ষার্থী হাজিরা' });
@@ -383,7 +422,10 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     ).toBe('true');
     await marks.getByRole('button', { name: 'চিহ্নিত হয়নি', exact: true }).click();
     expect(await page.getByRole('button', { name: 'হাজিরা জমা দিন' }).isDisabled()).toBe(true);
-    await page.goto('https://' + host + '/admin/exams');
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/admin/exams"]').click();
+    expect(documentRequests).toBe(1);
+    expect(workspaceRequests).toBe(1);
     await page
       .locator('.basic-exam-workspace select')
       .filter({ has: page.locator('option[value="exam-1"]') })
@@ -409,6 +451,16 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await amount.inputValue()).toBe('123.45');
     await page.getByRole('button', { name: 'সংশোধন ও অনুমোদন', exact: true }).click();
     expect(await page.getByRole('heading', { name: 'সংশোধন ও অনুমোদন' }).isVisible()).toBe(true);
+    const beforeDocuments = documentRequests;
+    const beforeWorkspaces = workspaceRequests;
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/finance"]').click();
+    await page.getByRole('heading', { name: 'স্কুল কার্যক্রম' }).waitFor();
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/finance/cashier"]').click();
+    await page.getByRole('button', { name: 'নগদ', exact: true }).waitFor();
+    expect(documentRequests).toBe(beforeDocuments);
+    expect(workspaceRequests).toBe(beforeWorkspaces);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

@@ -1029,3 +1029,27 @@
     display: none !important;
   }
 }
+
+@media screen {
+  .management-nav-results {
+    margin: 8px 12px;
+    color: #42556c;
+    font-size: 13px;
+  }
+  .management-shell :focus-visible {
+    scroll-margin-block: 90px 12px;
+  }
+  .management-skip {
+    position: fixed;
+  }
+  .management-nav {
+    scroll-padding-block: 12px;
+  }
+}
+@media screen and (max-width: 767px) {
+  .management-nav.is-open {
+    max-height: min(65vh, 100dvh - 80px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

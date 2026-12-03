@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { brandLogo, usePrintBrand } from './basic-school-branding';
 import { ManagementFinanceSnapshot } from './management-finance-snapshot';
 import {
@@ -46,10 +46,19 @@ export function ManagementShell({
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+  const mobileMenuRef = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const { brand, refresh } = usePrintBrand();
   const scope = useScopedQueryClient();
   const prefetch = () => {
-    if (prefetchSummary && scope.shared && scope.enabled)
+    if (
+      prefetchSummary &&
+      scope.shared &&
+      scope.enabled &&
+      navigator.onLine &&
+      !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+    )
       prefetchCampusSummary(scope.client, scope.epoch);
   };
   useEffect(() => {
@@ -61,6 +70,24 @@ export function ManagementShell({
     setOpen(false);
     setQuery('');
   }, [path]);
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+  const search = query.normalize('NFKC').trim().toLocaleLowerCase();
+  const matches = links.filter(
+    (link) =>
+      link.href !== home &&
+      (!search ||
+        (link.label + ' ' + link.group + ' ' + link.href.replaceAll('-', ' '))
+          .normalize('NFKC')
+          .toLocaleLowerCase()
+          .includes(search)),
+  );
+  const closeMobile = () => {
+    setOpen(false);
+    setQuery('');
+    mobileMenuRef.current?.focus();
+  };
   const palette = brand?.palette ?? 'navy';
   const logo = brandLogo(brand);
   const current = links.find((link) => link.href === path);
@@ -76,6 +103,7 @@ export function ManagementShell({
       <header className="management-topbar">
         <button
           className="management-menu"
+          ref={mobileMenuRef}
           type="button"
           aria-controls="management-navigation"
           aria-expanded={open}
@@ -116,6 +144,13 @@ export function ManagementShell({
       </header>
       <nav
         id="management-navigation"
+        ref={navRef}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && open) {
+            event.preventDefault();
+            closeMobile();
+          }
+        }}
         className={'management-nav' + (open ? ' is-open' : '')}
         aria-label="অনুমোদিত কাজ"
       >
@@ -123,6 +158,16 @@ export function ManagementShell({
           কাজ খুঁজুন
           <input
             type="search"
+            ref={searchRef}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Enter' && search && matches.length === 1) {
+                event.preventDefault();
+                Array.from(navRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? [])
+                  .find((link) => link.getAttribute('href') === matches[0]?.href)
+                  ?.click();
+              }
+            }}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="মেনু খুঁজুন"
@@ -137,13 +182,15 @@ export function ManagementShell({
           ড্যাশবোর্ড
         </a>
         <a href="/account-security">অ্যাকাউন্ট নিরাপত্তা</a>
+        {search ? (
+          <p className="management-nav-results" role="status">
+            {matches.length
+              ? matches.length.toLocaleString('bn-BD') + 'টি কাজ পাওয়া গেছে'
+              : 'কোনো কাজ পাওয়া যায়নি'}
+          </p>
+        ) : null}
         {groupOrder.map((group) => {
-          const items = links.filter(
-            (link) =>
-              link.group === group &&
-              link.href !== home &&
-              (!query.trim() || (link.label + ' ' + group).includes(query.trim())),
-          );
+          const items = matches.filter((link) => link.group === group);
           return items.length ? (
             <div key={group} className="management-nav-group">
               <p>
@@ -155,6 +202,17 @@ export function ManagementShell({
                   key={link.href}
                   href={link.href}
                   aria-current={path === link.href ? 'page' : undefined}
+                  onClick={(event) => {
+                    if (
+                      open &&
+                      path === link.href &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.shiftKey &&
+                      !event.altKey
+                    )
+                      closeMobile();
+                  }}
                 >
                   {link.label}
                 </a>

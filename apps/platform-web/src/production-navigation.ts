@@ -80,7 +80,12 @@ export function useProductionNavigation(
       const target = internalWorkspaceTarget(anchor, new URL(window.location.href), allowed);
       if (!target) return;
       event.preventDefault();
-      if (target.pathname === window.location.pathname && !window.location.search) return;
+      if (
+        target.pathname === window.location.pathname &&
+        !window.location.search &&
+        !window.location.hash
+      )
+        return;
       preload(target.pathname);
       window.history.pushState(null, '', target.pathname);
       // Commit the path immediately. A cold module uses only the task-region fallback;
