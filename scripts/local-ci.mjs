@@ -71,7 +71,30 @@ function webPlan(quick) {
       ],
       { cwd: 'apps/platform-web', requires: ['build'] },
     ),
-    npm('browser-regression', 'test:browser', [], { requires: ['build'] }),
+    // Each existing browser suite runs serially: no CPU-sized Chromium fan-out.
+    ...['platform', 'sis', 'finance'].map((suite) =>
+      npm('browser-' + suite, 'test:browser:' + suite, ['--', '--workers=1', '--retries=0'], {
+        requires: ['build'],
+      }),
+    ),
+    step(
+      'browser-integrations',
+      'npm',
+      [
+        'run',
+        'test:browser',
+        '--workspace=@school/integrations',
+        '--',
+        '--workers=1',
+        '--retries=0',
+      ],
+      { requires: ['build'] },
+    ),
+    ...['student-support', 'experience'].map((suite) =>
+      npm('browser-' + suite, 'test:browser:' + suite, ['--', '--workers=1', '--retries=0'], {
+        requires: ['build'],
+      }),
+    ),
     ...(existsSync(resolve(root, 'tests/basic-v1/vitest.management.config.ts')) ||
     existsSync(resolve(root, 'apps/platform-web/src/management-shell.tsx'))
       ? [
