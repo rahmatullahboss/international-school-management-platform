@@ -232,7 +232,7 @@ async function bootstrapProduction(): Promise<void> {
   }
   if (['admin', 'teacher', 'admissions', 'finance'].includes(workspace.role)) {
     const basic = await import('./production-basic-portal');
-    if (basic.isBasicProductionPath(workspace, normalizedPath)) {
+    if (basic.canUseManagementShell(workspace, normalizedPath)) {
       basic.mountProductionBasicPortal(workspace, normalizedPath);
       return;
     }
