@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { ProductionBasicPortal, isBasicProductionPath } from './production-basic-portal';
+import { specialistManagementLinks } from './management-shell';
 import type { ProductionWorkspace } from './production-gateway';
 const workspace = (
   role: ProductionWorkspace['role'],
@@ -85,5 +86,15 @@ describe('specialist navigation across Basic and operator routes', () => {
       expect(html).toContain('/finance/staff-attendance');
       expect(html).not.toContain('/finance/reconciliation');
     }
+  });
+});
+
+describe('least privilege cashier navigation',()=>{
+  it('shows the canonical cash counter without exposing expenses, salary or role setup',()=>{
+    const grants=['billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close'];
+    const cashier=workspace('finance',grants,'aal1');
+    expect(specialistManagementLinks('finance',grants).map(link=>link.href)).toEqual(['/finance/cashier']);
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={cashier} path="/finance/expenses"/>)).toContain('এই কাজের অনুমতি নেই।');
+    expect(isBasicProductionPath(cashier,'/admin/settings')).toBe(false);
   });
 });
