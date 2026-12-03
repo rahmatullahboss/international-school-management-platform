@@ -5,7 +5,8 @@ import './pilot.css';
 import './styles.css';
 import './school-login.css';
 
-export const PRODUCTION_WEB_HOST =
+export const PRODUCTION_WEB_HOST = 'school.ozzyl.com';
+const LEGACY_PRODUCTION_WEB_HOST =
   'international-school-platform-web-production.rahmatullahzisan.workers.dev';
 
 type ProductionRole =
@@ -58,7 +59,8 @@ function isWorkspaceResponse(value: unknown): value is WorkspaceResponse {
 }
 
 export function isProductionWebHost(): boolean {
-  return window.location.hostname === PRODUCTION_WEB_HOST;
+  const hostname = window.location.hostname;
+  return hostname === PRODUCTION_WEB_HOST || hostname === LEGACY_PRODUCTION_WEB_HOST;
 }
 
 export async function resolveProductionWorkspace(): Promise<
