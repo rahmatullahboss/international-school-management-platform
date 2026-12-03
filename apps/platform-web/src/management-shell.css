@@ -676,3 +676,13 @@
   .management-quick-grid a { padding: 8px; min-height: 48px; font-size: 13px; }
 }
 @media screen and (max-width: 340px) { .management-quick-grid { grid-template-columns: 1fr; } }
+
+.management-setup-checklist ol { margin: 0; padding: 0; list-style: none; }
+.management-setup-checklist li { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; align-items: center; padding: 7px 0; border-top: 1px solid var(--mg-border); }
+.management-setup-checklist li a { color: var(--mg-primary); }
+.management-setup-checklist li span { color: #536675; font-size: 12px; }
+.school-invitation-form { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 10px; align-items: end; }
+.school-invitation-form label { display:grid; gap: 4px; min-width:0; }
+.school-invitation-form :is(input,select) { width:100%; min-height:44px; font:inherit; padding:8px; border:1px solid var(--mg-border); border-radius:6px; background:#fff; }
+.school-role-preview { grid-column: 1/-1; margin: 0; color:#536675; }
+.school-invitation-form button[type='submit'] { grid-column:1/-1; justify-self:start; min-height:44px; }
