@@ -9,6 +9,8 @@ import {
   writeFileSync,
   existsSync,
   readFileSync,
+  realpathSync,
+  renameSync,
 } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,6 +219,22 @@ const profile = process.argv.find((a) => a.startsWith('--profile='))?.slice(10) 
 if (!['quick', 'web', 'mobile', 'all'].includes(profile))
   throw new Error('Use --profile=quick|web|mobile|all');
 const allowDirty = process.argv.includes('--allow-dirty');
+const resumeId = process.argv.find((a) => a.startsWith('--resume='))?.slice(9);
+const maxArg = process.argv.find((a) => a.startsWith('--max-gates='))?.slice(12);
+const maxGates = maxArg === undefined ? Infinity : Number(maxArg);
+if (
+  maxArg !== undefined &&
+  (!/^\d+$/.test(maxArg) || !Number.isSafeInteger(maxGates) || maxGates < 1)
+)
+  throw Error('Invalid --max-gates');
+if (
+  (resumeId || maxArg) &&
+  (allowDirty ||
+    profile === 'quick' ||
+    process.argv.includes('--reuse-deps') ||
+    process.argv.some((a) => a.startsWith('--gate=')))
+)
+  throw Error('Resumable local CI requires a clean full-profile run with frozen dependencies.');
 const requestedGates = process.argv.filter((a) => a.startsWith('--gate=')).map((a) => a.slice(7));
 if (requestedGates.length && !allowDirty)
   throw new Error('--gate requires --allow-dirty; selected checks are diagnostic only.');
@@ -249,15 +267,52 @@ if (dirtyBefore && !allowDirty)
   throw new Error('Use a clean exact-commit checkout; --allow-dirty is diagnostic only.');
 const logRoot = resolve(root, '.tmp', 'local-ci');
 mkdirSync(logRoot, { recursive: true, mode: 0o700 });
-const directory = mkdtempSync(resolve(logRoot, head.slice(0, 12) + '-'));
-const startedAt = new Date().toISOString();
-const results = [];
 const lockSha256 = createHash('sha256')
   .update(readFileSync(resolve(root, 'package-lock.json')))
   .digest('hex');
+const planSha256 = createHash('sha256').update(JSON.stringify(steps)).digest('hex');
+const hashFile = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+let directory, startedAt, results;
+if (resumeId) {
+  if (!new RegExp('^' + head.slice(0, 12) + '-[A-Za-z0-9]+$').test(resumeId))
+    throw Error('Invalid resume ID');
+  directory = resolve(logRoot, resumeId);
+  if (realpathSync(directory) !== directory) throw Error('Invalid resume directory');
+  const receipt = JSON.parse(readFileSync(resolve(directory, 'receipt.json'), 'utf8'));
+  if (
+    receipt.schemaVersion !== 2 ||
+    receipt.status !== 'PAUSED' ||
+    receipt.head !== head ||
+    receipt.profile !== profile ||
+    receipt.lockSha256 !== lockSha256 ||
+    receipt.planSha256 !== planSha256 ||
+    receipt.dirtyBefore !== false ||
+    receipt.dirtyAfter !== false ||
+    receipt.sameHead !== true ||
+    receipt.frozenInstall !== (profile === 'mobile' ? null : install) ||
+    JSON.stringify(receipt.plannedGates) !== JSON.stringify(steps.map((s) => s.id)) ||
+    !Array.isArray(receipt.results) ||
+    receipt.results.length >= steps.length ||
+    !receipt.results.every(
+      (result, i) =>
+        result.id === steps[i].id &&
+        result.status === 'PASS' &&
+        result.exitCode === 0 &&
+        result.log === result.id + '.log' &&
+        result.logSha256 === hashFile(resolve(directory, result.log)),
+    )
+  )
+    throw Error('Resume receipt failed exact-SHA, plan, or evidence verification');
+  startedAt = receipt.startedAt;
+  results = receipt.results;
+} else {
+  directory = mkdtempSync(resolve(logRoot, head.slice(0, 12) + '-'));
+  startedAt = new Date().toISOString();
+  results = [];
+}
 function checkpoint(status, dirtyAfter = null, sameHead = null) {
   const receipt = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     head,
     profile,
     status,
@@ -266,6 +321,7 @@ function checkpoint(status, dirtyAfter = null, sameHead = null) {
     sameHead,
     frozenInstall: profile === 'mobile' ? null : install,
     lockSha256,
+    planSha256,
     startedAt,
     updatedAt: new Date().toISOString(),
     plannedGates: steps.map((s) => s.id),
@@ -273,9 +329,9 @@ function checkpoint(status, dirtyAfter = null, sameHead = null) {
     productionAdmission: 'NOT_VERIFIED',
     externalLiveNeon: 'NOT_RUN_LOCAL_ONLY',
   };
-  writeFileSync(resolve(directory, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n', {
-    mode: 0o600,
-  });
+  const temporary = resolve(directory, 'receipt.tmp');
+  writeFileSync(temporary, JSON.stringify(receipt, null, 2) + '\n', { mode: 0o600 });
+  renameSync(temporary, resolve(directory, 'receipt.json'));
 }
 checkpoint('RUNNING');
 const safeEnv = { ...process.env, CI: 'true' };
@@ -288,7 +344,9 @@ for (const key of Object.keys(safeEnv)) {
   )
     delete safeEnv[key];
 }
-for (const s of steps) {
+const initialCompleted = results.length;
+for (const s of steps.slice(initialCompleted)) {
+  if (results.length - initialCompleted >= maxGates) break;
   if (s.requires?.some((id) => results.find((r) => r.id === id)?.status !== 'PASS')) {
     results.push({ id: s.id, status: 'BLOCKED', reason: 'prerequisite failed' });
     checkpoint('RUNNING');
@@ -323,18 +381,21 @@ for (const s of steps) {
     signal: result.signal,
     durationMs: Date.now() - begin,
     log: s.id + '.log',
+    logSha256: hashFile(log),
   });
   checkpoint('RUNNING');
   console.log(status + ' ' + s.id + ' (' + results.at(-1).durationMs + ' ms)');
 }
 const sameHead = git(['rev-parse', 'HEAD']) === head;
 const dirtyAfter = !sameHead || git(['status', '--porcelain=v1', '--untracked-files=all']) !== '';
-const status = decision({
+const complete = results.length === steps.length;
+const baseStatus = decision({
   profile,
   dirtyBefore: dirtyBefore || allowDirty || (!install && profile !== 'mobile'),
   dirtyAfter,
   results,
 });
+const status = !complete && baseStatus === 'LOCAL_PASS' ? 'PAUSED' : baseStatus;
 checkpoint(status, dirtyAfter, sameHead);
 console.log(
   JSON.stringify({
@@ -342,8 +403,16 @@ console.log(
     head,
     receipt: resolve(directory, 'receipt.json'),
     pass: results.filter((r) => r.status === 'PASS').length,
-    total: results.length,
+    total: steps.length,
+    completed: results.length,
+    ...(status === 'PAUSED' ? { resumeId: directory.split('/').at(-1) } : {}),
   }),
 );
 process.exitCode =
-  status === 'FAIL' ? 1 : status === 'DIAGNOSTIC_ONLY' && profile !== 'quick' ? 2 : 0;
+  status === 'FAIL'
+    ? 1
+    : status === 'PAUSED'
+      ? 3
+      : status === 'DIAGNOSTIC_ONLY' && profile !== 'quick'
+        ? 2
+        : 0;
