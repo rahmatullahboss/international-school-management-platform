@@ -159,6 +159,12 @@
       "id": "202612030002_AUTH-10_native_staff_invitation",
       "stream": "AUTH-10",
       "path": "infra/database/post-integration-migrations/202612030002_AUTH-10_native_staff_invitation.sql"
+    },
+    {
+      "order": 27,
+      "id": "202612030003_AUTH-11_native_password_reset",
+      "stream": "AUTH-11",
+      "path": "infra/database/post-integration-migrations/202612030003_AUTH-11_native_password_reset.sql"
     }
   ]
 }
