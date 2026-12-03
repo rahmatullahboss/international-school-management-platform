@@ -123,13 +123,17 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     ];
     let role: 'admin' | 'finance' = 'admin';
     const errors: string[] = [];
+    let workspaceRequests = 0;
+    let documentRequests = 0;
+    page.on('request', (request) => { if (request.resourceType() === 'document') documentRequests++; });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.hostname !== host) return route.abort();
       const json = (body: unknown) =>
         route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
-      if (url.pathname === '/auth/v1/workspace')
+      if (url.pathname === '/auth/v1/workspace') {
+        workspaceRequests++;
         return json({
           schemaVersion: 1,
           workspace: {
@@ -155,6 +159,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                   ],
           },
         });
+      }
       if (url.pathname === '/auth/v1/school/management-read') {
         if (route.request().method() !== 'GET') throw Error('unexpected management mutation');
         const studentId = url.searchParams.get('studentId');
@@ -313,6 +318,15 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       .getByRole('table', { name: 'শিক্ষার্থী তালিকা' })
       .getByRole('cell', { name: /পরীক্ষামূলক শিক্ষার্থী/ })
       .waitFor();
+    expect(documentRequests).toBe(1);
+    expect(workspaceRequests).toBe(1);
+    expect(await page.locator('.management-nav').isVisible()).toBe(false);
+    await page.goBack();
+    await page.getByRole('heading', { name: 'স্কুল কার্যক্রম' }).waitFor();
+    await page.goForward();
+    await page.getByRole('table', { name: 'শিক্ষার্থী তালিকা' }).waitFor();
+    expect(documentRequests).toBe(1);
+    expect(workspaceRequests).toBe(1);
     await page.getByRole('button', { name: 'প্রোফাইল', exact: true }).click();
     expect(await page.locator('.management-profile').isVisible()).toBe(true);
     expect(await page.locator('.management-profile').getByText('01234567890').isVisible()).toBe(
@@ -345,6 +359,8 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(overflow).toBe(false);
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     await page.locator('.management-nav a[href="/admin/attendance"]').click();
+    expect(documentRequests).toBe(1);
+    expect(workspaceRequests).toBe(1);
     const marks = page.getByRole('group', { name: 'পরীক্ষামূলক শিক্ষার্থী হাজিরা' });
     await marks.getByRole('button', { name: 'উপস্থিত', exact: true }).click();
     expect(
