@@ -202,6 +202,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
     if(path==='/auth/v1/native/login') {
       const auth=new DurableAuthStore(db);
       let schools: unknown;
+      let admitted: {subject:string;hash:string;envelope:string;counter:number}|undefined;
       const tenantId=field(input,'tenantId');
       const campusId=field(input,'campusId');
       const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -216,10 +217,16 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
         verifyMfa:async (credential,email,code,now,consume)=>{
           if(!credential.mfaEnvelope) return false;
           const counter=matchSchoolMfaCounter(openSchoolMfa(credential.mfaEnvelope,mfaKey,email),code,now);
-          return counter!==undefined&&Number.isSafeInteger(credential.lastMfaCounter)&&counter>credential.lastMfaCounter!&&(!consume||await bool(db,'SELECT iam.school_native_consume_mfa($1,$2) AS value',[credential.subject,counter]));
+          if(counter===undefined||!Number.isSafeInteger(credential.lastMfaCounter)||counter<=credential.lastMfaCounter!) return false;
+          if(consume) admitted={subject:credential.subject,hash:credential.passwordHash,envelope:credential.mfaEnvelope,counter};
+          return true;
         },
         resolveMembership:(identity,selection)=>auth.resolveMembership(identity,selection),
-        registerSession:claims=>auth.registerSession(claims),
+        registerSession:async claims=>{
+          if(!admitted) return false;
+          const rows=await db.query<Row>('SELECT iam.school_native_admit_session($1,$2,$3,$4,$5::uuid,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid[],to_timestamp($11::double precision),to_timestamp($12::double precision)) AS value',[admitted.subject,admitted.hash,admitted.envelope,admitted.counter,claims.sessionId,claims.principalId,claims.tenantId,claims.membershipId,claims.campusId??null,[...claims.roleIds],claims.issuedAt,claims.expiresAt]);
+          return rows.length===1&&rows[0]?.value===true;
+        },
       });
       if(!result.ok&&result.code==='selection-required') return json({selectionRequired:true,schools:Array.isArray(schools)?schools.filter((item:unknown)=>typeof item==='object'&&item!==null&&'tenantId' in item&&result.options.some(option=>option.tenantId===item.tenantId)):[]});
       return result.ok?json({authenticated:true},200,{'set-cookie':result.setCookie}):error(result.code,result.code==='unavailable'?503:401);
