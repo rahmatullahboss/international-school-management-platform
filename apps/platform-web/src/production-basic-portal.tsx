@@ -1,50 +1,62 @@
-import { StrictMode, Suspense, lazy, type ReactElement } from 'react';
+import { StrictMode, Suspense, lazy, useMemo, type ComponentType, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
+import { useProductionNavigation } from './production-navigation';
 import {
   ManagementShell,
   ManagementHome,
   managementGroup,
   specialistManagementLinks,
 } from './management-shell';
-const BasicDailyAttendance = lazy(() =>
+const preloaders = new Map<string, () => Promise<unknown>>();
+function lazyTask<T extends ComponentType<any>>(key: string, load: () => Promise<{ default: T }>) {
+  let pending: ReturnType<typeof load> | undefined;
+  const prepare = () => pending ??= load().catch((error: unknown) => { pending = undefined; throw error; });
+  preloaders.set(key, prepare);
+  return lazy(prepare);
+}
+function preloadTask(path: string) {
+  const key = path.split('/').pop();
+  if (key) void preloaders.get(key === 'refunds' ? 'cashier' : key)?.().catch(() => undefined);
+}
+const BasicDailyAttendance = lazyTask('attendance', () =>
   import('./basic-daily-attendance').then((module) => ({ default: module.BasicDailyAttendance })),
 );
-const BasicExams = lazy(() =>
+const BasicExams = lazyTask('exams', () =>
   import('./basic-exams').then((module) => ({ default: module.BasicExams })),
 );
-const BasicSchoolSetup = lazy(() =>
+const BasicSchoolSetup = lazyTask('settings', () =>
   import('./basic-school-setup').then((module) => ({ default: module.BasicSchoolSetup })),
 );
-const BasicFinanceSetup = lazy(() =>
+const BasicFinanceSetup = lazyTask('finance-setup', () =>
   import('./basic-finance-setup').then((module) => ({ default: module.BasicFinanceSetup })),
 );
-const SchoolStaffInvitations = lazy(() => import('./school-staff-invitations').then(module => ({ default: module.SchoolStaffInvitations })));
-const BasicStaff = lazy(() =>
+const SchoolStaffInvitations = lazyTask('invitations', () => import('./school-staff-invitations').then(module => ({ default: module.SchoolStaffInvitations })));
+const BasicStaff = lazyTask('staff', () =>
   import('./basic-staff').then((module) => ({ default: module.BasicStaff })),
 );
-const BasicExamMarks = lazy(() =>
+const BasicExamMarks = lazyTask('marks', () =>
   import('./basic-exam-marks').then((module) => ({ default: module.BasicExamMarks })),
 );
-const BasicTimetable = lazy(() =>
+const BasicTimetable = lazyTask('timetable', () =>
   import('./basic-timetable').then((module) => ({ default: module.BasicTimetable })),
 );
-const BasicStudentLifecycle = lazy(() =>
+const BasicStudentLifecycle = lazyTask('student-lifecycle', () =>
   import('./basic-student-lifecycle').then((module) => ({ default: module.BasicStudentLifecycle })),
 );
-const BasicExpenses = lazy(() =>
+const BasicExpenses = lazyTask('expenses', () =>
   import('./basic-expenses').then((module) => ({ default: module.BasicExpenses })),
 );
-const BasicStaffAttendance = lazy(() =>
+const BasicStaffAttendance = lazyTask('staff-attendance', () =>
   import('./basic-staff-attendance').then((module) => ({ default: module.BasicStaffAttendance })),
 );
-const BasicFeeDemands = lazy(() =>
+const BasicFeeDemands = lazyTask('fees', () =>
   import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
 );
-const BasicCashCounter = lazy(() =>
+const BasicCashCounter = lazyTask('cashier', () =>
   import('./basic-cash-counter').then((module) => ({ default: module.BasicCashCounter })),
 );
-const BasicOfficeStudents = lazy(() =>
+const BasicOfficeStudents = lazyTask('students', () =>
   import('./basic-office-students').then((module) => ({ default: module.BasicOfficeStudents })),
 );
 const routes = [
@@ -257,12 +269,22 @@ export function ProductionBasicPortal({
   );
 }
 
+function MountedProductionBasicPortal({ workspace, initialPath }: { workspace: ProductionWorkspace; initialPath: string }) {
+  const allowed = useMemo(() => new Set([
+    ...(isBasicProductionPath(workspace, workspace.path) ? [workspace.path] : []),
+    ...routes.filter((route) => route.path.startsWith(workspace.path + '/') &&
+      route.permissions.some((permission) => workspace.capabilities.includes(permission))).map(route => route.path),
+  ]), [workspace]);
+  const path = useProductionNavigation(initialPath, allowed, workspace.expiresAt, preloadTask);
+  return <ProductionBasicPortal workspace={workspace} path={path} />;
+}
+
 export function mountProductionBasicPortal(workspace: ProductionWorkspace, path: string): void {
   const root = document.getElementById('root');
   if (!root) throw Error('Root element missing');
   createRoot(root).render(
     <StrictMode>
-      <ProductionBasicPortal workspace={workspace} path={path} />
+      <MountedProductionBasicPortal workspace={workspace} initialPath={path} />
     </StrictMode>,
   );
 }
