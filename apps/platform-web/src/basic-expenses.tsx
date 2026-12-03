@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 const endpoint = '/auth/v1/finance/expenses';
@@ -54,6 +55,78 @@ const states: Record<string, string> = {
   'reverse-pending': 'ফেরত অনুমোদন বাকি',
   'reverse-approved': 'ফেরত অনুমোদিত',
 };
+/** Uses the same authorized, current-day financial read as the expenses workspace. */
+export function ManagementFinanceSnapshot({ href }: { href: string }): ReactElement {
+  const [snapshot, setSnapshot] = useState<{ reportDate: string; totals: Totals }>();
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const c = new AbortController();
+    setError(false);
+    void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
+      .then(async (r) => {
+        const v = await readBasicJson<Data>(r);
+        if (
+          !r.ok ||
+          v.ok !== true ||
+          typeof v.reportDate !== 'string' ||
+          !v.totals ||
+          ![
+            'feeCollectionsMinor',
+            'cashExpensesMinor',
+            'incomeMinor',
+            'expenseMinor',
+            'cashInMinor',
+            'cashOutMinor',
+          ].every((k) => /^-?\d+$/.test(String(v.totals[k as keyof Totals])))
+        )
+          throw Error();
+        if (!c.signal.aborted) setSnapshot({ reportDate: v.reportDate, totals: v.totals });
+      })
+      .catch(() => {
+        if (!c.signal.aborted) {
+          setSnapshot(undefined);
+          setError(true);
+        }
+      });
+    return () => c.abort();
+  }, [revision]);
+  return (
+    <section className="management-dashboard-finance">
+      <header>
+        <h2>দৈনিক হিসাব{snapshot ? ' — ' + snapshot.reportDate : ''}</h2>
+        <a href={href}>পূর্ণ হিসাব</a>
+      </header>
+      {snapshot ? (
+        <dl className="management-finance-summary">
+          <div>
+            <dt>ফি আদায়</dt>
+            <dd>{money(snapshot.totals.feeCollectionsMinor)}</dd>
+          </div>
+          <div>
+            <dt>নগদ ব্যয়</dt>
+            <dd>{money(snapshot.totals.cashExpensesMinor)}</dd>
+          </div>
+          <div>
+            <dt>লেজার আয়</dt>
+            <dd>{money(snapshot.totals.incomeMinor)}</dd>
+          </div>
+          <div>
+            <dt>লেজার ব্যয়</dt>
+            <dd>{money(snapshot.totals.expenseMinor)}</dd>
+          </div>
+        </dl>
+      ) : (
+        <p role="status">{error ? 'দৈনিক হিসাব পাওয়া যায়নি।' : 'দৈনিক হিসাব লোড হচ্ছে…'}</p>
+      )}
+      {error ? (
+        <button type="button" onClick={() => setRevision((v) => v + 1)}>
+          পুনরায় চেষ্টা করুন
+        </button>
+      ) : null}
+    </section>
+  );
+}
 export function BasicExpenses(): ReactElement {
   const [data, setData] = useState<Data>();
   const [day, setDay] = useState('');
@@ -71,13 +144,13 @@ export function BasicExpenses(): ReactElement {
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
-    void fetch(endpoint + (day ? '?' + new URLSearchParams({ date: day }) : ''), {
+    void fetch(endpoint + (day ? '?' + new URLSearchParams({ date: day }).toString() : ''), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as Data;
+        const v = await readBasicJson<Data>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -101,7 +174,7 @@ export function BasicExpenses(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setReview(undefined);
@@ -137,7 +210,7 @@ export function BasicExpenses(): ReactElement {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.currentTarget));
     if (action === 'request' || action === 'salary-request') {
-      const amount = String(v.amount);
+      const amount = typeof v.amount === 'string' ? v.amount : '';
       if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
         setMessage('সঠিক টাকার পরিমাণ লিখুন।');
         return;
@@ -195,25 +268,43 @@ export function BasicExpenses(): ReactElement {
               ]),
             ]}
           />
-          <dl>
-            <dt>ফি আদায়</dt>
-            <dd>{money(data.totals.feeCollectionsMinor)}</dd>
-            <dt>নগদ রিফান্ড</dt>
-            <dd>{money(data.totals.refundsMinor)}</dd>
-            <dt>নগদ স্কুল খরচ</dt>
-            <dd>{money(data.totals.cashExpensesMinor)}</dd>
-            <dt>মোট নগদ প্রবেশ</dt>
-            <dd>{money(data.totals.cashInMinor)}</dd>
-            <dt>মোট নগদ বহির্গমন</dt>
-            <dd>{money(data.totals.cashOutMinor)}</dd>
-            <dt>নিট নগদ চলাচল</dt>
-            <dd>{money(BigInt(data.totals.cashInMinor) - BigInt(data.totals.cashOutMinor))}</dd>
-            <dt>লেজার আয়</dt>
-            <dd>{money(data.totals.incomeMinor)}</dd>
-            <dt>লেজার ব্যয়</dt>
-            <dd>{money(data.totals.expenseMinor)}</dd>
-            <dt>আয়-ব্যয়ের পার্থক্য</dt>
-            <dd>{money(BigInt(data.totals.incomeMinor) - BigInt(data.totals.expenseMinor))}</dd>
+          <dl className="management-finance-summary">
+            <div>
+              <dt>ফি আদায়</dt>
+              <dd>{money(data.totals.feeCollectionsMinor)}</dd>
+            </div>
+            <div>
+              <dt>নগদ রিফান্ড</dt>
+              <dd>{money(data.totals.refundsMinor)}</dd>
+            </div>
+            <div>
+              <dt>নগদ স্কুল খরচ</dt>
+              <dd>{money(data.totals.cashExpensesMinor)}</dd>
+            </div>
+            <div>
+              <dt>মোট নগদ প্রবেশ</dt>
+              <dd>{money(data.totals.cashInMinor)}</dd>
+            </div>
+            <div>
+              <dt>মোট নগদ বহির্গমন</dt>
+              <dd>{money(data.totals.cashOutMinor)}</dd>
+            </div>
+            <div>
+              <dt>নিট নগদ চলাচল</dt>
+              <dd>{money(BigInt(data.totals.cashInMinor) - BigInt(data.totals.cashOutMinor))}</dd>
+            </div>
+            <div>
+              <dt>লেজার আয়</dt>
+              <dd>{money(data.totals.incomeMinor)}</dd>
+            </div>
+            <div>
+              <dt>লেজার ব্যয়</dt>
+              <dd>{money(data.totals.expenseMinor)}</dd>
+            </div>
+            <div>
+              <dt>আয়-ব্যয়ের পার্থক্য</dt>
+              <dd>{money(BigInt(data.totals.incomeMinor) - BigInt(data.totals.expenseMinor))}</dd>
+            </div>
           </dl>
           <p>নিট নগদ চলাচল ক্যাশের মোট ব্যালেন্স নয়; লেজার আয় এবং আদায়ও এক নয়।</p>
           {data.canSetup ? (

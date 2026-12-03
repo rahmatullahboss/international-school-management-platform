@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff-attendance';
@@ -64,13 +65,13 @@ export function BasicStaffAttendance(): ReactElement {
     if (mode === 'month' && !month) return;
     const query =
       mode === 'month'
-        ? '?' + new URLSearchParams({ month })
+        ? '?' + new URLSearchParams({ month }).toString()
         : day
-          ? '?' + new URLSearchParams({ date: day })
+          ? '?' + new URLSearchParams({ date: day }).toString()
           : '';
     void fetch(endpoint + query, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Day | Monthly;
+        const v = await readBasicJson<Day | Monthly>(r);
         if (!r.ok || !v.ok) throw Error();
         if (c.signal.aborted) return;
         if ('selectedDate' in v) {
@@ -114,7 +115,7 @@ export function BasicStaffAttendance(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string; changed?: number };
+      const v = await readBasicJson<{ ok: boolean; reason?: string; changed?: number }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setRev((x) => x + 1);

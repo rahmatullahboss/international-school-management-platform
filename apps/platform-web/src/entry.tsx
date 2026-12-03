@@ -7,7 +7,6 @@ import {
   pathBelongsToWorkspace,
   resolveProductionWorkspace,
 } from './production-gateway';
-import { mountProductionOperatorPortal } from './production-operator-portal';
 import './pilot.css';
 import './styles.css';
 
@@ -234,6 +233,7 @@ async function bootstrapProduction(): Promise<void> {
     workspace.role === 'finance' ||
     workspace.role === 'support'
   ) {
+    const { mountProductionOperatorPortal } = await import('./production-operator-portal');
     mountProductionOperatorPortal(workspace, normalizedPath);
     return;
   }

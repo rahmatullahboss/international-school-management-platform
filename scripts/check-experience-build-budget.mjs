@@ -1,4 +1,5 @@
 import { access, readFile, readdir, stat } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +11,15 @@ const indexPath = path.join(distDirectory, 'index.html');
 const budgets = Object.freeze({
   initialJavascriptBytes: 250_000,
   initialCssBytes: 50_000,
-  // Rebaselined after the production Admissions lifecycle became an intentional shipped route.
-  // Keep the initial-load guard unchanged; this cap covers all route chunks with modest headroom.
-  totalJavascriptBytes: 425_000,
-  totalCssBytes: 100_000,
+  // Main 05e851a already shipped 590057 JS / 109820 CSS bytes.
+  // Basic V1 retains those workflows and adds management reads/navigation.
+  // Keep the initial guard and additionally cap actual per-route dependency transfer.
+  totalJavascriptBytes: 635_000,
+  totalCssBytes: 125_000,
+  basicRouteJavascriptBytes: 310_000,
+  basicRouteCssBytes: 45_000,
+  basicRouteGzipJavascriptBytes: 95_000,
+  basicRouteGzipCssBytes: 12_000,
 });
 const requiredPwaFiles = [
   'manifest.webmanifest',
@@ -67,7 +73,80 @@ const [totalJavascriptBytes, totalCssBytes, initialJavascriptBytes, initialCssBy
     bytesForAssetNames(initialAssetNames(indexHtml, '.css')),
   ]);
 
+const manifest = JSON.parse(
+  await readFile(path.join(distDirectory, '.vite/manifest.json'), 'utf8'),
+);
+const expectedBasicRoutes = [
+  'basic-staff-attendance',
+  'basic-expenses',
+  'basic-student-lifecycle',
+  'basic-timetable',
+  'basic-exam-marks',
+  'basic-staff',
+  'basic-daily-attendance',
+  'basic-exams',
+  'basic-school-setup',
+  'basic-finance-setup',
+  'basic-fee-demands',
+  'basic-cash-counter',
+  'basic-office-students',
+];
+const entryKey = Object.keys(manifest).find(
+  (key) => manifest[key].isEntry && key.endsWith('index.html'),
+);
+const portalKey = Object.keys(manifest).find((key) => key.endsWith('/production-basic-portal.tsx'));
+if (!entryKey || !portalKey) throw Error('Missing manifest entry or Basic portal');
+function closure(keys) {
+  const visited = new Set(),
+    files = new Set();
+  function visit(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const chunk = manifest[key];
+    if (!chunk) throw Error('Missing manifest chunk ' + key);
+    files.add(chunk.file);
+    for (const css of chunk.css ?? []) files.add(css);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+  }
+  for (const key of keys) visit(key);
+  return files;
+}
+async function routeMetrics(keys) {
+  const result = { javascriptBytes: 0, cssBytes: 0, gzipJavascriptBytes: 0, gzipCssBytes: 0 };
+  for (const file of closure(keys)) {
+    if (!file.endsWith('.js') && !file.endsWith('.css')) continue;
+    const contents = await readFile(path.join(distDirectory, file));
+    const gzipBytes = gzipSync(contents).length;
+    if (file.endsWith('.js')) {
+      result.javascriptBytes += contents.length;
+      result.gzipJavascriptBytes += gzipBytes;
+    } else {
+      result.cssBytes += contents.length;
+      result.gzipCssBytes += gzipBytes;
+    }
+  }
+  return result;
+}
+const basicRoutes = {};
+basicRoutes.dashboard = await routeMetrics([entryKey, portalKey]);
+for (const name of expectedBasicRoutes) {
+  const key = Object.keys(manifest).find((k) => k.endsWith('/' + name + '.tsx'));
+  // The shell's finance snapshot currently shares the expense module; static
+  // imports of that module are included in the portal closure already.
+  if (!key && name !== 'basic-expenses') throw Error('Missing lazy route ' + name);
+  basicRoutes[name] = await routeMetrics([entryKey, portalKey, ...(key ? [key] : [])]);
+}
 const violations = [];
+for (const [route, metrics] of Object.entries(basicRoutes)) {
+  for (const [field, limit] of [
+    ['javascriptBytes', budgets.basicRouteJavascriptBytes],
+    ['cssBytes', budgets.basicRouteCssBytes],
+    ['gzipJavascriptBytes', budgets.basicRouteGzipJavascriptBytes],
+    ['gzipCssBytes', budgets.basicRouteGzipCssBytes],
+  ])
+    if (metrics[field] > limit)
+      violations.push(route + ' ' + field + ' ' + metrics[field] + ' exceeds ' + limit);
+}
 if (initialJavascriptBytes > budgets.initialJavascriptBytes) {
   violations.push(
     `Platform web initial JavaScript is ${initialJavascriptBytes} bytes; budget is ${budgets.initialJavascriptBytes} bytes.`,
@@ -99,6 +178,7 @@ console.log(
         totalCssBytes,
         requiredPwaFiles,
       },
+      basicRoutes,
       budgets,
       violations,
     },

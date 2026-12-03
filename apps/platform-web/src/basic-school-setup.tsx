@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import {
   useEffect,
   useRef,
@@ -197,17 +198,17 @@ export function BasicSchoolSetup(): ReactElement {
     const ctrl = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: ctrl.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Setup & { reason?: string };
+        const v = await readBasicJson<Setup & { reason?: string }>(r);
         if (!r.ok || !v.ok) throw new Error(errors[v.reason ?? ''] ?? 'স্কুল সেটিংস পাওয়া যায়নি।');
         if (!ctrl.signal.aborted) {
           setData(v);
           setRoleId((id) => (v.roles.some((x) => x.id === id) ? id : ''));
         }
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!ctrl.signal.aborted) {
           setData(undefined);
-          setMessage(e.message);
+          setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
       });
     return () => ctrl.abort();
@@ -231,7 +232,7 @@ export function BasicSchoolSetup(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);
@@ -284,319 +285,359 @@ export function BasicSchoolSetup(): ReactElement {
           ) : null}
           {data.canSetup ? (
             <>
-              <BasicSchoolBranding />
-              <BasicFinanceSetup />
-              <h3>স্কুল ও একাডেমিক সেটআপ</h3>
-              {form(
-                'স্কুলের নাম ও ক্যাম্পাস',
-                'profile',
-                <>
-                  <input type="hidden" name="expectedSchool" value={data.school} />
-                  <input type="hidden" name="expectedCampus" value={data.campus} />
-                  <label>
-                    স্কুলের নাম
-                    <input
-                      name="name"
-                      key={data.school}
-                      defaultValue={data.school}
-                      maxLength={160}
-                      required
-                    />
-                  </label>
-                  <label>
-                    ক্যাম্পাস
-                    <input
-                      name="campusName"
-                      key={data.campus}
-                      defaultValue={data.campus}
-                      maxLength={160}
-                      required
-                    />
-                  </label>
-                </>,
-              )}
-              {form(
-                'নতুন শিক্ষাবর্ষ',
-                'year',
-                <>
-                  <CodeName />
-                  <Dates today={data.date} />
-                </>,
-              )}
-              {form(
-                'টার্ম / সেমিস্টার',
-                'term',
-                <>
-                  <Choice name="yearId" label="শিক্ষাবর্ষ" items={data.years} />
-                  <CodeName />
-                  <Dates today={data.date} />
-                  <label>
-                    ক্রম
-                    <input
-                      name="sequence"
-                      type="number"
-                      min={1}
-                      max={12}
-                      required
-                      defaultValue={1}
-                    />
-                  </label>
-                </>,
-              )}
-              {form(
-                'পাঠ্যক্রম',
-                'curriculum',
-                <>
-                  <CodeName />
-                  <Dates today={data.date} end={false} />
-                </>,
-              )}
-              {form(
-                'প্রোগ্রাম ও শ্রেণি',
-                'program',
-                <>
-                  <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
-                  <CodeName />
-                  <label>
-                    শ্রেণিগুলো (কমা দিয়ে লিখুন)
-                    <input name="grades" placeholder="6, 7, 8" maxLength={819} required />
-                  </label>
-                </>,
-              )}
-              {form(
-                'বিষয়',
-                'course',
-                <>
-                  <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
-                  <CodeName nameLabel="বিষয়ের নাম" />
-                </>,
-              )}
-              {form(
-                'নতুন শ্রেণি-শাখা',
-                'section',
-                <>
-                  <CodeName />
-                  <Choice
-                    name="termId"
-                    label="টার্ম"
-                    items={data.terms.map((t) => ({
-                      ...t,
-                      name:
-                        (data.years.find((y) => y.id === t.yearId)?.name ?? '') + ' · ' + t.name,
-                    }))}
-                  />
-                  <GradeChoice programs={data.programs} />
-                  <Choice name="courseId" label="রোস্টারের মূল বিষয়" items={data.courses} />
-                  <label>
-                    সর্বোচ্চ শিক্ষার্থী
-                    <input
-                      name="capacity"
-                      type="number"
-                      min={1}
-                      max={500}
-                      defaultValue={40}
-                      required
-                    />
-                  </label>
-                </>,
-                false,
-              )}
-              {data.sections.some((s) => !s.programId)
-                ? form(
-                    'বিদ্যমান শাখার শ্রেণি ম্যাপিং',
-                    'placement',
+              <details className="management-settings-group" open>
+                <summary>স্কুল পরিচিতি ও প্রিন্ট সেটিংস</summary>
+                <div className="management-settings-body">
+                  {' '}
+                  {form(
+                    'স্কুলের নাম ও ক্যাম্পাস',
+                    'profile',
                     <>
+                      <input type="hidden" name="expectedSchool" value={data.school} />
+                      <input type="hidden" name="expectedCampus" value={data.campus} />
+                      <label>
+                        স্কুলের নাম
+                        <input
+                          name="name"
+                          key={data.school}
+                          defaultValue={data.school}
+                          maxLength={160}
+                          required
+                        />
+                      </label>
+                      <label>
+                        ক্যাম্পাস
+                        <input
+                          name="campusName"
+                          key={data.campus}
+                          defaultValue={data.campus}
+                          maxLength={160}
+                          required
+                        />
+                      </label>
+                    </>,
+                  )}
+                  <BasicSchoolBranding />
+                </div>
+              </details>
+              <details className="management-settings-group">
+                <summary>শিক্ষাবর্ষ, শ্রেণি ও বিষয়</summary>
+                <div className="management-settings-body">
+                  {' '}
+                  {form(
+                    'নতুন শিক্ষাবর্ষ',
+                    'year',
+                    <>
+                      <CodeName />
+                      <Dates today={data.date} />
+                    </>,
+                  )}
+                  {form(
+                    'টার্ম / সেমিস্টার',
+                    'term',
+                    <>
+                      <Choice name="yearId" label="শিক্ষাবর্ষ" items={data.years} />
+                      <CodeName />
+                      <Dates today={data.date} />
+                      <label>
+                        ক্রম
+                        <input
+                          name="sequence"
+                          type="number"
+                          min={1}
+                          max={12}
+                          required
+                          defaultValue={1}
+                        />
+                      </label>
+                    </>,
+                  )}
+                  {form(
+                    'পাঠ্যক্রম',
+                    'curriculum',
+                    <>
+                      <CodeName />
+                      <Dates today={data.date} end={false} />
+                    </>,
+                  )}
+                  {form(
+                    'প্রোগ্রাম ও শ্রেণি',
+                    'program',
+                    <>
+                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
+                      <CodeName />
+                      <label>
+                        শ্রেণিগুলো (কমা দিয়ে লিখুন)
+                        <input name="grades" placeholder="6, 7, 8" maxLength={819} required />
+                      </label>
+                    </>,
+                  )}
+                  {form(
+                    'বিষয়',
+                    'course',
+                    <>
+                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} />
+                      <CodeName nameLabel="বিষয়ের নাম" />
+                    </>,
+                  )}
+                  {form(
+                    'নতুন শ্রেণি-শাখা',
+                    'section',
+                    <>
+                      <CodeName />
                       <Choice
-                        name="sectionId"
-                        label="শ্রেণি-শাখা"
-                        items={data.sections.filter((s) => !s.programId)}
+                        name="termId"
+                        label="টার্ম"
+                        items={data.terms.map((t) => ({
+                          ...t,
+                          name:
+                            (data.years.find((y) => y.id === t.yearId)?.name ?? '') +
+                            ' · ' +
+                            t.name,
+                        }))}
                       />
                       <GradeChoice programs={data.programs} />
+                      <Choice name="courseId" label="রোস্টারের মূল বিষয়" items={data.courses} />
+                      <label>
+                        সর্বোচ্চ শিক্ষার্থী
+                        <input
+                          name="capacity"
+                          type="number"
+                          min={1}
+                          max={500}
+                          defaultValue={40}
+                          required
+                        />
+                      </label>
                     </>,
                     false,
-                  )
-                : null}
-              <h3>শিক্ষক বরাদ্দ</h3>
-              {form(
-                'শিক্ষক / সহকারী শ্রেণিশিক্ষক বরাদ্দ',
-                'teacher',
-                <>
-                  <Choice name="sectionId" label="শ্রেণি-শাখা" items={data.sections} />
-                  <Choice
-                    name="staffId"
-                    label="শিক্ষক"
-                    items={data.staff.map((s) => ({
-                      ...s,
-                      name: s.name + ' · ' + s.number + (s.loginLinked ? '' : ' (লগইন সংযোগ বাকি)'),
-                    }))}
-                  />
-                  <Dates today={data.date} end={false} />
-                  <label>
-                    দায়িত্ব
-                    <select name="role">
-                      <option value="teacher">শ্রেণিশিক্ষক</option>
-                      <option value="co-teacher">সহকারী শ্রেণিশিক্ষক</option>
-                    </select>
-                  </label>
-                </>,
-                false,
-              )}
-              <div className="operator-register__table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>শাখা</th>
-                      <th>শিক্ষক</th>
-                      <th>দায়িত্ব</th>
-                      <th>শুরু</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.assignments.map((a) => (
-                      <tr key={a.id}>
-                        <td>{data.sections.find((s) => s.id === a.sectionId)?.name ?? '—'}</td>
-                        <td>{data.staff.find((s) => s.id === a.staffId)?.name ?? '—'}</td>
-                        <td>{a.role === 'teacher' ? 'শ্রেণিশিক্ষক' : 'সহকারী'}</td>
-                        <td>{a.from}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <h3>দৈনিক হাজিরা</h3>
-              <p>
-                নির্বাচিত নীতি:{' '}
-                {data.policies.find((p) => p.id === data.dailyPolicyId)?.name ??
-                  (data.policies.length === 1 ? data.policies[0]?.name : 'নির্বাচন প্রয়োজন')}
-              </p>
-              {form(
-                'বিদ্যমান হাজিরা নীতি নির্বাচন',
-                'policy-select',
-                <Choice name="policyId" label="নীতি" items={data.policies} />,
-                false,
-              )}
-              {form(
-                'নতুন দৈনিক হাজিরা নীতি তৈরি',
-                'policy',
-                <>
-                  <CodeName nameLabel="সংস্করণ" />
-                  <p>উপস্থিত, অনুপস্থিত ও ছুটি — এই তিনটি দৈনিক চিহ্ন থাকবে।</p>
-                </>,
-              )}
-              <h3>বর্তমান সেটআপ</h3>
-              <p>
-                শিক্ষাবর্ষ {data.years.length} · টার্ম {data.terms.length} · বিষয়{' '}
-                {data.courses.length} · শাখা {data.sections.length} · শিক্ষক বরাদ্দ{' '}
-                {data.assignments.length}
-              </p>
-              <div className="operator-register__table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>শ্রেণি-শাখা</th>
-                      <th>শিক্ষাবর্ষ</th>
-                      <th>শ্রেণি ম্যাপিং</th>
-                      <th>ধারণক্ষমতা</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.sections.map((s) => (
-                      <tr key={s.id}>
-                        <td>{s.name}</td>
-                        <td>{data.years.find((y) => y.id === s.yearId)?.name ?? '—'}</td>
-                        <td>
-                          {s.programId
-                            ? (data.programs
-                                .find((p) => p.id === s.programId)
-                                ?.grades.find((g) => g.id === s.gradeId)?.name ?? 'যাচাই প্রয়োজন')
-                            : 'ম্যাপিং প্রয়োজন'}
-                        </td>
-                        <td>{s.capacity}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>
-                ফি/ক্যাশ হিসাব:{' '}
-                {data.financeReady
-                  ? 'পোস্টিং রুল ও নম্বর সিরিজ পাওয়া গেছে; হিসাব যাচাই প্রয়োজন'
-                  : 'অ্যাকাউন্টিং রুল ও নম্বর সিরিজ সেটআপ প্রয়োজন'}
-                ।
-              </p>
+                  )}
+                  {data.sections.some((s) => !s.programId)
+                    ? form(
+                        'বিদ্যমান শাখার শ্রেণি ম্যাপিং',
+                        'placement',
+                        <>
+                          <Choice
+                            name="sectionId"
+                            label="শ্রেণি-শাখা"
+                            items={data.sections.filter((s) => !s.programId)}
+                          />
+                          <GradeChoice programs={data.programs} />
+                        </>,
+                        false,
+                      )
+                    : null}
+                </div>
+              </details>
+              <details className="management-settings-group">
+                <summary>শিক্ষক বরাদ্দ</summary>
+                <div className="management-settings-body">
+                  {' '}
+                  {form(
+                    'শিক্ষক / সহকারী শ্রেণিশিক্ষক বরাদ্দ',
+                    'teacher',
+                    <>
+                      <Choice name="sectionId" label="শ্রেণি-শাখা" items={data.sections} />
+                      <Choice
+                        name="staffId"
+                        label="শিক্ষক"
+                        items={data.staff.map((s) => ({
+                          ...s,
+                          name:
+                            s.name + ' · ' + s.number + (s.loginLinked ? '' : ' (লগইন সংযোগ বাকি)'),
+                        }))}
+                      />
+                      <Dates today={data.date} end={false} />
+                      <label>
+                        দায়িত্ব
+                        <select name="role">
+                          <option value="teacher">শ্রেণিশিক্ষক</option>
+                          <option value="co-teacher">সহকারী শ্রেণিশিক্ষক</option>
+                        </select>
+                      </label>
+                    </>,
+                    false,
+                  )}
+                  <div className="operator-register__table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>শাখা</th>
+                          <th>শিক্ষক</th>
+                          <th>দায়িত্ব</th>
+                          <th>শুরু</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.assignments.map((a) => (
+                          <tr key={a.id}>
+                            <td>{data.sections.find((s) => s.id === a.sectionId)?.name ?? '—'}</td>
+                            <td>{data.staff.find((s) => s.id === a.staffId)?.name ?? '—'}</td>
+                            <td>{a.role === 'teacher' ? 'শ্রেণিশিক্ষক' : 'সহকারী'}</td>
+                            <td>{a.from}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+              <details className="management-settings-group">
+                <summary>হাজিরা নীতিমালা</summary>
+                <div className="management-settings-body">
+                  {' '}
+                  <p>
+                    নির্বাচিত নীতি:{' '}
+                    {data.policies.find((p) => p.id === data.dailyPolicyId)?.name ??
+                      (data.policies.length === 1 ? data.policies[0]?.name : 'নির্বাচন প্রয়োজন')}
+                  </p>
+                  {form(
+                    'বিদ্যমান হাজিরা নীতি নির্বাচন',
+                    'policy-select',
+                    <Choice name="policyId" label="নীতি" items={data.policies} />,
+                    false,
+                  )}
+                  {form(
+                    'নতুন দৈনিক হাজিরা নীতি তৈরি',
+                    'policy',
+                    <>
+                      <CodeName nameLabel="সংস্করণ" />
+                      <p>উপস্থিত, অনুপস্থিত ও ছুটি — এই তিনটি দৈনিক চিহ্ন থাকবে।</p>
+                    </>,
+                  )}
+                </div>
+              </details>
+              <details className="management-settings-group">
+                <summary>হিসাব সেটআপ</summary>
+                <div className="management-settings-body">
+                  <BasicFinanceSetup />
+                </div>
+              </details>
+              <details className="management-settings-group">
+                <summary>বর্তমান সেটআপ ও অবস্থা</summary>
+                <div className="management-settings-body">
+                  {' '}
+                  <p>
+                    শিক্ষাবর্ষ {data.years.length} · টার্ম {data.terms.length} · বিষয়{' '}
+                    {data.courses.length} · শাখা {data.sections.length} · শিক্ষক বরাদ্দ{' '}
+                    {data.assignments.length}
+                  </p>
+                  <div className="operator-register__table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>শ্রেণি-শাখা</th>
+                          <th>শিক্ষাবর্ষ</th>
+                          <th>শ্রেণি ম্যাপিং</th>
+                          <th>ধারণক্ষমতা</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.sections.map((s) => (
+                          <tr key={s.id}>
+                            <td>{s.name}</td>
+                            <td>{data.years.find((y) => y.id === s.yearId)?.name ?? '—'}</td>
+                            <td>
+                              {s.programId
+                                ? (data.programs
+                                    .find((p) => p.id === s.programId)
+                                    ?.grades.find((g) => g.id === s.gradeId)?.name ??
+                                  'যাচাই প্রয়োজন')
+                                : 'ম্যাপিং প্রয়োজন'}
+                            </td>
+                            <td>{s.capacity}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p>
+                    ফি/ক্যাশ হিসাব:{' '}
+                    {data.financeReady
+                      ? 'পোস্টিং রুল ও নম্বর সিরিজ পাওয়া গেছে; হিসাব যাচাই প্রয়োজন'
+                      : 'অ্যাকাউন্টিং রুল ও নম্বর সিরিজ সেটআপ প্রয়োজন'}
+                    ।
+                  </p>
+                </div>
+              </details>
             </>
           ) : null}
           {data.canRoles ? (
-            <section>
-              <h3>কাজের অনুমতি</h3>
-              <p>
-                শুধু বিদ্যমান ভূমিকার অনুমোদিত স্কুল কার্যক্রম চালু বা বন্ধ করা যাবে। নিজের এবং
-                সেটআপ প্রশাসকের ভূমিকা পরিবর্তন করা যাবে না।
-              </p>
-              <label>
-                ভূমিকা
-                <select
-                  value={roleId}
-                  disabled={disabled}
-                  onChange={(e) => setRoleId(e.target.value)}
-                >
-                  <option value="">নির্বাচন করুন</option>
-                  {data.roles.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                      {r.editable ? '' : ' (সুরক্ষিত)'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {role ? (
-                <div className="operator-register__table">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>অনুমতি</th>
-                        <th>নিরাপত্তা</th>
-                        <th>চালু</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.permissions.map((p) => (
-                        <tr key={p.key}>
-                          <td>
-                            {p.description}
-                            <br />
-                            <code>{p.key}</code>
-                          </td>
-                          <td>{p.assurance === 'aal2' ? 'উচ্চতর যাচাই' : 'সাধারণ লগইন'}</td>
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={p.description}
-                              checked={role.permissions.includes(p.key)}
-                              disabled={disabled || !role.editable}
-                              onChange={(e) => {
-                                const enabled = e.target.checked;
-                                if (
-                                  window.confirm(
-                                    p.description + ' — ' + (enabled ? 'চালু' : 'বন্ধ') + ' করবেন?',
-                                  )
-                                )
-                                  send('permission', {
-                                    roleId: role.id,
-                                    permission: p.key,
-                                    enabled,
-                                    expectedEnabled: !enabled,
-                                  });
-                              }}
-                            />
-                          </td>
+            <details className="management-settings-group">
+              <summary>কাজের অনুমতি</summary>
+              <div className="management-settings-body">
+                <p>
+                  শুধু বিদ্যমান ভূমিকার অনুমোদিত স্কুল কার্যক্রম চালু বা বন্ধ করা যাবে। নিজের এবং
+                  সেটআপ প্রশাসকের ভূমিকা পরিবর্তন করা যাবে না।
+                </p>
+                <label>
+                  ভূমিকা
+                  <select
+                    value={roleId}
+                    disabled={disabled}
+                    onChange={(e) => setRoleId(e.target.value)}
+                  >
+                    <option value="">নির্বাচন করুন</option>
+                    {data.roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                        {r.editable ? '' : ' (সুরক্ষিত)'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {role ? (
+                  <div className="operator-register__table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>অনুমতি</th>
+                          <th>নিরাপত্তা</th>
+                          <th>চালু</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-            </section>
+                      </thead>
+                      <tbody>
+                        {data.permissions.map((p) => (
+                          <tr key={p.key}>
+                            <td>
+                              {p.description}
+                              <br />
+                              <code>{p.key}</code>
+                            </td>
+                            <td>{p.assurance === 'aal2' ? 'উচ্চতর যাচাই' : 'সাধারণ লগইন'}</td>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={p.description}
+                                checked={role.permissions.includes(p.key)}
+                                disabled={disabled || !role.editable}
+                                onChange={(e) => {
+                                  const enabled = e.target.checked;
+                                  if (
+                                    window.confirm(
+                                      p.description +
+                                        ' — ' +
+                                        (enabled ? 'চালু' : 'বন্ধ') +
+                                        ' করবেন?',
+                                    )
+                                  )
+                                    send('permission', {
+                                      roleId: role.id,
+                                      permission: p.key,
+                                      enabled,
+                                      expectedEnabled: !enabled,
+                                    });
+                                }}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
+              </div>
+            </details>
           ) : null}
         </>
       ) : null}

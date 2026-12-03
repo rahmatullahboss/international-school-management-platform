@@ -1,0 +1,248 @@
+import { useState, type ReactNode } from 'react';
+import { brandLogo, usePrintBrand } from './basic-school-branding';
+import { ManagementFinanceSnapshot } from './basic-expenses';
+import { ManagementCampusSnapshot } from './management-reads';
+import './management-shell.css';
+
+export interface ManagementLink {
+  href: string;
+  label: string;
+  group: string;
+}
+const groupOrder = [
+  'শিক্ষার্থী',
+  'ফি ব্যবস্থাপনা',
+  'হাজিরা',
+  'একাডেমিক',
+  'পরীক্ষা ও ফলাফল',
+  'শিক্ষক ও কর্মচারী',
+  'হিসাব',
+  'সেটিংস',
+  'অন্যান্য',
+];
+export function ManagementShell({
+  home,
+  path,
+  role,
+  links,
+  children,
+  signOut,
+}: {
+  home: string;
+  path: string;
+  role: string;
+  links: readonly ManagementLink[];
+  children: ReactNode;
+  signOut: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const { brand } = usePrintBrand();
+  const logo = brandLogo(brand);
+  const current = links.find((link) => link.href === path);
+  return (
+    <div className={'management-shell' + (collapsed ? ' is-collapsed' : '')} lang="bn">
+      <a className="management-skip" href="#management-content">
+        মূল কাজে যান
+      </a>
+      <header className="management-topbar">
+        <button
+          className="management-menu"
+          type="button"
+          aria-controls="management-navigation"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          মেনু
+        </button>
+        <button
+          className="management-desktop-menu"
+          type="button"
+          aria-controls="management-navigation"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((v) => !v)}
+        >
+          {collapsed ? 'মেনু দেখুন' : 'মেনু লুকান'}
+        </button>
+        <div className="management-identity">
+          {logo ? <img src={logo} alt="" width="36" height="36" /> : null}
+          <div>
+            <strong>{brand?.school || 'স্কুল ম্যানেজমেন্ট'}</strong>
+            <small>
+              {brand?.campus ? brand.campus + ' · ' : ''}
+              {role}
+            </small>
+          </div>
+        </div>
+        <button className="management-logout" type="button" onClick={signOut}>
+          লগ আউট
+        </button>
+      </header>
+      <nav
+        id="management-navigation"
+        className={'management-nav' + (open ? ' is-open' : '')}
+        aria-label="অনুমোদিত কাজ"
+      >
+        <a href={home} aria-current={path === home ? 'page' : undefined}>
+          ড্যাশবোর্ড
+        </a>
+        {groupOrder.map((group) => {
+          const items = links.filter((link) => link.group === group && link.href !== home);
+          return items.length ? (
+            <div key={group} className="management-nav-group">
+              <p>{group}</p>
+              {items.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  aria-current={path === link.href ? 'page' : undefined}
+                >
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          ) : null;
+        })}
+      </nav>
+      <main id="management-content" className="management-content" tabIndex={-1}>
+        <div className="management-page-context">
+          <a href={home}>হোম</a>
+          {current && path !== home ? <span> / {current.label}</span> : null}
+        </div>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export function ManagementHome({
+  links,
+  home,
+  capabilities = [],
+  assurance = 'aal1',
+}: {
+  links: readonly ManagementLink[];
+  home: string;
+  capabilities?: readonly string[];
+  assurance?: 'aal1' | 'aal2';
+}) {
+  const allowed = links.filter((link) => link.href !== home);
+  const finance = allowed.find((link) => link.href === home + '/expenses');
+  return (
+    <section className="management-home">
+      <h1>স্কুল কার্যক্রম</h1>
+      <p>আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।</p>
+      {capabilities.some(
+        (permission) =>
+          ['sis.office.register', 'billing.payment.verify'].includes(permission) ||
+          (assurance === 'aal2' &&
+            [
+              'attendance.daily.approve',
+              'academics.marks.approve',
+              'billing.refund.approve',
+            ].includes(permission)),
+      ) ? (
+        <ManagementCampusSnapshot links={allowed} />
+      ) : null}
+      {finance ? <ManagementFinanceSnapshot href={finance.href} /> : null}
+      {allowed.length ? (
+        groupOrder.map((group) => {
+          const items = allowed.filter((link) => link.group === group);
+          return items.length ? (
+            <section key={group} className="management-home-group">
+              <h2>{group}</h2>
+              <div className="management-quick-grid">
+                {items.map((link) => (
+                  <a key={link.href} href={link.href}>
+                    {link.label}
+                    <span aria-hidden="true">›</span>
+                  </a>
+                ))}
+              </div>
+            </section>
+          ) : null;
+        })
+      ) : (
+        <p role="status">এই অ্যাকাউন্টে কোনো কাজ বরাদ্দ নেই।</p>
+      )}
+    </section>
+  );
+}
+export function managementGroup(path: string): string {
+  const key = path.split('/').pop();
+  if (
+    ['students', 'student-lifecycle', 'enquiries', 'applications', 'interviews'].includes(key || '')
+  )
+    return 'শিক্ষার্থী';
+  if (['fees', 'refunds', 'invoices', 'cashier'].includes(key || '')) return 'ফি ব্যবস্থাপনা';
+  if (['attendance', 'staff-attendance'].includes(key || '')) return 'হাজিরা';
+  if (key === 'timetable') return 'একাডেমিক';
+  if (['exams', 'marks'].includes(key || '')) return 'পরীক্ষা ও ফলাফল';
+  if (key === 'staff') return 'শিক্ষক ও কর্মচারী';
+  if (key === 'expenses' || key === 'reconciliation') return 'হিসাব';
+  if (['settings', 'finance-setup'].includes(key || '')) return 'সেটিংস';
+  return 'অন্যান্য';
+}
+
+/** Shared specialist navigation: production entry dispatch may switch between Basic and operator surfaces. */
+export function specialistManagementLinks(
+  role: 'admissions' | 'finance',
+  grants: readonly string[],
+): ManagementLink[] {
+  const routes =
+    role === 'admissions'
+      ? ([
+          ['/admissions/students', 'শিক্ষার্থী তালিকা', ['sis.office.register']],
+          [
+            '/admissions/exams',
+            'পরীক্ষা ও প্রবেশপত্র',
+            ['academics.exam.manage', 'academics.exam.approve'],
+          ],
+          [
+            '/admissions/staff-attendance',
+            'কর্মচারীর হাজিরা',
+            ['hr.attendance.manage', 'hr.attendance.correct'],
+          ],
+          ['/admissions/enquiries', 'ভর্তির অনুসন্ধান', ['admissions.enquiry.read']],
+          ['/admissions/applications', 'ভর্তির আবেদন', ['admissions.application.review']],
+          ['/admissions/interviews', 'সাক্ষাৎকার', ['admissions.interview.manage']],
+        ] as const)
+      : ([
+          [
+            '/finance/invoices',
+            'ফি ও ইনভয়েস',
+            [
+              'finance.invoice.read',
+              'billing.fee.write',
+              'billing.invoice.write',
+              'billing.invoice.post',
+              'billing.opening-balance.write',
+            ],
+          ],
+          [
+            '/finance/cashier',
+            'ফি আদায়',
+            ['finance.cash-session.manage', 'billing.payment.verify'],
+          ],
+          [
+            '/finance/staff-attendance',
+            'কর্মচারীর হাজিরা',
+            ['hr.attendance.manage', 'hr.attendance.correct'],
+          ],
+          [
+            '/finance/expenses',
+            'স্কুল আয়-ব্যয়',
+            [
+              'billing.expense.write',
+              'billing.expense.approve',
+              'school.basic.finance.setup',
+              'hr.salary.write',
+              'hr.salary.approve',
+            ],
+          ],
+          ['/finance/reconciliation', 'হিসাব সমন্বয়', ['finance.reconciliation.write']],
+        ] as const);
+  return routes
+    .filter(([, , permissions]) => permissions.some((p) => grants.includes(p)))
+    .map(([href, label]) => ({ href, label, group: managementGroup(href) }));
+}

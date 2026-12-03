@@ -141,6 +141,12 @@
       "id": "202612020023_BASIC-23_fiscal_period",
       "stream": "BASIC-23",
       "path": "infra/database/post-integration-migrations/202612020023_BASIC-23_fiscal_period.sql"
+    },
+    {
+      "order": 24,
+      "id": "202612020024_BASIC-24_management_reads",
+      "stream": "BASIC-24",
+      "path": "infra/database/post-integration-migrations/202612020024_BASIC-24_management_reads.sql"
     }
   ]
 }

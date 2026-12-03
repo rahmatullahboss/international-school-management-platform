@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 const endpoint = '/auth/v1/school/finance-setup';
 type State = {
@@ -8,7 +9,13 @@ type State = {
   ready: boolean;
   bookCount: number;
   openingCutover: string | null;
-  lastPeriod:{id:string;startsOn:string;endsOn:string;status:string;nextStartsOn:string}|null;
+  lastPeriod: {
+    id: string;
+    startsOn: string;
+    endsOn: string;
+    status: string;
+    nextStartsOn: string;
+  } | null;
 };
 export function BasicFinanceSetup(): ReactElement {
   const [data, setData] = useState<State>();
@@ -21,7 +28,7 @@ export function BasicFinanceSetup(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as State;
+        const v = await readBasicJson<State>(r);
         if (!r.ok || !v.ok)
           throw Error(
             r.status === 403
@@ -30,10 +37,10 @@ export function BasicFinanceSetup(): ReactElement {
           );
         if (!c.signal.aborted) setData(v);
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setMessage(e.message);
+          setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
       });
     return () => c.abort();
@@ -52,7 +59,7 @@ export function BasicFinanceSetup(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setVersion((x) => x + 1);
@@ -148,7 +155,41 @@ export function BasicFinanceSetup(): ReactElement {
               </fieldset>
             </form>
           ) : null}
-          {data.eligible&&data.lastPeriod?<form key={data.lastPeriod.id} onSubmit={e=>{e.preventDefault();if(pending.current||busy||!data.lastPeriod)return;const v=Object.fromEntries(new FormData(e.currentTarget));if(window.confirm('পরবর্তী হিসাবকাল তৈরি করবেন? পুরোনো হিসাব অপরিবর্তিত থাকবে।'))void save(JSON.stringify({action:'extend-period',expectedLastPeriodId:data.lastPeriod.id,...v}));}}><fieldset disabled={busy||!!pending.current}><legend>পরবর্তী হিসাবকাল</legend><p>সর্বশেষ হিসাবকাল: {data.lastPeriod.startsOn} – {data.lastPeriod.endsOn}</p><p>নতুন হিসাবকাল শুরু: {data.lastPeriod.nextStartsOn}</p><label>শেষ তারিখ<input name="endsOn" type="date" min={data.lastPeriod.nextStartsOn} required/></label><label>কারণ<input name="reason" required minLength={8} maxLength={500}/></label><button type="submit">পরবর্তী হিসাবকাল তৈরি</button></fieldset></form>:null}
+          {data.eligible && data.lastPeriod ? (
+            <form
+              key={data.lastPeriod.id}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pending.current || busy || !data.lastPeriod) return;
+                const v = Object.fromEntries(new FormData(e.currentTarget));
+                if (window.confirm('পরবর্তী হিসাবকাল তৈরি করবেন? পুরোনো হিসাব অপরিবর্তিত থাকবে।'))
+                  void save(
+                    JSON.stringify({
+                      action: 'extend-period',
+                      expectedLastPeriodId: data.lastPeriod.id,
+                      ...v,
+                    }),
+                  );
+              }}
+            >
+              <fieldset disabled={busy || !!pending.current}>
+                <legend>পরবর্তী হিসাবকাল</legend>
+                <p>
+                  সর্বশেষ হিসাবকাল: {data.lastPeriod.startsOn} – {data.lastPeriod.endsOn}
+                </p>
+                <p>নতুন হিসাবকাল শুরু: {data.lastPeriod.nextStartsOn}</p>
+                <label>
+                  শেষ তারিখ
+                  <input name="endsOn" type="date" min={data.lastPeriod.nextStartsOn} required />
+                </label>
+                <label>
+                  কারণ
+                  <input name="reason" required minLength={8} maxLength={500} />
+                </label>
+                <button type="submit">পরবর্তী হিসাবকাল তৈরি</button>
+              </fieldset>
+            </form>
+          ) : null}
           {data.openingCutover ? <p>অনুমোদিত বকেয়া কাটওভার: {data.openingCutover}</p> : null}
         </>
       ) : null}

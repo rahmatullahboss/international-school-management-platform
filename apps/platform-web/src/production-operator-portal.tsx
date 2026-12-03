@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { BasicFeeDemands } from './basic-fee-demands';
 import { BasicCashCounter } from './basic-cash-counter';
 import { BasicOfficeStudents } from './basic-office-students';
+import { BasicExpenses } from './basic-expenses';
+import { BasicStaffAttendance } from './basic-staff-attendance';
+import { ManagementShell, ManagementHome, specialistManagementLinks } from './management-shell';
 import { ProductionAdmissionsLifecyclePanel } from './production-admissions-lifecycle';
 import {
   ProductionOperatorRouteSurface,
@@ -414,11 +417,127 @@ export function ProductionOperatorPortal(props: {
     }).finally(() => window.location.assign('/'));
   };
 
+  const content = (
+    <>
+      {role !== 'support' &&
+      props.pathname.endsWith('/staff-attendance') &&
+      props.workspace.capabilities.some(
+        (c) => c === 'hr.attendance.manage' || c === 'hr.attendance.correct',
+      ) ? (
+        <BasicStaffAttendance />
+      ) : null}
+      {role === 'finance' &&
+      props.pathname === '/finance/expenses' &&
+      props.workspace.capabilities.some((c) =>
+        [
+          'billing.expense.write',
+          'billing.expense.approve',
+          'school.basic.finance.setup',
+          'hr.salary.write',
+          'hr.salary.approve',
+        ].includes(c),
+      ) ? (
+        <BasicExpenses />
+      ) : null}
+      {role === 'admissions' && props.pathname === '/admissions/students' ? (
+        props.workspace.capabilities.includes('sis.office.register') ? (
+          <BasicOfficeStudents />
+        ) : (
+          <p>শিক্ষার্থী নিবন্ধনের অনুমতি নেই।</p>
+        )
+      ) : null}
+      {role === 'finance' &&
+      props.pathname === '/finance/cashier' &&
+      props.workspace.capabilities.includes('billing.payment.verify') ? (
+        <BasicCashCounter
+          capabilities={props.workspace.capabilities}
+          assurance={props.workspace.assurance}
+        />
+      ) : null}
+      {role === 'finance' &&
+      props.pathname === '/finance/invoices' &&
+      props.workspace.capabilities.some((capability) =>
+        [
+          'billing.fee.write',
+          'billing.invoice.write',
+          'billing.invoice.post',
+          'billing.opening-balance.write',
+        ].includes(capability),
+      ) ? (
+        <BasicFeeDemands
+          capabilities={props.workspace.capabilities}
+          assurance={props.workspace.assurance}
+        />
+      ) : null}
+      {isProductionOperatorRoute(props.pathname) ? (
+        <ProductionOperatorRouteSurface
+          role={role}
+          pathname={props.pathname}
+          capabilities={props.workspace.capabilities}
+          assurance={props.workspace.assurance}
+        />
+      ) : null}
+      {role === 'admissions' && props.pathname === '/admissions/applications' ? (
+        <ProductionAdmissionsLifecyclePanel capabilities={props.workspace.capabilities} />
+      ) : (
+        <OperatorCommandPanel
+          role={role}
+          pathname={props.pathname}
+          capabilities={props.workspace.capabilities}
+        />
+      )}
+      <details className="pilot-demo-note" data-secondary-context="true">
+        <summary>
+          <strong>Access & security</strong>
+          <span>
+            {props.workspace.assurance.toUpperCase()} · {props.workspace.capabilities.length}{' '}
+            current database grants
+          </span>
+        </summary>
+        <p>
+          Permission details are secondary context. Task controls above remain constrained by the
+          signed-in database role, current assurance and server-owned scope.
+        </p>
+        <ul aria-label="Current database grants">
+          {props.workspace.capabilities.map((capability) => (
+            <li key={capability}>{capability}</li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+  if (role !== 'support') {
+    const links = specialistManagementLinks(role, props.workspace.capabilities);
+    const home = '/' + role;
+    return (
+      <ManagementShell
+        home={home}
+        path={props.pathname}
+        role={role === 'finance' ? 'হিসাব অফিস' : 'স্কুল অফিস'}
+        links={links}
+        signOut={signOut}
+      >
+        {props.pathname === home ? (
+          <ManagementHome
+            home={home}
+            links={links}
+            capabilities={props.workspace.capabilities}
+            assurance={props.workspace.assurance}
+          />
+        ) : (
+          <>
+            <h1>{active?.label ?? config.title}</h1>
+            {content}
+          </>
+        )}
+      </ManagementShell>
+    );
+  }
   return (
     <div className="pilot-entry operator-entry" data-role={role}>
       <header className="pilot-entry__masthead">
         <div>
-          <p className="pilot-kicker">Ozzyl International Demo School · Production workspace</p>
+          <p className="pilot-kicker">Production workspace</p>
           <h1>{active?.label ?? config.title}</h1>
           <p>{active?.detail ?? config.description}</p>
         </div>
@@ -453,71 +572,7 @@ export function ProductionOperatorPortal(props: {
               </a>
             ))}
         </nav>
-        {role === 'admissions' && props.pathname === '/admissions/students' ? (
-          props.workspace.capabilities.includes('sis.office.register') ? (
-            <BasicOfficeStudents />
-          ) : (
-            <p>শিক্ষার্থী নিবন্ধনের অনুমতি নেই।</p>
-          )
-        ) : null}
-        {role === 'finance' &&
-        props.pathname === '/finance/cashier' &&
-        props.workspace.capabilities.includes('billing.payment.verify') ? (
-          <BasicCashCounter
-            capabilities={props.workspace.capabilities}
-            assurance={props.workspace.assurance}
-          />
-        ) : null}
-        {role === 'finance' &&
-        props.pathname === '/finance/invoices' &&
-        props.workspace.capabilities.some((capability) =>
-          [
-            'billing.fee.write',
-            'billing.invoice.write',
-            'billing.invoice.post',
-            'billing.opening-balance.write',
-          ].includes(capability),
-        ) ? (
-          <BasicFeeDemands
-            capabilities={props.workspace.capabilities}
-            assurance={props.workspace.assurance}
-          />
-        ) : null}
-        {isProductionOperatorRoute(props.pathname) ? (
-          <ProductionOperatorRouteSurface
-            role={role}
-            pathname={props.pathname}
-            capabilities={props.workspace.capabilities}
-            assurance={props.workspace.assurance}
-          />
-        ) : null}
-        {role === 'admissions' && props.pathname === '/admissions/applications' ? (
-          <ProductionAdmissionsLifecyclePanel capabilities={props.workspace.capabilities} />
-        ) : (
-          <OperatorCommandPanel
-            role={role}
-            pathname={props.pathname}
-            capabilities={props.workspace.capabilities}
-          />
-        )}
-        <details className="pilot-demo-note" data-secondary-context="true">
-          <summary>
-            <strong>Access & security</strong>
-            <span>
-              {props.workspace.assurance.toUpperCase()} · {props.workspace.capabilities.length}{' '}
-              current database grants
-            </span>
-          </summary>
-          <p>
-            Permission details are secondary context. Task controls above remain constrained by the
-            signed-in database role, current assurance and server-owned scope.
-          </p>
-          <ul aria-label="Current database grants">
-            {props.workspace.capabilities.map((capability) => (
-              <li key={capability}>{capability}</li>
-            ))}
-          </ul>
-        </details>
+        {content}
       </main>
     </div>
   );

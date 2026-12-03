@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
@@ -131,7 +132,7 @@ export function BasicExamMarks(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Listing;
+        const v = await readBasicJson<Listing>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setList(v);
       })
@@ -145,13 +146,13 @@ export function BasicExamMarks(): ReactElement {
     setValues({});
     if (!exam) return;
     const c = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as Detail;
+        const v = await readBasicJson<Detail>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setDetail(v);
       })
@@ -185,7 +186,7 @@ export function BasicExamMarks(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);
@@ -360,7 +361,7 @@ export function BasicExamMarks(): ReactElement {
                 e.preventDefault();
                 const v = Object.fromEntries(new FormData(e.currentTarget));
                 const absent = v.state === 'absent';
-                const score = absent ? null : String(v.score);
+                const score = absent ? null : typeof v.score === 'string' ? v.score : '';
                 if (
                   !absent &&
                   (!/^\d{1,4}(\.\d{1,2})?$/.test(score ?? '') || Number(score) > current.maxMarks)
@@ -460,79 +461,106 @@ export function BasicExamMarks(): ReactElement {
                       ]}
                     />
                   ) : null}
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>রোল</th>
-                        <th>নাম</th>
-                        <th>নম্বর (পূর্ণমান {current.maxMarks})</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {current.rows.map((r) => (
-                        <tr key={r.studentId}>
-                          <td>{r.roll}</td>
-                          <td>{r.name}</td>
-                          <td>
-                            {current.canWrite && !detail.final ? (
-                              <>
-                                <input
-                                  aria-label={r.name + ' নম্বর'}
-                                  inputMode="decimal"
-                                  value={
-                                    values[r.studentId] === 'absent'
-                                      ? ''
-                                      : (values[r.studentId] ?? '')
-                                  }
-                                  disabled={
-                                    busy || !!retry.current || values[r.studentId] === 'absent'
-                                  }
-                                  onChange={(e) =>
-                                    setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
-                                  }
-                                />
-                                <label>
+                  <p className="management-marks-progress" role="status">
+                    মোট {current.rows.length} ·{' '}
+                    {detail.final || !current.canWrite ? 'সংরক্ষিত' : 'পূরণ হয়েছে'}{' '}
+                    {
+                      current.rows.filter((r) =>
+                        detail.final || !current.canWrite
+                          ? r.state !== null
+                          : (values[r.studentId] ?? '') !== '',
+                      ).length
+                    }
+                  </p>
+                  <div className="operator-register__table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>রোল</th>
+                          <th>নাম</th>
+                          <th>নম্বর (পূর্ণমান {current.maxMarks})</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {current.rows.map((r) => (
+                          <tr key={r.studentId}>
+                            <td>{r.roll}</td>
+                            <td>{r.name}</td>
+                            <td>
+                              {current.canWrite && !detail.final ? (
+                                <>
                                   <input
-                                    type="checkbox"
-                                    checked={values[r.studentId] === 'absent'}
-                                    disabled={busy || !!retry.current}
+                                    aria-label={r.name + ' নম্বর'}
+                                    data-mark-input="true"
+                                    onKeyDown={(e) => {
+                                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                                      e.preventDefault();
+                                      const inputs = Array.from(
+                                        e.currentTarget
+                                          .closest('table')
+                                          ?.querySelectorAll<HTMLInputElement>(
+                                            'input[data-mark-input]:not(:disabled)',
+                                          ) ?? [],
+                                      );
+                                      const index = inputs.indexOf(e.currentTarget);
+                                      inputs[index + 1]?.focus();
+                                    }}
+                                    inputMode="decimal"
+                                    value={
+                                      values[r.studentId] === 'absent'
+                                        ? ''
+                                        : (values[r.studentId] ?? '')
+                                    }
+                                    disabled={
+                                      busy || !!retry.current || values[r.studentId] === 'absent'
+                                    }
                                     onChange={(e) =>
-                                      setValues((v) => ({
-                                        ...v,
-                                        [r.studentId]: e.target.checked ? 'absent' : '',
-                                      }))
+                                      setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
                                     }
                                   />
-                                  অনুপস্থিত
-                                </label>
-                              </>
-                            ) : r.state === 'missing' ? (
-                              'অনুপস্থিত'
-                            ) : (
-                              (r.score ?? 'বাকি')
-                            )}
-                            {detail.final &&
-                            current.canWrite &&
-                            r.resultVersion &&
-                            !detail.corrections?.some(
-                              (c) =>
-                                c.subjectId === current.id &&
-                                c.studentId === r.studentId &&
-                                c.status === 'pending',
-                            ) ? (
-                              <button
-                                type="button"
-                                disabled={busy || !!retry.current}
-                                onClick={() => setCorrection(r)}
-                              >
-                                সংশোধন অনুরোধ
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={values[r.studentId] === 'absent'}
+                                      disabled={busy || !!retry.current}
+                                      onChange={(e) =>
+                                        setValues((v) => ({
+                                          ...v,
+                                          [r.studentId]: e.target.checked ? 'absent' : '',
+                                        }))
+                                      }
+                                    />
+                                    অনুপস্থিত
+                                  </label>
+                                </>
+                              ) : r.state === 'missing' ? (
+                                'অনুপস্থিত'
+                              ) : (
+                                (r.score ?? 'বাকি')
+                              )}
+                              {detail.final &&
+                              current.canWrite &&
+                              r.resultVersion &&
+                              !detail.corrections?.some(
+                                (c) =>
+                                  c.subjectId === current.id &&
+                                  c.studentId === r.studentId &&
+                                  c.status === 'pending',
+                              ) ? (
+                                <button
+                                  type="button"
+                                  disabled={busy || !!retry.current}
+                                  onClick={() => setCorrection(r)}
+                                >
+                                  সংশোধন অনুরোধ
+                                </button>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   {current.canWrite && !detail.final ? (
                     <button type="button" disabled={busy || !!retry.current} onClick={save}>
                       নম্বর সংরক্ষণ

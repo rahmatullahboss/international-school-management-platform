@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff';
 type State = {
@@ -16,6 +17,8 @@ type State = {
   identities: { id: string; email: string; role: string }[];
 };
 export function BasicStaff(): ReactElement {
+  const [staffQuery, setStaffQuery] = useState('');
+  const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
   const [selected, setSelected] = useState('');
   const current = data?.staff.find((s) => s.id === selected);
@@ -28,14 +31,14 @@ export function BasicStaff(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as State;
+        const v = await readBasicJson<State>(r);
         if (!r.ok || !v.ok) throw Error('কর্মচারীর তালিকা পাওয়া যায়নি। অনুমতি যাচাই করুন।');
         if (!c.signal.aborted) setData(v);
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setError(e.message);
+          setError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
       });
     return () => c.abort();
@@ -54,7 +57,7 @@ export function BasicStaff(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setError('সংরক্ষণ সফল।');
@@ -118,96 +121,137 @@ export function BasicStaff(): ReactElement {
       </button>
       {data ? (
         <>
-          <form onSubmit={(e) => submit(e, 'create')}>
-            <fieldset disabled={busy || !!pending.current}>
-              <legend>নতুন কর্মচারী</legend>
-              <label>
-                কর্মচারী নম্বর
-                <input name="number" required maxLength={40} />
-              </label>
-              <label>
-                নাম
-                <input name="name" required maxLength={180} />
-              </label>
-              <label>
-                অফিস ইমেইল
-                <input name="email" type="email" required maxLength={254} />
-              </label>
-              <label>
-                যোগদানের তারিখ
-                <input
-                  name="joinedOn"
-                  type="date"
-                  defaultValue={data.date}
-                  max={data.date}
-                  required
-                />
-              </label>
-              <button type="submit">কর্মচারী নিবন্ধন</button>
-            </fieldset>
-          </form>
-          <form onSubmit={(e) => submit(e, 'link')}>
-            <fieldset disabled={busy || !!pending.current || !data.identities.length}>
-              <legend>অনুমোদিত লগইন সংযোগ</legend>
-              <label>
-                কর্মচারী
-                <select name="staffId" required>
-                  <option value="">নির্বাচন করুন</option>
-                  {data.staff
-                    .filter((s) => !s.linked && s.status === 'active')
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} · {s.email}
+          <div className="management-student-actions">
+            <label>
+              নাম, কর্মচারী নম্বর বা ইমেইল
+              <input value={staffQuery} onChange={(e) => setStaffQuery(e.target.value)} />
+            </label>
+            <label>
+              চাকরির অবস্থা
+              <select value={staffStatus} onChange={(e) => setStaffStatus(e.target.value)}>
+                <option value="">সব</option>
+                <option value="active">সক্রিয়</option>
+                <option value="on-leave">ছুটিতে</option>
+                <option value="suspended">স্থগিত</option>
+                <option value="ended">চাকরি শেষ</option>
+              </select>
+            </label>
+          </div>
+          <details>
+            <summary>+ নতুন কর্মচারী</summary>{' '}
+            <form onSubmit={(e) => submit(e, 'create')}>
+              <fieldset disabled={busy || !!pending.current}>
+                <legend>নতুন কর্মচারী</legend>
+                <label>
+                  কর্মচারী নম্বর
+                  <input name="number" required maxLength={40} />
+                </label>
+                <label>
+                  নাম
+                  <input name="name" required maxLength={180} />
+                </label>
+                <label>
+                  অফিস ইমেইল
+                  <input name="email" type="email" required maxLength={254} />
+                </label>
+                <label>
+                  যোগদানের তারিখ
+                  <input
+                    name="joinedOn"
+                    type="date"
+                    defaultValue={data.date}
+                    max={data.date}
+                    required
+                  />
+                </label>
+                <button type="submit">কর্মচারী নিবন্ধন</button>
+              </fieldset>
+            </form>
+          </details>
+          <details>
+            <summary>লগইন সংযোগ</summary>{' '}
+            <form onSubmit={(e) => submit(e, 'link')}>
+              <fieldset disabled={busy || !!pending.current || !data.identities.length}>
+                <legend>অনুমোদিত লগইন সংযোগ</legend>
+                <label>
+                  কর্মচারী
+                  <select name="staffId" required>
+                    <option value="">নির্বাচন করুন</option>
+                    {data.staff
+                      .filter((s) => !s.linked && s.status === 'active')
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} · {s.email}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  বিদ্যমান পরিচয়
+                  <select name="accountId" required>
+                    <option value="">নির্বাচন করুন</option>
+                    {data.identities.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.email} · {i.role}
                       </option>
                     ))}
-                </select>
-              </label>
-              <label>
-                বিদ্যমান পরিচয়
-                <select name="accountId" required>
-                  <option value="">নির্বাচন করুন</option>
-                  {data.identities.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.email} · {i.role}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button type="submit">সংযোগ করুন</button>
-            </fieldset>
-          </form>
-          <table>
-            <thead>
-              <tr>
-                <th>নম্বর</th>
-                <th>নাম</th>
-                <th>ইমেইল</th>
-                <th>অবস্থা</th>
-                <th>লগইন</th>
-                <th>পরিবর্তন</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.staff.map((s) => (
-                <tr key={s.id}>
-                  <td>{s.number}</td>
-                  <td>{s.name}</td>
-                  <td>{s.email}</td>
-                  <td>{s.status}</td>
-                  <td>{s.linked ? 'সংযুক্ত' : 'সংযোগ বাকি'}</td>
-                  <td>
-                    <button
-                      type="button"
-                      disabled={busy || !!pending.current || s.status === 'ended'}
-                      onClick={() => setSelected(s.id)}
-                    >
-                      সংশোধন
-                    </button>
-                  </td>
+                  </select>
+                </label>
+                <button type="submit">সংযোগ করুন</button>
+              </fieldset>
+            </form>
+          </details>
+          <div className="operator-register__table">
+            {' '}
+            <table>
+              <thead>
+                <tr>
+                  <th>নম্বর</th>
+                  <th>নাম</th>
+                  <th>ইমেইল</th>
+                  <th>অবস্থা</th>
+                  <th>লগইন</th>
+                  <th>পরিবর্তন</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.staff
+                  .filter(
+                    (s) =>
+                      (!staffQuery.trim() ||
+                        [s.name, s.number, s.email].some((v) =>
+                          v.toLocaleLowerCase().includes(staffQuery.trim().toLocaleLowerCase()),
+                        )) &&
+                      (!staffStatus || s.status === staffStatus),
+                  )
+                  .map((s) => (
+                    <tr key={s.id}>
+                      <td>{s.number}</td>
+                      <td>{s.name}</td>
+                      <td>{s.email}</td>
+                      <td>
+                        {{
+                          active: 'সক্রিয়',
+                          'on-leave': 'ছুটিতে',
+                          suspended: 'স্থগিত',
+                          ended: 'চাকরি শেষ',
+                        }[s.status] ?? s.status}
+                      </td>
+                      <td>{s.linked ? 'সংযুক্ত' : 'সংযোগ বাকি'}</td>
+                      <td>
+                        <button
+                          type="button"
+                          disabled={busy || !!pending.current || s.status === 'ended'}
+                          onClick={() => setSelected(s.id)}
+                        >
+                          সংশোধন
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
           {current && current.status !== 'ended' ? (
             <form key={current.id + ':' + current.version} onSubmit={(e) => submit(e, 'update')}>
               <fieldset disabled={busy || !!pending.current}>

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand } from './basic-school-branding';
@@ -69,12 +70,12 @@ const errors: Record<string, string> = {
   conflict: 'অনুরোধের সঙ্গে বিদ্যমান তথ্যের বিরোধ রয়েছে।',
 };
 async function get<T>(params: Record<string, string>, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint + '?' + new URLSearchParams(params), {
+  const response = await fetch(endpoint + '?' + new URLSearchParams(params).toString(), {
     credentials: 'include',
     cache: 'no-store',
     signal,
   });
-  const value = (await response.json()) as T & { ok: boolean; reason?: string };
+  const value = await readBasicJson<T & { ok: boolean; reason?: string }>(response);
   if (!response.ok || !value.ok)
     throw new Error(errors[value.reason ?? ''] ?? 'হাজিরার তথ্য পাওয়া যায়নি।');
   return value;
@@ -136,8 +137,8 @@ export function BasicDailyAttendance(): ReactElement {
           setMonth(v.date.slice(0, 7));
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(String(e.message));
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, []);
@@ -155,8 +156,8 @@ export function BasicDailyAttendance(): ReactElement {
           setMarks(Object.fromEntries(v.students.map((s) => [s.studentId, s.mark ?? undefined])));
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(String(e.message));
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, [section, date, revision]);
@@ -195,7 +196,7 @@ export function BasicDailyAttendance(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as { ok: boolean; reason?: string };
+      const value = await readBasicJson<{ ok: boolean; reason?: string }>(response);
       if (response.ok && value.ok) {
         retry.current = undefined;
         setDirty(false);
@@ -340,23 +341,37 @@ export function BasicDailyAttendance(): ReactElement {
                     <td>{s.name}</td>
                     <td>
                       {editable ? (
-                        <select
+                        <div
+                          className="management-attendance-options"
+                          role="group"
                           aria-label={s.name + ' হাজিরা'}
-                          disabled={pending}
-                          value={marks[s.studentId] ?? ''}
-                          onChange={(e) => {
-                            const value = e.target.value as Mark | '';
-                            setMarks((m) => ({ ...m, [s.studentId]: value || undefined }));
-                            setDirty(true);
-                          }}
                         >
-                          <option value="">চিহ্নিত হয়নি</option>
                           {Object.entries(labels).map(([value, label]) => (
-                            <option key={value} value={value}>
+                            <button
+                              key={value}
+                              type="button"
+                              disabled={pending}
+                              aria-pressed={marks[s.studentId] === value}
+                              onClick={() => {
+                                setMarks((m) => ({ ...m, [s.studentId]: value as Mark }));
+                                setDirty(true);
+                              }}
+                            >
                               {label}
-                            </option>
+                            </button>
                           ))}
-                        </select>
+                          <button
+                            type="button"
+                            disabled={pending}
+                            aria-pressed={!marks[s.studentId]}
+                            onClick={() => {
+                              setMarks((m) => ({ ...m, [s.studentId]: undefined }));
+                              setDirty(true);
+                            }}
+                          >
+                            চিহ্নিত হয়নি
+                          </button>
+                        </div>
                       ) : s.mark ? (
                         labels[s.mark]
                       ) : (

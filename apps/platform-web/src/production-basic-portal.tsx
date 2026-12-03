@@ -1,19 +1,51 @@
-import { StrictMode, type ReactElement } from 'react';
+import { StrictMode, Suspense, lazy, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
-import { BasicDailyAttendance } from './basic-daily-attendance';
-import { BasicExams } from './basic-exams';
-import { BasicSchoolSetup } from './basic-school-setup';
-import { BasicFinanceSetup } from './basic-finance-setup';
-import { BasicStaff } from './basic-staff';
-import { BasicExamMarks } from './basic-exam-marks';
-import { BasicTimetable } from './basic-timetable';
-import { BasicStudentLifecycle } from './basic-student-lifecycle';
-import { BasicExpenses } from './basic-expenses';
-import { BasicStaffAttendance } from './basic-staff-attendance';
-import { BasicFeeDemands } from './basic-fee-demands';
-import { BasicCashCounter } from './basic-cash-counter';
-import { BasicOfficeStudents } from './basic-office-students';
+import {
+  ManagementShell,
+  ManagementHome,
+  managementGroup,
+  specialistManagementLinks,
+} from './management-shell';
+const BasicDailyAttendance = lazy(() =>
+  import('./basic-daily-attendance').then((module) => ({ default: module.BasicDailyAttendance })),
+);
+const BasicExams = lazy(() =>
+  import('./basic-exams').then((module) => ({ default: module.BasicExams })),
+);
+const BasicSchoolSetup = lazy(() =>
+  import('./basic-school-setup').then((module) => ({ default: module.BasicSchoolSetup })),
+);
+const BasicFinanceSetup = lazy(() =>
+  import('./basic-finance-setup').then((module) => ({ default: module.BasicFinanceSetup })),
+);
+const BasicStaff = lazy(() =>
+  import('./basic-staff').then((module) => ({ default: module.BasicStaff })),
+);
+const BasicExamMarks = lazy(() =>
+  import('./basic-exam-marks').then((module) => ({ default: module.BasicExamMarks })),
+);
+const BasicTimetable = lazy(() =>
+  import('./basic-timetable').then((module) => ({ default: module.BasicTimetable })),
+);
+const BasicStudentLifecycle = lazy(() =>
+  import('./basic-student-lifecycle').then((module) => ({ default: module.BasicStudentLifecycle })),
+);
+const BasicExpenses = lazy(() =>
+  import('./basic-expenses').then((module) => ({ default: module.BasicExpenses })),
+);
+const BasicStaffAttendance = lazy(() =>
+  import('./basic-staff-attendance').then((module) => ({ default: module.BasicStaffAttendance })),
+);
+const BasicFeeDemands = lazy(() =>
+  import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
+);
+const BasicCashCounter = lazy(() =>
+  import('./basic-cash-counter').then((module) => ({ default: module.BasicCashCounter })),
+);
+const BasicOfficeStudents = lazy(() =>
+  import('./basic-office-students').then((module) => ({ default: module.BasicOfficeStudents })),
+);
 const routes = [
   {
     path: '/admissions/staff-attendance',
@@ -180,54 +212,46 @@ export function ProductionBasicPortal({
       <BasicOfficeStudents />
     ) : null
   ) : null;
+  const links =
+    workspace.role === 'admissions' || workspace.role === 'finance'
+      ? specialistManagementLinks(workspace.role, workspace.capabilities)
+      : permitted.map((r) => ({ href: r.path, label: r.label, group: managementGroup(r.path) }));
+  const role =
+    workspace.role === 'admin'
+      ? 'স্কুল প্রশাসন'
+      : workspace.role === 'teacher'
+        ? 'শিক্ষকের কর্মক্ষেত্র'
+        : workspace.role === 'finance'
+          ? 'হিসাব অফিস'
+          : 'স্কুল অফিস';
+  const signOut = () => {
+    void fetch('/auth/v1/logout', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ scope: 'current' }),
+    }).finally(() => window.location.assign('/'));
+  };
   return (
-    <div className="pilot-entry" lang="bn">
-      <header className="pilot-entry__masthead">
-        <div>
-          <h1>
-            {workspace.role === 'admin'
-              ? 'স্কুল প্রশাসন'
-              : workspace.role === 'teacher'
-                ? 'শিক্ষকের কর্মক্ষেত্র'
-                : 'স্কুল অফিস'}
-          </h1>
-          <p>অনুমোদিত স্কুল কার্যক্রম</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            void fetch('/auth/v1/logout', {
-              method: 'POST',
-              credentials: 'include',
-              cache: 'no-store',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ scope: 'current' }),
-            }).finally(() => window.location.assign('/'));
-          }}
-        >
-          লগ আউট
-        </button>
-      </header>
-      <main className="pilot-entry__main">
-        <nav className="pilot-actions" aria-label="অনুমোদিত কাজ">
-          <a href={workspace.path}>হোম</a>
-          {permitted.map((r) => (
-            <a key={r.path} href={r.path} aria-current={path === r.path ? 'page' : undefined}>
-              {r.label}
-            </a>
-          ))}
-          {workspace.role === 'admissions' ? <a href="/admissions/students">শিক্ষার্থী</a> : null}
-        </nav>
+    <ManagementShell home={workspace.path} path={path} role={role} links={links} signOut={signOut}>
+      <Suspense fallback={<p role="status">কাজের পৃষ্ঠা লোড হচ্ছে…</p>}>
         {panel ??
           (path === workspace.path ? (
-            <p>উপরের অনুমোদিত কাজ নির্বাচন করুন।</p>
+            <ManagementHome
+              home={workspace.path}
+              links={links}
+              capabilities={workspace.capabilities}
+              assurance={workspace.assurance}
+            />
           ) : (
             <p role="alert">এই কাজের অনুমতি নেই।</p>
           ))}
-      </main>
-    </div>
+      </Suspense>
+    </ManagementShell>
   );
 }
+
 export function mountProductionBasicPortal(workspace: ProductionWorkspace, path: string): void {
   const root = document.getElementById('root');
   if (!root) throw Error('Root element missing');

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
@@ -88,6 +89,73 @@ export function TimetableDocument({
     </section>
   );
 }
+export function TimetableWeek({ rows }: { rows: Row[] }): ReactElement {
+  const [section, setSection] = useState('');
+  const [teacher, setTeacher] = useState('');
+  const [day, setDay] = useState(new Date().getDay());
+  const sections = [...new Set(rows.map((r) => r.section))].sort();
+  const teachers = [...new Set(rows.map((r) => r.teacher))].sort();
+  const filtered = rows.filter(
+    (r) => (!section || r.section === section) && (!teacher || r.teacher === teacher),
+  );
+  return (
+    <section className="management-week" aria-label="সাপ্তাহিক রুটিন">
+      <h3>সাপ্তাহিক রুটিন</h3>
+      <div className="management-student-actions">
+        <label>
+          শ্রেণি ও শাখা
+          <select value={section} onChange={(e) => setSection(e.target.value)}>
+            <option value="">সব শ্রেণি</option>
+            {sections.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          শিক্ষক
+          <select value={teacher} onChange={(e) => setTeacher(e.target.value)}>
+            <option value="">সব শিক্ষক</option>
+            {teachers.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label className="management-week-day">
+          দিন
+          <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
+            {weekdays.map((v, i) => (
+              <option key={v} value={i}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="management-week-grid">
+        {weekdays.map((name, i) => (
+          <section key={name} className={day === i ? 'is-selected' : ''}>
+            <h4>{name}</h4>
+            {filtered
+              .filter((r) => r.weekday === i)
+              .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+              .map((r, j) => (
+                <div className="management-week-period" key={j}>
+                  <small>
+                    {r.startsAt}–{r.endsAt}
+                  </small>
+                  <strong>{r.course}</strong>
+                  <span>
+                    {r.section} · {r.teacher}
+                  </span>
+                </div>
+              ))}
+            {!filtered.some((r) => r.weekday === i) ? <p>ক্লাস নেই</p> : null}
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
 export function BasicTimetable(): ReactElement {
   const [data, setData] = useState<Listing>();
   const [term, setTerm] = useState('');
@@ -106,7 +174,7 @@ export function BasicTimetable(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Listing;
+        const v = await readBasicJson<Listing>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -119,13 +187,13 @@ export function BasicTimetable(): ReactElement {
     setRows(undefined);
     if (!selected) return;
     const c = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ versionId: selected }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ versionId: selected }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as { ok: boolean; rows: Row[] };
+        const v = await readBasicJson<{ ok: boolean; rows: Row[] }>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setRows(v.rows);
       })
@@ -141,11 +209,11 @@ export function BasicTimetable(): ReactElement {
     const v = Object.fromEntries(new FormData(e.currentTarget));
     const line: Line = {
       sectionId: section,
-      courseId: String(v.courseId),
-      teacherId: String(v.teacherId),
-      weekday: Number(v.weekday),
-      startsAt: String(v.startsAt),
-      endsAt: String(v.endsAt),
+      courseId: typeof v.courseId === 'string' ? v.courseId : '',
+      teacherId: typeof v.teacherId === 'string' ? v.teacherId : '',
+      weekday: typeof v.weekday === 'string' ? Number(v.weekday) : -1,
+      startsAt: typeof v.startsAt === 'string' ? v.startsAt : '',
+      endsAt: typeof v.endsAt === 'string' ? v.endsAt : '',
     };
     if (
       !current ||
@@ -181,7 +249,7 @@ export function BasicTimetable(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; id?: string; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; id?: string; reason?: string }>(r);
       if (r.ok && v.ok && v.id) {
         retry.current = undefined;
         setLines([]);
@@ -398,7 +466,7 @@ export function BasicTimetable(): ReactElement {
                     <input
                       name="endsOn"
                       type="date"
-                      defaultValue={replacement?.endsOn ?? ""}
+                      defaultValue={replacement?.endsOn ?? ''}
                       readOnly={!!replacement}
                       min={data.date > selectedTerm.startsOn ? data.date : selectedTerm.startsOn}
                       max={selectedTerm.endsOn}
@@ -469,6 +537,7 @@ export function BasicTimetable(): ReactElement {
           ]}
         />
       ) : null}
+      {rows ? <TimetableWeek key={selected} rows={rows} /> : null}
       {rows ? (
         <TimetableDocument
           rows={rows}

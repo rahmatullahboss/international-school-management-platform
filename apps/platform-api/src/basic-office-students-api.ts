@@ -60,7 +60,7 @@ export function validOfficeRegistration(
   if (
     !expectedFields
       .filter((key) => key !== 'roll')
-      .every((key) => typeof input[key] === 'string' && (input[key] as string).length <= 180)
+      .every((key) => typeof input[key] === 'string' && input[key].length <= 180)
   )
     return false;
   const date = (v: unknown): boolean =>
@@ -159,8 +159,14 @@ export async function handleBasicOfficeStudents(
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
   const cards = url.pathname === cardPath;
-  if ((!cards && url.pathname !== path) || env.APP_ENV !== 'production') return undefined;
-  if (!(cards ? ['GET', 'POST'] : ['GET', 'POST', 'PATCH']).includes(request.method))
+  const management = url.pathname === '/auth/v1/school/management-read';
+  if ((!management && !cards && url.pathname !== path) || env.APP_ENV !== 'production')
+    return undefined;
+  if (
+    !(management ? ['GET'] : cards ? ['GET', 'POST'] : ['GET', 'POST', 'PATCH']).includes(
+      request.method,
+    )
+  )
     return fail('method-not-allowed', 405);
   const databaseUrl = env.DATABASE_URL?.trim();
   if (
@@ -203,6 +209,14 @@ export async function handleBasicOfficeStudents(
     } catch {
       return fail('invalid', 400);
     }
+  } else if (management) {
+    const studentId = url.searchParams.get('studentId');
+    if (
+      url.searchParams.size !== Number(studentId !== null) ||
+      (studentId !== null && !uuid(studentId))
+    )
+      return fail('invalid', 400);
+    payload = { studentId };
   } else if (cards) {
     const sectionId = url.searchParams.get('sectionId');
     const studentId = url.searchParams.get('studentId');
@@ -230,21 +244,25 @@ export async function handleBasicOfficeStudents(
     if (!session.ok) return fail(session.code, session.status);
     const db = createHttpDatabase(databaseUrl);
     const rows = await db.query<{ value: unknown }>(
-      cards
-        ? 'SELECT platform.basic_student_cards($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-        : 'SELECT platform.basic_office_students($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
-      [
-        session.context.sessionId,
-        cards
-          ? cardAction
-          : request.method === 'GET'
-            ? 'list'
-            : request.method === 'PATCH'
-              ? 'edit'
-              : 'register',
-        JSON.stringify(payload),
-        key,
-      ],
+      management
+        ? 'SELECT platform.basic_management_read($1::uuid,$2::uuid) AS value'
+        : cards
+          ? 'SELECT platform.basic_student_cards($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+          : 'SELECT platform.basic_office_students($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+      management
+        ? [session.context.sessionId, payload.studentId]
+        : [
+            session.context.sessionId,
+            cards
+              ? cardAction
+              : request.method === 'GET'
+                ? 'list'
+                : request.method === 'PATCH'
+                  ? 'edit'
+                  : 'register',
+            JSON.stringify(payload),
+            key,
+          ],
     );
     const value = rows[0]?.value;
     if (rows.length !== 1 || !value || typeof value !== 'object' || !('ok' in value))

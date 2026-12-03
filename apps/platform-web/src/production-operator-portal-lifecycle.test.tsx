@@ -1,3 +1,4 @@
+import type * as ManagementShellModule from './management-shell';
 import {
   Children,
   isValidElement,
@@ -46,6 +47,15 @@ vi.mock('react-dom/client', () => ({ createRoot: rootMocks.createRoot }));
 vi.mock('./production-operator-work-queue', () => ({
   loadProductionOperatorWorkQueue: queueMocks.loadProductionOperatorWorkQueue,
 }));
+
+// Isolate the command panel's mocked hook sequence from layout/branding hooks.
+vi.mock('./management-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof ManagementShellModule>();
+  return {
+    ...actual,
+    ManagementShell: ({ children }: { children: ReactTypes.ReactNode }) => children,
+  };
+});
 
 const financeWorkspace: ProductionWorkspace = {
   role: 'finance',
@@ -110,14 +120,9 @@ describe('ProductionOperatorPortal lifecycle', () => {
       workspace: financeWorkspace,
       pathname: '/finance/reconciliation',
     });
-    const signOut = findElement(
-      portal,
-      (element) =>
-        element.type === 'button' &&
-        (element.props as { readonly children?: ReactNode }).children === 'Sign out',
-    );
-    if (signOut === undefined) throw new Error('expected sign-out button');
-    const onClick = (signOut.props as { readonly onClick?: () => void }).onClick;
+    const { ManagementShell } = await import('./management-shell');
+    const shell = findElement(portal, (element) => element.type === ManagementShell);
+    const onClick = (shell?.props as { signOut?: () => void } | undefined)?.signOut;
     if (onClick === undefined) throw new Error('expected sign-out action');
 
     onClick();

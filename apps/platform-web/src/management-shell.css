@@ -1,0 +1,658 @@
+.management-shell {
+  --mg-primary: #0f766e;
+  --mg-nav: #153449;
+  --mg-border: #d6e0e5;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+  background: #f3f5f7;
+  color: #243746;
+  font-family: 'Noto Sans Bengali', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.management-shell * {
+  box-sizing: border-box;
+}
+.management-topbar {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  min-height: 56px;
+  background: var(--mg-nav);
+  color: #fff;
+}
+.management-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.management-identity img {
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+}
+.management-identity strong,
+.management-identity small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.management-identity small {
+  color: #d5e3ec;
+  font-size: 12px;
+}
+.management-topbar button {
+  background: #28495f;
+  color: #fff;
+  border: 1px solid #678194;
+  padding: 6px 12px;
+  border-radius: 6px;
+  min-height: 36px;
+  font: inherit;
+  cursor: pointer;
+}
+.management-menu {
+  display: none;
+}
+.management-nav {
+  background: #fff;
+  border: 0;
+  border-right: 1px solid var(--mg-border);
+  padding: 12px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.management-nav a {
+  display: block;
+  padding: 8px 10px;
+  color: #294256;
+  text-decoration: none;
+  border-radius: 5px;
+  line-height: 1.5;
+}
+.management-nav a[aria-current='page'] {
+  background: #e1f2ef;
+  color: #075e57;
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--mg-primary);
+}
+.management-nav a:hover {
+  background: #eef5f5;
+}
+.management-nav-group {
+  margin: 12px 0;
+}
+.management-nav-group p {
+  font-size: 12px;
+  font-weight: 700;
+  color: #536675;
+  margin: 0 10px 4px;
+}
+.management-content {
+  min-width: 0;
+  padding: 12px 20px 24px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.management-page-context {
+  font-size: 12px;
+  color: #536675;
+  margin: 0 0 10px;
+}
+.management-page-context a {
+  color: var(--mg-primary);
+}
+.management-home h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.management-home > p {
+  margin: 4px 0 16px;
+  color: #526675;
+}
+.management-home-group h2 {
+  font-size: 15px;
+  margin: 16px 0 8px;
+}
+.management-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+}
+.management-quick-grid a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--mg-border);
+  border-radius: 7px;
+  background: white;
+  text-decoration: none;
+  color: #234458;
+  font-weight: 600;
+}
+.management-quick-grid a:hover {
+  border-color: var(--mg-primary);
+  color: var(--mg-primary);
+}
+.management-shell .operator-register {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+  background: #fff;
+}
+.management-shell .operator-register h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.management-shell .operator-register h3 {
+  font-size: 16px;
+  margin: 8px 0;
+}
+.management-shell :is(form, fieldset, section, details) {
+  min-width: 0;
+  max-width: 100%;
+}
+.management-shell fieldset {
+  border: 1px solid var(--mg-border);
+  border-radius: 6px;
+  margin: 0;
+  padding: 12px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.management-shell label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 500;
+}
+.management-shell :is(input, select, textarea) {
+  font: inherit;
+  min-height: 36px;
+  max-width: 100%;
+  border: 1px solid #a9bac5;
+  border-radius: 5px;
+  padding: 6px 8px;
+  background: white;
+  color: inherit;
+}
+.management-shell input[type='checkbox'],
+.management-shell input[type='radio'] {
+  min-height: auto;
+}
+.management-shell .operator-register button {
+  font: inherit;
+  min-height: 36px;
+  border: 1px solid #a9bac5;
+  border-radius: 5px;
+  background: #fff;
+  color: #234458;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.management-shell .operator-register button[type='submit'] {
+  background: var(--mg-primary);
+  border-color: var(--mg-primary);
+  color: white;
+}
+.management-shell button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.management-shell .operator-register__table,
+.management-shell .management-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+.management-shell .operator-register table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 0;
+}
+.management-shell .operator-register th,
+.management-shell .operator-register td {
+  padding: 8px 10px;
+  text-align: start;
+  border-bottom: 1px solid #e1e8ec;
+}
+.management-shell .operator-register th {
+  background: #eef3f5;
+  font-size: 12px;
+  color: #365166;
+}
+.management-shell .operator-register td {
+  font-size: 13px;
+}
+.management-shell details {
+  padding: 8px;
+  border: 1px solid var(--mg-border);
+  border-radius: 6px;
+}
+.management-shell summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #075e57;
+}
+.management-shell :focus-visible {
+  outline: 3px solid #196fce;
+  outline-offset: 2px;
+}
+.management-skip {
+  position: absolute;
+  left: 8px;
+  top: -100px;
+  background: white;
+  padding: 10px;
+  z-index: 10;
+}
+.management-skip:focus {
+  top: 8px;
+}
+.management-student-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.management-student-actions button[aria-expanded='true'] {
+  border-color: var(--mg-primary);
+  color: var(--mg-primary);
+}
+.management-shell .management-attendance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.management-shell .management-attendance-options button[aria-pressed='true'] {
+  background: #e1f2ef;
+  border-color: #0f766e;
+  color: #075e57;
+  font-weight: 700;
+}
+@media (max-width: 767px) {
+  .management-shell {
+    display: block;
+  }
+  .management-menu {
+    display: inline-block;
+  }
+  .management-topbar {
+    padding: 8px;
+    gap: 8px;
+  }
+  .management-topbar button {
+    min-height: 44px;
+  }
+  .management-nav {
+    display: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--mg-border);
+  }
+  .management-nav.is-open {
+    display: block;
+  }
+  .management-nav a {
+    min-height: 44px;
+    padding: 11px;
+  }
+  .management-content {
+    padding: 10px;
+  }
+  .management-shell .operator-register {
+    padding: 10px;
+  }
+  .management-shell fieldset {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .management-shell :is(input, select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .management-shell .operator-register button {
+    min-height: 44px;
+  }
+  .management-shell .operator-register table {
+    min-width: 0;
+  }
+  .management-shell .operator-register__table table,
+  .management-shell .management-table-scroll table {
+    min-width: 480px;
+  }
+  .management-shell .management-attendance-options button {
+    min-height: 44px;
+  }
+  .management-quick-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media print {
+  .management-topbar,
+  .management-nav,
+  .management-page-context,
+  .management-skip {
+    display: none !important;
+  }
+  .management-shell {
+    display: block;
+    background: white;
+    min-height: 0;
+  }
+  .management-content {
+    padding: 0;
+  }
+}
+
+.management-content > h1 {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+.management-cash-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 30%);
+  gap: 12px;
+  align-items: start;
+}
+.management-payment-panel {
+  padding: 12px;
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+  background: #f7fbfa;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.management-payment-panel p {
+  margin: 0;
+}
+.management-finance-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.management-finance-summary > div {
+  padding: 10px;
+  background: #f7fafb;
+  border: 1px solid var(--mg-border);
+  border-radius: 6px;
+}
+.management-finance-summary dt {
+  font-size: 12px;
+  color: #536675;
+}
+.management-finance-summary dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.management-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+.management-week-grid > section {
+  border: 1px solid var(--mg-border);
+  border-radius: 6px;
+  padding: 6px;
+  background: #f7fafb;
+}
+.management-week-grid h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.management-week-period {
+  display: grid;
+  gap: 2px;
+  padding: 7px;
+  background: #fff;
+  border: 1px solid #cbdedb;
+  border-left: 3px solid var(--mg-primary);
+  border-radius: 4px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.management-week-period small {
+  font-size: 11px;
+  color: #536675;
+}
+.management-week-day {
+  display: none !important;
+}
+.management-shell .operator-register table:not(.basic-exam-routine) {
+  table-layout: auto;
+}
+@media (max-width: 1023px) {
+  .management-cash-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .management-week-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .management-week-day {
+    display: flex !important;
+  }
+  .management-week-grid {
+    grid-template-columns: 1fr;
+  }
+  .management-week-grid > section:not(.is-selected) {
+    display: none;
+  }
+  .management-shell .operator-register table:not(.basic-exam-routine) {
+    display: block;
+    overflow: auto;
+    max-width: 100%;
+  }
+  .management-shell .operator-register__table table {
+    display: table;
+  }
+  .management-finance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .management-finance-summary dd {
+    font-size: 16px;
+  }
+}
+@media print {
+  .management-week {
+    display: none !important;
+  }
+  .management-shell .operator-register table {
+    display: table !important;
+    overflow: visible !important;
+    min-width: 0 !important;
+  }
+}
+
+.management-dashboard-finance {
+  border: 1px solid var(--mg-border);
+  background: #fff;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.management-dashboard-finance header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.management-dashboard-finance h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.management-dashboard-finance a {
+  color: var(--mg-primary);
+  font-size: 13px;
+}
+.management-desktop-menu {
+  display: none;
+}
+@media (min-width: 768px) {
+  .management-desktop-menu {
+    display: inline-block;
+  }
+  .management-shell.is-collapsed {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+  .management-shell.is-collapsed .management-nav {
+    display: none;
+  }
+  .management-shell.is-collapsed .management-content {
+    grid-column: 2;
+  }
+}
+.management-settings-group > summary {
+  padding: 8px 4px;
+  font-size: 15px;
+}
+.management-settings-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 2px;
+}
+.management-marks-progress {
+  font-weight: 600;
+  color: var(--mg-primary);
+}
+@media screen and (max-width: 767px) {
+  .management-shell .management-student-list table {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .management-student-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .management-student-list tbody,
+  .management-student-list tr {
+    display: block;
+    width: 100%;
+  }
+  .management-student-list tr {
+    padding: 8px;
+    border-bottom: 1px solid var(--mg-border);
+  }
+  .management-shell .management-student-list td {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+    border: 0;
+    padding: 3px 6px;
+    overflow-wrap: anywhere;
+  }
+  .management-student-list td[data-field]::before {
+    content: attr(data-field);
+    font-size: 12px;
+    color: #536675;
+    flex-shrink: 0;
+  }
+  .management-student-list td[data-field='নাম'] {
+    font-weight: 700;
+  }
+  .management-student-list td:last-child button {
+    width: 100%;
+  }
+}
+
+.management-work-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--mg-border);
+  padding-bottom: 8px;
+}
+.management-shell .management-work-tabs button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--mg-primary);
+  border-color: var(--mg-primary);
+  font-weight: 600;
+}
+.management-work-panel:not([hidden]) {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.management-work-panel[hidden] {
+  display: none !important;
+}
+.management-profile {
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+  padding: 14px;
+  background: #f7fbfa;
+  display: grid;
+  gap: 10px;
+}
+.management-profile header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.management-profile header p {
+  margin: 4px 0;
+  color: #526675;
+}
+.management-profile dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.management-profile dt,
+.management-list-count {
+  font-size: 12px;
+  color: #536675;
+}
+.management-profile dd {
+  margin: 4px 0;
+  font-weight: 600;
+}
+.management-shell .management-student-list td:last-child button {
+  margin: 2px;
+}
+@media (max-width: 767px) {
+  .management-work-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .management-profile header {
+    flex-wrap: wrap;
+  }
+  .management-profile dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .management-shell .management-student-list td:last-child button {
+    width: auto;
+    flex: 1;
+  }
+}
+@media print {
+  .management-work-tabs {
+    display: none !important;
+  }
+}

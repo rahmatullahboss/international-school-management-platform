@@ -190,68 +190,92 @@
       "purl": "pkg:npm/%40bcoe/v8-coverage@1.0.2"
     },
     {
+      "name": "@cacheable/memory",
+      "version": "2.2.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40cacheable/memory@2.2.0"
+    },
+    {
+      "name": "@cacheable/utils",
+      "version": "2.5.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40cacheable/utils@2.5.0"
+    },
+    {
       "name": "@cloudflare/kv-asset-handler",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "license": "MIT OR Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40cloudflare/kv-asset-handler@0.5.0"
+      "purl": "pkg:npm/%40cloudflare/kv-asset-handler@0.5.1"
     },
     {
       "name": "@cloudflare/unenv-preset",
-      "version": "2.16.1",
+      "version": "2.16.2",
       "license": "MIT OR Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40cloudflare/unenv-preset@2.16.1"
+      "purl": "pkg:npm/%40cloudflare/unenv-preset@2.16.2"
     },
     {
       "name": "@cloudflare/workerd-darwin-64",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40cloudflare/workerd-darwin-64@1.20260801.1"
+      "purl": "pkg:npm/%40cloudflare/workerd-darwin-64@1.20261129.1"
     },
     {
       "name": "@cloudflare/workerd-darwin-arm64",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40cloudflare/workerd-darwin-arm64@1.20260801.1"
+      "purl": "pkg:npm/%40cloudflare/workerd-darwin-arm64@1.20261129.1"
     },
     {
       "name": "@cloudflare/workerd-linux-64",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40cloudflare/workerd-linux-64@1.20260801.1"
+      "purl": "pkg:npm/%40cloudflare/workerd-linux-64@1.20261129.1"
     },
     {
       "name": "@cloudflare/workerd-linux-arm64",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40cloudflare/workerd-linux-arm64@1.20260801.1"
+      "purl": "pkg:npm/%40cloudflare/workerd-linux-arm64@1.20261129.1"
     },
     {
       "name": "@cloudflare/workerd-windows-64",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40cloudflare/workerd-windows-64@1.20260801.1"
+      "purl": "pkg:npm/%40cloudflare/workerd-windows-64@1.20261129.1"
     },
     {
       "name": "@cloudflare/workers-types",
-      "version": "5.20260804.1",
+      "version": "5.20261201.1",
       "license": "MIT OR Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40cloudflare/workers-types@5.20260804.1"
+      "purl": "pkg:npm/%40cloudflare/workers-types@5.20261201.1"
+    },
+    {
+      "name": "@cloudflare/workers-utils",
+      "version": "0.60.0",
+      "license": "MIT OR Apache-2.0",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40cloudflare/workers-utils@0.60.0"
     },
     {
       "name": "@cspotcode/source-map-support",
@@ -295,211 +319,211 @@
     },
     {
       "name": "@esbuild/aix-ppc64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/aix-ppc64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/aix-ppc64@0.28.2"
     },
     {
       "name": "@esbuild/android-arm",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/android-arm@0.28.1"
+      "purl": "pkg:npm/%40esbuild/android-arm@0.28.2"
     },
     {
       "name": "@esbuild/android-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/android-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/android-arm64@0.28.2"
     },
     {
       "name": "@esbuild/android-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/android-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/android-x64@0.28.2"
     },
     {
       "name": "@esbuild/darwin-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/darwin-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/darwin-arm64@0.28.2"
     },
     {
       "name": "@esbuild/darwin-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/darwin-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/darwin-x64@0.28.2"
     },
     {
       "name": "@esbuild/freebsd-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/freebsd-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/freebsd-arm64@0.28.2"
     },
     {
       "name": "@esbuild/freebsd-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/freebsd-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/freebsd-x64@0.28.2"
     },
     {
       "name": "@esbuild/linux-arm",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-arm@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-arm@0.28.2"
     },
     {
       "name": "@esbuild/linux-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-arm64@0.28.2"
     },
     {
       "name": "@esbuild/linux-ia32",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-ia32@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-ia32@0.28.2"
     },
     {
       "name": "@esbuild/linux-loong64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-loong64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-loong64@0.28.2"
     },
     {
       "name": "@esbuild/linux-mips64el",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-mips64el@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-mips64el@0.28.2"
     },
     {
       "name": "@esbuild/linux-ppc64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-ppc64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-ppc64@0.28.2"
     },
     {
       "name": "@esbuild/linux-riscv64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-riscv64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-riscv64@0.28.2"
     },
     {
       "name": "@esbuild/linux-s390x",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-s390x@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-s390x@0.28.2"
     },
     {
       "name": "@esbuild/linux-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/linux-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/linux-x64@0.28.2"
     },
     {
       "name": "@esbuild/netbsd-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/netbsd-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/netbsd-arm64@0.28.2"
     },
     {
       "name": "@esbuild/netbsd-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/netbsd-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/netbsd-x64@0.28.2"
     },
     {
       "name": "@esbuild/openbsd-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/openbsd-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/openbsd-arm64@0.28.2"
     },
     {
       "name": "@esbuild/openbsd-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/openbsd-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/openbsd-x64@0.28.2"
     },
     {
       "name": "@esbuild/openharmony-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/openharmony-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/openharmony-arm64@0.28.2"
     },
     {
       "name": "@esbuild/sunos-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/sunos-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/sunos-x64@0.28.2"
     },
     {
       "name": "@esbuild/win32-arm64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/win32-arm64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/win32-arm64@0.28.2"
     },
     {
       "name": "@esbuild/win32-ia32",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/win32-ia32@0.28.1"
+      "purl": "pkg:npm/%40esbuild/win32-ia32@0.28.2"
     },
     {
       "name": "@esbuild/win32-x64",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40esbuild/win32-x64@0.28.1"
+      "purl": "pkg:npm/%40esbuild/win32-x64@0.28.2"
     },
     {
       "name": "@eslint-community/eslint-utils",
@@ -527,11 +551,11 @@
     },
     {
       "name": "@eslint/config-array",
-      "version": "0.23.5",
+      "version": "0.23.7",
       "license": "Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40eslint/config-array@0.23.5"
+      "purl": "pkg:npm/%40eslint/config-array@0.23.7"
     },
     {
       "name": "@eslint/config-helpers",
@@ -567,11 +591,11 @@
     },
     {
       "name": "@eslint/plugin-kit",
-      "version": "0.7.2",
+      "version": "0.7.3",
       "license": "Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40eslint/plugin-kit@0.7.2"
+      "purl": "pkg:npm/%40eslint/plugin-kit@0.7.3"
     },
     {
       "name": "@humanfs/core",
@@ -623,211 +647,227 @@
     },
     {
       "name": "@img/sharp-darwin-arm64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-darwin-arm64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-darwin-arm64@0.35.5"
     },
     {
       "name": "@img/sharp-darwin-x64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-darwin-x64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-darwin-x64@0.35.5"
     },
     {
       "name": "@img/sharp-freebsd-wasm32",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-freebsd-wasm32@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-freebsd-wasm32@0.35.5"
     },
     {
       "name": "@img/sharp-libvips-darwin-arm64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-darwin-arm64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-darwin-arm64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-darwin-x64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-darwin-x64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-darwin-x64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-arm",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-arm@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-arm@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-arm64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-arm64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-arm64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-ppc64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-ppc64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-ppc64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-riscv64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-riscv64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-riscv64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-s390x",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-s390x@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-s390x@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linux-x64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linux-x64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linux-x64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linuxmusl-arm64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linuxmusl-arm64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linuxmusl-arm64@1.3.4"
     },
     {
       "name": "@img/sharp-libvips-linuxmusl-x64",
-      "version": "1.3.1",
+      "version": "1.3.4",
       "license": "LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-libvips-linuxmusl-x64@1.3.1"
+      "purl": "pkg:npm/%40img/sharp-libvips-linuxmusl-x64@1.3.4"
     },
     {
       "name": "@img/sharp-linux-arm",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-arm@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-arm@0.35.5"
     },
     {
       "name": "@img/sharp-linux-arm64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-arm64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-arm64@0.35.5"
     },
     {
       "name": "@img/sharp-linux-ppc64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-ppc64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-ppc64@0.35.5"
     },
     {
       "name": "@img/sharp-linux-riscv64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-riscv64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-riscv64@0.35.5"
     },
     {
       "name": "@img/sharp-linux-s390x",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-s390x@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-s390x@0.35.5"
     },
     {
       "name": "@img/sharp-linux-x64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linux-x64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linux-x64@0.35.5"
     },
     {
       "name": "@img/sharp-linuxmusl-arm64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linuxmusl-arm64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linuxmusl-arm64@0.35.5"
     },
     {
       "name": "@img/sharp-linuxmusl-x64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-linuxmusl-x64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-linuxmusl-x64@0.35.5"
     },
     {
       "name": "@img/sharp-wasm32",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0 AND LGPL-3.0-or-later AND MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-wasm32@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-wasm32@0.35.5"
+    },
+    {
+      "name": "@img/sharp-wasm32/node_modules/@emnapi/runtime",
+      "version": "1.11.3",
+      "license": "MIT",
+      "development": true,
+      "optional": true,
+      "purl": "pkg:npm/%40img/sharp-wasm32@1.11.3"
     },
     {
       "name": "@img/sharp-webcontainers-wasm32",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-webcontainers-wasm32@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-webcontainers-wasm32@0.35.5"
     },
     {
       "name": "@img/sharp-win32-arm64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-win32-arm64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-win32-arm64@0.35.5"
     },
     {
       "name": "@img/sharp-win32-ia32",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-win32-ia32@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-win32-ia32@0.35.5"
     },
     {
       "name": "@img/sharp-win32-x64",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0 AND LGPL-3.0-or-later",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40img/sharp-win32-x64@0.35.2"
+      "purl": "pkg:npm/%40img/sharp-win32-x64@0.35.5"
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "license": "BlueOak-1.0.0",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0"
     },
     {
       "name": "@jridgewell/gen-mapping",
@@ -854,14 +894,6 @@
       "purl": "pkg:npm/%40jridgewell/resolve-uri@3.1.2"
     },
     {
-      "name": "@jridgewell/source-map",
-      "version": "0.3.11",
-      "license": "MIT",
-      "development": true,
-      "optional": true,
-      "purl": "pkg:npm/%40jridgewell/source-map@0.3.11"
-    },
-    {
       "name": "@jridgewell/sourcemap-codec",
       "version": "1.5.5",
       "license": "MIT",
@@ -876,6 +908,22 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/%40jridgewell/trace-mapping@0.3.31"
+    },
+    {
+      "name": "@keyv/bigmap",
+      "version": "1.3.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40keyv/bigmap@1.3.1"
+    },
+    {
+      "name": "@keyv/serialize",
+      "version": "1.1.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40keyv/serialize@1.1.1"
     },
     {
       "name": "@napi-rs/wasm-runtime",
@@ -943,123 +991,123 @@
     },
     {
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-android-arm64@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-android-arm64@1.1.8"
     },
     {
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-darwin-arm64@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-darwin-arm64@1.1.8"
     },
     {
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-darwin-x64@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-darwin-x64@1.1.8"
     },
     {
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-freebsd-x64@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-freebsd-x64@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm-gnueabihf@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm-gnueabihf@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-gnu@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-gnu@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-musl@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-arm64-musl@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-ppc64-gnu@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-ppc64-gnu@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-s390x-gnu@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-s390x-gnu@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-x64-gnu@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-x64-gnu@1.1.8"
     },
     {
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-linux-x64-musl@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-linux-x64-musl@1.1.8"
     },
     {
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-openharmony-arm64@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-openharmony-arm64@1.1.8"
     },
     {
       "name": "@rolldown/binding-wasm32-wasi",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-wasm32-wasi@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-wasm32-wasi@1.1.8"
     },
     {
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-win32-arm64-msvc@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-win32-arm64-msvc@1.1.8"
     },
     {
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.1.5"
+      "purl": "pkg:npm/%40rolldown/binding-win32-x64-msvc@1.1.8"
     },
     {
       "name": "@rolldown/pluginutils",
@@ -1295,11 +1343,11 @@
     },
     {
       "name": "@tybys/wasm-util",
-      "version": "0.10.3",
+      "version": "0.10.5",
       "license": "MIT",
       "development": true,
       "optional": true,
-      "purl": "pkg:npm/%40tybys/wasm-util@0.10.3"
+      "purl": "pkg:npm/%40tybys/wasm-util@0.10.5"
     },
     {
       "name": "@types/babel__core",
@@ -1382,6 +1430,14 @@
       "purl": "pkg:npm/%40types/node@26.1.2"
     },
     {
+      "name": "@types/node-fetch",
+      "version": "2.6.13",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/node-fetch@2.6.13"
+    },
+    {
       "name": "@types/react",
       "version": "19.2.17",
       "license": "MIT",
@@ -1398,92 +1454,124 @@
       "purl": "pkg:npm/%40types/react-dom@19.2.3"
     },
     {
-      "name": "@typescript-eslint/eslint-plugin",
-      "version": "8.65.0",
+      "name": "@types/whatwg-mimetype",
+      "version": "3.0.2",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@8.65.0"
+      "purl": "pkg:npm/%40types/whatwg-mimetype@3.0.2"
+    },
+    {
+      "name": "@types/ws",
+      "version": "8.18.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/ws@8.18.2"
+    },
+    {
+      "name": "@types/yargs",
+      "version": "17.0.24",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/yargs@17.0.24"
+    },
+    {
+      "name": "@types/yargs-parser",
+      "version": "21.0.3",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40types/yargs-parser@21.0.3"
+    },
+    {
+      "name": "@typescript-eslint/eslint-plugin",
+      "version": "8.74.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@8.74.0"
     },
     {
       "name": "@typescript-eslint/eslint-plugin/node_modules/ignore",
-      "version": "7.0.6",
+      "version": "7.0.17",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@7.0.6"
+      "purl": "pkg:npm/%40typescript-eslint/eslint-plugin@7.0.17"
     },
     {
       "name": "@typescript-eslint/parser",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/parser@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/parser@8.74.0"
     },
     {
       "name": "@typescript-eslint/project-service",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/project-service@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/project-service@8.74.0"
     },
     {
       "name": "@typescript-eslint/scope-manager",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/scope-manager@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/scope-manager@8.74.0"
     },
     {
       "name": "@typescript-eslint/tsconfig-utils",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/tsconfig-utils@8.74.0"
     },
     {
       "name": "@typescript-eslint/type-utils",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/type-utils@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/type-utils@8.74.0"
     },
     {
       "name": "@typescript-eslint/types",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/types@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/types@8.74.0"
     },
     {
       "name": "@typescript-eslint/typescript-estree",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/typescript-estree@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/typescript-estree@8.74.0"
     },
     {
       "name": "@typescript-eslint/utils",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/utils@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/utils@8.74.0"
     },
     {
       "name": "@typescript-eslint/visitor-keys",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40typescript-eslint/visitor-keys@8.65.0"
+      "purl": "pkg:npm/%40typescript-eslint/visitor-keys@8.74.0"
     },
     {
       "name": "@vitejs/plugin-react",
@@ -1495,67 +1583,75 @@
     },
     {
       "name": "@vitest/coverage-v8",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/coverage-v8@4.1.10"
+      "purl": "pkg:npm/%40vitest/coverage-v8@4.1.12"
     },
     {
       "name": "@vitest/expect",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/expect@4.1.10"
+      "purl": "pkg:npm/%40vitest/expect@4.1.12"
     },
     {
       "name": "@vitest/mocker",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/mocker@4.1.10"
+      "purl": "pkg:npm/%40vitest/mocker@4.1.12"
     },
     {
       "name": "@vitest/pretty-format",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/pretty-format@4.1.10"
+      "purl": "pkg:npm/%40vitest/pretty-format@4.1.12"
     },
     {
       "name": "@vitest/runner",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/runner@4.1.10"
+      "purl": "pkg:npm/%40vitest/runner@4.1.12"
     },
     {
       "name": "@vitest/snapshot",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/snapshot@4.1.10"
+      "purl": "pkg:npm/%40vitest/snapshot@4.1.12"
     },
     {
       "name": "@vitest/spy",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/spy@4.1.10"
+      "purl": "pkg:npm/%40vitest/spy@4.1.12"
     },
     {
       "name": "@vitest/utils",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/%40vitest/utils@4.1.10"
+      "purl": "pkg:npm/%40vitest/utils@4.1.12"
+    },
+    {
+      "name": "abort-controller",
+      "version": "3.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/abort-controller@3.0.0"
     },
     {
       "name": "acorn",
@@ -1572,6 +1668,14 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/acorn-jsx@5.3.2"
+    },
+    {
+      "name": "agentkeepalive",
+      "version": "4.6.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/agentkeepalive@4.6.0"
     },
     {
       "name": "ajv",
@@ -1598,6 +1702,14 @@
       "purl": "pkg:npm/ast-v8-to-istanbul@1.0.5"
     },
     {
+      "name": "asynckit",
+      "version": "0.4.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/asynckit@0.4.0"
+    },
+    {
       "name": "balanced-match",
       "version": "4.0.4",
       "license": "MIT",
@@ -1614,20 +1726,12 @@
       "purl": "pkg:npm/baseline-browser-mapping@2.11.5"
     },
     {
-      "name": "blake3-wasm",
-      "version": "2.1.5",
-      "license": "MIT",
-      "development": true,
-      "optional": false,
-      "purl": "pkg:npm/blake3-wasm@2.1.5"
-    },
-    {
       "name": "brace-expansion",
-      "version": "5.0.9",
+      "version": "5.1.2",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/brace-expansion@5.0.9"
+      "purl": "pkg:npm/brace-expansion@5.1.2"
     },
     {
       "name": "browserslist",
@@ -1638,12 +1742,28 @@
       "purl": "pkg:npm/browserslist@4.28.7"
     },
     {
-      "name": "buffer-from",
-      "version": "1.1.2",
+      "name": "buffer-image-size",
+      "version": "0.6.4",
       "license": "MIT",
       "development": true,
-      "optional": true,
-      "purl": "pkg:npm/buffer-from@1.1.2"
+      "optional": false,
+      "purl": "pkg:npm/buffer-image-size@0.6.4"
+    },
+    {
+      "name": "cacheable",
+      "version": "2.5.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/cacheable@2.5.0"
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/call-bind-apply-helpers@1.0.2"
     },
     {
       "name": "caniuse-lite",
@@ -1655,19 +1775,51 @@
     },
     {
       "name": "chai",
-      "version": "6.2.2",
+      "version": "6.3.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/chai@6.2.2"
+      "purl": "pkg:npm/chai@6.3.0"
     },
     {
-      "name": "commander",
-      "version": "2.20.3",
+      "name": "chalk",
+      "version": "5.3.0",
       "license": "MIT",
       "development": true,
-      "optional": true,
-      "purl": "pkg:npm/commander@2.20.3"
+      "optional": false,
+      "purl": "pkg:npm/chalk@5.3.0"
+    },
+    {
+      "name": "cloudflare",
+      "version": "5.2.0",
+      "license": "Apache-2.0",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/cloudflare@5.2.0"
+    },
+    {
+      "name": "cloudflare/node_modules/@types/node",
+      "version": "18.19.130",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/cloudflare%2Fnode_modules%2F%40types%2Fnode@18.19.130"
+    },
+    {
+      "name": "cloudflare/node_modules/undici-types",
+      "version": "5.26.5",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/cloudflare%2Fnode_modules%2Fundici-types@5.26.5"
+    },
+    {
+      "name": "combined-stream",
+      "version": "1.0.8",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/combined-stream@1.0.8"
     },
     {
       "name": "convert-source-map",
@@ -1687,11 +1839,11 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/cross-spawn@7.0.6"
+      "purl": "pkg:npm/cross-spawn@7.1.2"
     },
     {
       "name": "csstype",
@@ -1718,12 +1870,44 @@
       "purl": "pkg:npm/deep-is@0.1.4"
     },
     {
+      "name": "delayed-stream",
+      "version": "1.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/delayed-stream@1.0.0"
+    },
+    {
       "name": "detect-libc",
       "version": "2.1.2",
       "license": "Apache-2.0",
       "development": true,
       "optional": false,
       "purl": "pkg:npm/detect-libc@2.1.2"
+    },
+    {
+      "name": "devtools-protocol",
+      "version": "0.0.1182435",
+      "license": "BSD-3-Clause",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/devtools-protocol@0.0.1182435"
+    },
+    {
+      "name": "dotenv",
+      "version": "16.3.1",
+      "license": "BSD-2-Clause",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/dotenv@16.3.1"
+    },
+    {
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/dunder-proto@1.0.1"
     },
     {
       "name": "electron-to-chromium",
@@ -1734,6 +1918,14 @@
       "purl": "pkg:npm/electron-to-chromium@1.5.396"
     },
     {
+      "name": "entities",
+      "version": "7.0.1",
+      "license": "BSD-2-Clause",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/entities@7.0.1"
+    },
+    {
       "name": "error-stack-parser-es",
       "version": "1.0.5",
       "license": "MIT",
@@ -1742,20 +1934,52 @@
       "purl": "pkg:npm/error-stack-parser-es@1.0.5"
     },
     {
-      "name": "es-module-lexer",
-      "version": "2.3.1",
+      "name": "es-define-property",
+      "version": "1.0.1",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/es-module-lexer@2.3.1"
+      "purl": "pkg:npm/es-define-property@1.0.1"
+    },
+    {
+      "name": "es-errors",
+      "version": "1.3.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/es-errors@1.3.0"
+    },
+    {
+      "name": "es-module-lexer",
+      "version": "2.3.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/es-module-lexer@2.3.2"
+    },
+    {
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/es-object-atoms@1.1.2"
+    },
+    {
+      "name": "es-set-tostringtag",
+      "version": "2.1.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/es-set-tostringtag@2.1.0"
     },
     {
       "name": "esbuild",
-      "version": "0.28.1",
+      "version": "0.28.2",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/esbuild@0.28.1"
+      "purl": "pkg:npm/esbuild@0.28.2"
     },
     {
       "name": "escalade",
@@ -1775,11 +1999,11 @@
     },
     {
       "name": "eslint",
-      "version": "10.8.0",
+      "version": "10.16.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/eslint@10.8.0"
+      "purl": "pkg:npm/eslint@10.16.0"
     },
     {
       "name": "eslint-scope",
@@ -1846,6 +2070,14 @@
       "purl": "pkg:npm/esutils@2.0.3"
     },
     {
+      "name": "event-target-shim",
+      "version": "5.0.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/event-target-shim@5.0.1"
+    },
+    {
       "name": "expect-type",
       "version": "1.4.0",
       "license": "Apache-2.0",
@@ -1887,11 +2119,11 @@
     },
     {
       "name": "file-entry-cache",
-      "version": "8.0.0",
+      "version": "11.1.5",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/file-entry-cache@8.0.0"
+      "purl": "pkg:npm/file-entry-cache@11.1.5"
     },
     {
       "name": "find-up",
@@ -1903,19 +2135,43 @@
     },
     {
       "name": "flat-cache",
-      "version": "4.0.1",
+      "version": "6.1.23",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/flat-cache@4.0.1"
+      "purl": "pkg:npm/flat-cache@6.1.23"
     },
     {
       "name": "flatted",
-      "version": "3.4.3",
+      "version": "3.5.1",
       "license": "ISC",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/flatted@3.4.3"
+      "purl": "pkg:npm/flatted@3.5.1"
+    },
+    {
+      "name": "form-data",
+      "version": "4.0.6",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/form-data@4.0.6"
+    },
+    {
+      "name": "form-data-encoder",
+      "version": "1.7.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/form-data-encoder@1.7.2"
+    },
+    {
+      "name": "formdata-node",
+      "version": "4.4.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/formdata-node@4.4.1"
     },
     {
       "name": "fsevents",
@@ -1926,12 +2182,36 @@
       "purl": "pkg:npm/fsevents@2.3.2"
     },
     {
+      "name": "function-bind",
+      "version": "1.1.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/function-bind@1.1.2"
+    },
+    {
       "name": "gensync",
       "version": "1.0.0-beta.2",
       "license": "MIT",
       "development": true,
       "optional": false,
       "purl": "pkg:npm/gensync@1.0.0-beta.2"
+    },
+    {
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/get-intrinsic@1.3.0"
+    },
+    {
+      "name": "get-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/get-proto@1.0.1"
     },
     {
       "name": "glob-parent",
@@ -1942,6 +2222,22 @@
       "purl": "pkg:npm/glob-parent@6.0.2"
     },
     {
+      "name": "gopd",
+      "version": "1.2.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/gopd@1.2.0"
+    },
+    {
+      "name": "happy-dom",
+      "version": "21.0.4",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/happy-dom@21.0.4"
+    },
+    {
       "name": "has-flag",
       "version": "4.0.0",
       "license": "MIT",
@@ -1950,12 +2246,44 @@
       "purl": "pkg:npm/has-flag@4.0.0"
     },
     {
-      "name": "hono",
-      "version": "4.13.0",
+      "name": "has-symbols",
+      "version": "1.1.0",
       "license": "MIT",
-      "development": false,
+      "development": true,
       "optional": false,
-      "purl": "pkg:npm/hono@4.13.0"
+      "purl": "pkg:npm/has-symbols@1.1.0"
+    },
+    {
+      "name": "has-tostringtag",
+      "version": "1.0.2",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/has-tostringtag@1.0.2"
+    },
+    {
+      "name": "hashery",
+      "version": "1.5.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/hashery@1.5.1"
+    },
+    {
+      "name": "hasown",
+      "version": "2.0.4",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/hasown@2.0.4"
+    },
+    {
+      "name": "hookified",
+      "version": "1.15.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/hookified@1.15.1"
     },
     {
       "name": "html-escaper",
@@ -1964,6 +2292,14 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/html-escaper@2.0.2"
+    },
+    {
+      "name": "humanize-ms",
+      "version": "1.2.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/humanize-ms@1.2.1"
     },
     {
       "name": "ignore",
@@ -2046,14 +2382,6 @@
       "purl": "pkg:npm/jsesc@3.1.0"
     },
     {
-      "name": "json-buffer",
-      "version": "3.0.1",
-      "license": "MIT",
-      "development": true,
-      "optional": false,
-      "purl": "pkg:npm/json-buffer@3.0.1"
-    },
-    {
       "name": "json-schema-traverse",
       "version": "0.4.1",
       "license": "MIT",
@@ -2079,11 +2407,11 @@
     },
     {
       "name": "keyv",
-      "version": "4.5.4",
+      "version": "5.6.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/keyv@4.5.4"
+      "purl": "pkg:npm/keyv@5.6.0"
     },
     {
       "name": "kleur",
@@ -2238,20 +2566,44 @@
       "purl": "pkg:npm/make-dir@4.0.0"
     },
     {
-      "name": "miniflare",
-      "version": "5.20260801.1-alpha",
+      "name": "math-intrinsics",
+      "version": "1.1.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/miniflare@5.20260801.1-alpha"
+      "purl": "pkg:npm/math-intrinsics@1.1.0"
+    },
+    {
+      "name": "mime-db",
+      "version": "1.52.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/mime-db@1.52.0"
+    },
+    {
+      "name": "mime-types",
+      "version": "2.1.35",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/mime-types@2.1.35"
+    },
+    {
+      "name": "miniflare",
+      "version": "5.20261129.0-beta",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/miniflare@5.20261129.0-beta"
     },
     {
       "name": "minimatch",
-      "version": "10.2.6",
+      "version": "11.0.10",
       "license": "BlueOak-1.0.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/minimatch@10.2.6"
+      "purl": "pkg:npm/minimatch@11.0.10"
     },
     {
       "name": "ms",
@@ -2278,6 +2630,22 @@
       "purl": "pkg:npm/natural-compare@1.4.0"
     },
     {
+      "name": "node-domexception",
+      "version": "1.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/node-domexception@1.0.0"
+    },
+    {
+      "name": "node-fetch",
+      "version": "2.7.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/node-fetch@2.7.0"
+    },
+    {
       "name": "node-releases",
       "version": "2.0.51",
       "license": "MIT",
@@ -2287,11 +2655,11 @@
     },
     {
       "name": "obug",
-      "version": "2.1.4",
+      "version": "2.2.1",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/obug@2.1.4"
+      "purl": "pkg:npm/obug@2.2.1"
     },
     {
       "name": "optionator",
@@ -2414,6 +2782,22 @@
       "purl": "pkg:npm/punycode@2.3.1"
     },
     {
+      "name": "qified",
+      "version": "0.10.1",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/qified@0.10.1"
+    },
+    {
+      "name": "qified/node_modules/hookified",
+      "version": "2.2.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/qified%2Fnode_modules%2Fhookified@2.2.0"
+    },
+    {
       "name": "react",
       "version": "19.2.8",
       "license": "MIT",
@@ -2439,19 +2823,19 @@
     },
     {
       "name": "rolldown",
-      "version": "1.1.5",
+      "version": "1.1.8",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/rolldown@1.1.5"
+      "purl": "pkg:npm/rolldown@1.1.8"
     },
     {
       "name": "rolldown/node_modules/@rolldown/pluginutils",
-      "version": "1.0.1",
+      "version": "1.1.1",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/rolldown%2Fnode_modules%2F%40rolldown%2Fpluginutils@1.0.1"
+      "purl": "pkg:npm/rolldown%2Fnode_modules%2F%40rolldown%2Fpluginutils@1.1.1"
     },
     {
       "name": "rollup",
@@ -2479,11 +2863,11 @@
     },
     {
       "name": "sharp",
-      "version": "0.35.2",
+      "version": "0.35.5",
       "license": "Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/sharp@0.35.2"
+      "purl": "pkg:npm/sharp@0.35.5"
     },
     {
       "name": "shebang-command",
@@ -2510,28 +2894,12 @@
       "purl": "pkg:npm/siginfo@2.0.0"
     },
     {
-      "name": "source-map",
-      "version": "0.6.1",
-      "license": "BSD-3-Clause",
-      "development": true,
-      "optional": true,
-      "purl": "pkg:npm/source-map@0.6.1"
-    },
-    {
       "name": "source-map-js",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "license": "BSD-3-Clause",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/source-map-js@1.2.1"
-    },
-    {
-      "name": "source-map-support",
-      "version": "0.5.21",
-      "license": "MIT",
-      "development": true,
-      "optional": true,
-      "purl": "pkg:npm/source-map-support@0.5.21"
+      "purl": "pkg:npm/source-map-js@1.2.2"
     },
     {
       "name": "stackback",
@@ -2543,11 +2911,11 @@
     },
     {
       "name": "std-env",
-      "version": "4.2.0",
+      "version": "4.3.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/std-env@4.2.0"
+      "purl": "pkg:npm/std-env@4.3.0"
     },
     {
       "name": "supports-color",
@@ -2556,14 +2924,6 @@
       "development": true,
       "optional": false,
       "purl": "pkg:npm/supports-color@7.2.0"
-    },
-    {
-      "name": "terser",
-      "version": "5.49.0",
-      "license": "BSD-2-Clause",
-      "development": true,
-      "optional": true,
-      "purl": "pkg:npm/terser@5.49.0"
     },
     {
       "name": "tinybench",
@@ -2575,11 +2935,11 @@
     },
     {
       "name": "tinyexec",
-      "version": "1.2.4",
+      "version": "1.4.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/tinyexec@1.2.4"
+      "purl": "pkg:npm/tinyexec@1.4.0"
     },
     {
       "name": "tinyglobby",
@@ -2591,11 +2951,19 @@
     },
     {
       "name": "tinyrainbow",
-      "version": "3.1.0",
+      "version": "3.2.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/tinyrainbow@3.1.0"
+      "purl": "pkg:npm/tinyrainbow@3.2.0"
+    },
+    {
+      "name": "tr46",
+      "version": "0.0.3",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/tr46@0.0.3"
     },
     {
       "name": "ts-api-utils",
@@ -2631,19 +2999,19 @@
     },
     {
       "name": "typescript-eslint",
-      "version": "8.65.0",
+      "version": "8.74.0",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/typescript-eslint@8.65.0"
+      "purl": "pkg:npm/typescript-eslint@8.74.0"
     },
     {
       "name": "undici",
-      "version": "7.29.0",
+      "version": "7.30.3",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/undici@7.29.0"
+      "purl": "pkg:npm/undici@7.30.3"
     },
     {
       "name": "undici-types",
@@ -2679,11 +3047,11 @@
     },
     {
       "name": "vite",
-      "version": "8.1.5",
+      "version": "8.1.7",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/vite@8.1.5"
+      "purl": "pkg:npm/vite@8.1.7"
     },
     {
       "name": "vite/node_modules/fsevents",
@@ -2695,11 +3063,43 @@
     },
     {
       "name": "vitest",
-      "version": "4.1.10",
+      "version": "4.1.12",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/vitest@4.1.10"
+      "purl": "pkg:npm/vitest@4.1.12"
+    },
+    {
+      "name": "web-streams-polyfill",
+      "version": "4.0.0-beta.3",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/web-streams-polyfill@4.0.0-beta.3"
+    },
+    {
+      "name": "webidl-conversions",
+      "version": "3.0.1",
+      "license": "BSD-2-Clause",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/webidl-conversions@3.0.1"
+    },
+    {
+      "name": "whatwg-mimetype",
+      "version": "3.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/whatwg-mimetype@3.0.0"
+    },
+    {
+      "name": "whatwg-url",
+      "version": "5.0.0",
+      "license": "MIT",
+      "development": true,
+      "optional": false,
+      "purl": "pkg:npm/whatwg-url@5.0.0"
     },
     {
       "name": "which",
@@ -2727,19 +3127,19 @@
     },
     {
       "name": "workerd",
-      "version": "1.20260801.1",
+      "version": "1.20261129.1",
       "license": "Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/workerd@1.20260801.1"
+      "purl": "pkg:npm/workerd@1.20261129.1"
     },
     {
       "name": "wrangler",
-      "version": "4.120.0",
+      "version": "4.170.0",
       "license": "MIT OR Apache-2.0",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/wrangler@4.120.0"
+      "purl": "pkg:npm/wrangler@4.170.0"
     },
     {
       "name": "wrangler/node_modules/fsevents",
@@ -2751,11 +3151,11 @@
     },
     {
       "name": "ws",
-      "version": "8.21.0",
+      "version": "8.23.1",
       "license": "MIT",
       "development": true,
       "optional": false,
-      "purl": "pkg:npm/ws@8.21.0"
+      "purl": "pkg:npm/ws@8.23.1"
     },
     {
       "name": "yallist",

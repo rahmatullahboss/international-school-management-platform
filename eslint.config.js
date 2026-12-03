@@ -8,7 +8,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       '.tooling/**',
-      '.tmp/**',
+      '**/.tmp/**',
       '.worktrees/**',
       '.wrangler/**',
       '.agents/skills/impeccable/**',
