@@ -119,6 +119,7 @@ function ProductionGate(props: {
   readonly signup?: boolean;
   readonly token?: string;
   readonly invite?: boolean;
+  readonly reset?: boolean;
 }): ReactElement {
   const denied = props.state === 'denied';
   const anonymous = props.state === 'anonymous';
@@ -166,7 +167,7 @@ function ProductionGate(props: {
             {denied
               ? 'This account cannot open that workspace'
               : anonymous
-                ? props.invite ? 'Accept staff invitation' : props.signup ? 'Create school account' : 'Sign in to continue'
+                ? props.reset ? 'Reset school account password' : props.invite ? 'Accept staff invitation' : props.signup ? 'Create school account' : 'Sign in to continue'
                 : 'Production sign-in is not configured yet'}
           </h1>
           <p>
@@ -177,9 +178,9 @@ function ProductionGate(props: {
                 : 'Sign-in remains fail-closed until the identity provider is configured. Please try again later.'}
           </p>
           {anonymous && readiness === 'native' ? (
-            <NativeSchoolAccount signup={props.signup === true} invite={props.invite === true} {...(props.token === undefined ? {} : { token: props.token })} />
+            <NativeSchoolAccount signup={props.signup === true} invite={props.invite === true} reset={props.reset === true} {...(props.token === undefined ? {} : { token: props.token })} />
           ) : null}
-          {anonymous && readiness === 'ready' && !props.signup && !props.invite ? (
+          {anonymous && readiness === 'ready' && !props.signup && !props.invite && !props.reset ? (
             <a className="school-login-primary" href="/auth/v1/login?returnTo=%2Fapp">
               Sign in with school account <span aria-hidden="true">→</span>
             </a>
@@ -227,11 +228,12 @@ export function mountProductionGate(
   if (root === null) throw new Error('Root element not found');
   const signup = typeof window !== 'undefined' && window.location.pathname === '/signup';
   const invite = typeof window !== 'undefined' && window.location.pathname === '/invite';
-  const token = signup || invite ? new URLSearchParams(window.location.hash.slice(1)).get('token') ?? undefined : undefined;
-  if (token !== undefined) window.history.replaceState(null, '', invite ? '/invite' : '/signup');
+  const reset = typeof window !== 'undefined' && window.location.pathname === '/reset-password';
+  const token = signup || invite || reset ? new URLSearchParams(window.location.hash.slice(1)).get('token') ?? undefined : undefined;
+  if (token !== undefined) window.history.replaceState(null, '', reset ? '/reset-password' : invite ? '/invite' : '/signup');
   createRoot(root).render(
     <StrictMode>
-      <ProductionGate state={state} signup={signup} invite={invite} {...(token === undefined ? {} : { token })} {...(workspace === undefined ? {} : { workspace })} />
+      <ProductionGate state={state} signup={signup} invite={invite} reset={reset} {...(token === undefined ? {} : { token })} {...(workspace === undefined ? {} : { workspace })} />
     </StrictMode>,
   );
 }
