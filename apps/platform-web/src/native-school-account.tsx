@@ -37,7 +37,7 @@ export function NativeSchoolAccount({ signup, token, invite = false, reset = fal
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if(busy) return;
-    const fields=Object.fromEntries(Array.from(new FormData(event.currentTarget),([name,value])=>[name,String(value)]));
+    const fields=Object.fromEntries(Array.from(new FormData(event.currentTarget),([name,value])=>[name,typeof value==='string'?value:'']));
     setBusy(true);setMessage('');
     try {
       if(token) {
