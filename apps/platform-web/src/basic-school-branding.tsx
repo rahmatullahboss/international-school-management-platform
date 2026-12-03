@@ -168,6 +168,7 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
       if (r.ok && v.ok) {
         retry.current = undefined;
         refresh();
+        window.dispatchEvent(new Event('school-branding-updated'));
       } else {
         if (r.status >= 400 && r.status < 500) retry.current = undefined;
         setMessage(
