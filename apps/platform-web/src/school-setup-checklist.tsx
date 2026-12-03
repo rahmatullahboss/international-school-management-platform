@@ -28,6 +28,6 @@ export function SchoolSetupChecklist({allowed}:{allowed:readonly string[]}){
  if(state&&steps.every(step=>step.ready))return null;
  return <section className="management-dashboard-finance management-setup-checklist">
   <header><h2>স্কুল চালুর প্রস্তুতি</h2><a href="/admin/settings">স্কুল সেটিংস</a></header>
-  {failed?<><p role="status">সেটআপের অবস্থা পাওয়া যায়নি।</p><button className="management-summary-action" type="button" onClick={()=>setRevision(v=>v+1)}>পুনরায় চেষ্টা করুন</button></>:state?<><p>{steps.filter(step=>step.ready).length}/{steps.length} প্রাথমিক ধাপ প্রস্তুত। স্কুলের পরিচিতি ও লোগো সেটিংসে যাচাই করুন।</p><ol>{steps.map(step=><li key={step.label}><a href={step.href}>{step.label}</a><span>{step.ready?'প্রাথমিক তথ্য আছে':'সেটআপ প্রয়োজন'}</span></li>)}</ol></>:<p role="status">সেটআপের অবস্থা লোড হচ্ছে…</p>}
+  {failed?<><p role="status">সেটআপের অবস্থা পাওয়া যায়নি।</p><button className="management-summary-action" type="button" onClick={()=>setRevision(v=>v+1)}>পুনরায় চেষ্টা করুন</button></>:state?<><p>{steps.filter(step=>step.ready).length}/{steps.length} প্রাথমিক ধাপ প্রস্তুত। স্কুলের পরিচিতি ও লোগো সেটিংসে যাচাই করুন।</p><progress className="management-setup-progress" aria-label="স্কুল সেটআপ অগ্রগতি" value={steps.filter(step=>step.ready).length} max={steps.length || 1} /><ol>{steps.map(step=><li key={step.label}><a href={step.href}>{step.label}</a><span>{step.ready?'প্রাথমিক তথ্য আছে':'সেটআপ প্রয়োজন'}</span></li>)}</ol></>:<p role="status">সেটআপের অবস্থা লোড হচ্ছে…</p>}
  </section>;
 }
