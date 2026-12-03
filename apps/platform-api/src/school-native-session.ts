@@ -2,6 +2,7 @@ import {
   issueBrowserSession,
   type BrowserSessionClaims,
   type MembershipResolution,
+  type MembershipOption,
   type MembershipSelection,
   type OidcIdentity,
 } from '@school/policy';
@@ -16,6 +17,7 @@ export interface NativeCredential {
   readonly emailVerified: boolean;
   readonly disabled: boolean;
   readonly mfaEnvelope?: string;
+  readonly lastMfaCounter?: number;
 }
 
 export interface NativeSessionDependencies {
@@ -24,13 +26,14 @@ export interface NativeSessionDependencies {
     identity: OidcIdentity,
     selection: MembershipSelection,
   ) => Promise<MembershipResolution>;
-  readonly verifyMfa?: (credential: NativeCredential, email: string, code: string, now: number) => Promise<boolean>;
+  readonly verifyMfa?: (credential: NativeCredential, email: string, code: string, now: number, consume: boolean) => Promise<boolean>;
   readonly registerSession: (claims: BrowserSessionClaims) => Promise<boolean>;
 }
 
 export type NativeSessionResult =
   | { readonly ok: true; readonly setCookie: string }
-  | { readonly ok: false; readonly code: 'invalid-credentials' | 'membership-denied' | 'selection-required' | 'unavailable' };
+  | { readonly ok: false; readonly code: 'invalid-credentials' | 'membership-denied' | 'unavailable' }
+  | { readonly ok:false; readonly code:'selection-required'; readonly options:readonly MembershipOption[] };
 
 export async function authenticateSchoolPassword(
   input: {
@@ -56,9 +59,6 @@ export async function authenticateSchoolPassword(
     }
     const now = input.now ?? Date.now();
     const seconds = Math.floor(now / 1000);
-    if (dependencies.verifyMfa !== undefined && !(await dependencies.verifyMfa(credential, email, input.mfaCode ?? '', now))) {
-      return { ok: false, code: 'invalid-credentials' };
-    }
     const identity: OidcIdentity = {
       issuer: SCHOOL_NATIVE_ISSUER,
       subject: credential.subject,
@@ -69,11 +69,9 @@ export async function authenticateSchoolPassword(
       expiresAt: seconds + 1800,
     };
     const membership = await dependencies.resolveMembership(identity, input.selection ?? {});
+    if (dependencies.verifyMfa !== undefined && !(await dependencies.verifyMfa(credential, email, input.mfaCode ?? '', now, membership.ok))) return { ok:false, code:'invalid-credentials' };
     if (!membership.ok) {
-      return {
-        ok: false,
-        code: membership.code === 'membership_selection_required' ? 'selection-required' : 'membership-denied',
-      };
+      return membership.code === 'membership_selection_required' ? {ok:false,code:'selection-required',options:membership.options??[]} : {ok:false,code:'membership-denied'};
     }
     const session = await issueBrowserSession({
       identity,
