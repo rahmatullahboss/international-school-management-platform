@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 
 interface Staff { id: string; name: string; email: string }
 interface Invitation { id:string; staffId:string; email:string; role:string; status:string; delivery:string; expiresAt:string }
+const roleLabels: Record<string,string> = {teacher:'Teacher',admissions:'Office Staff',finance:'Accountant',cashier:'Cashier'};
 interface Snapshot { staff:Staff[]; invitations:Invitation[] }
 
 async function request(fields:Record<string,string>):Promise<Record<string,unknown>> {
@@ -44,12 +45,12 @@ export function SchoolStaffInvitations():ReactElement {
     <p><a href="/admin/staff">শিক্ষক ও কর্মচারী নিবন্ধন</a></p>
     <form onSubmit={submit} className="school-invitation-form">
       <label>কর্মী<select name="staffId" required defaultValue=""><option value="" disabled>কর্মী নির্বাচন করুন</option>{snapshot.staff.map(staff=><option key={staff.id} value={staff.id}>{staff.name} — {staff.email}</option>)}</select></label>
-      <label>Role<select name="role" required><option value="teacher">Teacher</option><option value="admissions">Office Staff</option><option value="finance">Accountant</option></select></label>
+      <label>Role<select name="role" required><option value="teacher">Teacher</option><option value="admissions">Office Staff</option><option value="finance">Accountant</option><option value="cashier">Cashier — ফি আদায় ও রসিদ</option></select></label>
       <button type="submit" disabled={busy||!snapshot.staff.length}>Send invitation</button>
     </form>
     {status&&<p role="status">{status}</p>}
     <div className="school-invitation-table"><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Delivery</th><th>Action</th></tr></thead><tbody>
-    {snapshot.invitations.map(invite=><tr key={invite.id}><td>{invite.email}</td><td>{invite.role}</td><td>{invite.status}</td><td>{invite.delivery}</td><td>
+    {snapshot.invitations.map(invite=><tr key={invite.id}><td>{invite.email}</td><td>{roleLabels[invite.role]??invite.role}</td><td>{invite.status}</td><td>{invite.delivery}</td><td>
       {['pending','expired','revoked'].includes(invite.status)&&snapshot.staff.some(staff=>staff.id===invite.staffId)&&<button type="button" disabled={busy} onClick={()=>void change({action:'issue',staffId:invite.staffId,role:invite.role})}>Resend</button>}
       {invite.status==='pending'&&<button type="button" disabled={busy} onClick={()=>void change({action:'revoke',invitationId:invite.id})}>Revoke</button>}
     </td></tr>)}</tbody></table></div>
