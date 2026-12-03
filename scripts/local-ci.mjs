@@ -1,0 +1,349 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  closeSync,
+  writeFileSync,
+  existsSync,
+  readFileSync,
+} from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const step = (id, command, args, options = {}) => ({ id, command, args, ...options });
+const npm = (id, script, args = [], options = {}) =>
+  step(id, 'npm', ['run', script, ...args], options);
+const npx = (id, args, options = {}) => step(id, 'npx', ['--no-install', ...args], options);
+const pg = (id, mode, env = {}) =>
+  step(id, 'bash', ['tests/integration/verify-basic-v1-local-postgres.sh', mode], { env });
+const workers = process.env.LOCAL_CI_WORKERS ?? '2';
+if (!/^[1-8]$/.test(workers)) throw new Error('LOCAL_CI_WORKERS must be 1–8');
+
+function webPlan(quick) {
+  const common = [
+    npm('format', 'format:check'),
+    npm('lint', 'lint'),
+    npm('architecture', 'check:boundaries'),
+    npm('secret-boundary', 'validate:runtime-secret-boundary'),
+    npm('incident-retention', 'validate:incident-response-evidence-retention'),
+    npm('projection-policy', 'validate:projection-operations-policy'),
+    npm('activation-contract', 'validate:production-activation-evidence'),
+    npm('typecheck', 'typecheck'),
+    npx('unit-coverage', ['vitest', 'run', '--coverage', '--maxWorkers=' + workers]),
+    npm('build', 'build'),
+    npm('asset-budget', 'check:experience-budget', [], { requires: ['build'] }),
+    npm('execution-artifacts', 'validate:artifacts'),
+  ];
+  if (quick) return common;
+  return [
+    ...common,
+    pg('pg18-basic-signed-http-restore', 'setup', {
+      SCHOOL_BASIC_V1_HTTP: '1',
+      SCHOOL_BASIC_V1_RECOVERY: '1',
+    }),
+    pg('pg18-personas', 'persona'),
+    pg('pg18-admissions', 'admissions'),
+    pg('pg18-mobile', 'mobile'),
+    pg('pg18-legacy-recovery', 'all'),
+    pg('pg18-security-policy', 'security'),
+    npx(
+      'worker-api-dry-run',
+      ['wrangler', 'deploy', '--dry-run', '--env', 'production', '--outdir', 'dist/local-ci'],
+      { cwd: 'apps/platform-api', requires: ['build'] },
+    ),
+    npx(
+      'worker-web-dry-run',
+      [
+        'wrangler',
+        'deploy',
+        '--dry-run',
+        '--env',
+        'production',
+        '--outdir',
+        '.tmp/local-ci-worker',
+      ],
+      { cwd: 'apps/platform-web', requires: ['build'] },
+    ),
+    npm('browser-regression', 'test:browser', [], { requires: ['build'] }),
+    ...(existsSync(resolve(root, 'tests/basic-v1/vitest.management.config.ts')) ||
+    existsSync(resolve(root, 'apps/platform-web/src/management-shell.tsx'))
+      ? [
+          npx(
+            'management-browser',
+            ['vitest', 'run', '--config', 'tests/basic-v1/vitest.management.config.ts'],
+            { requires: ['build'] },
+          ),
+        ]
+      : []),
+    npx('print-browser', ['vitest', 'run', '--config', 'tests/basic-v1/vitest.print.config.ts']),
+    step('dependency-audit', 'npm', ['audit', '--audit-level=high']),
+    npm('licenses', 'licenses:check'),
+    npm('provenance', 'provenance:generate'),
+    step(
+      'provenance-diff',
+      'git',
+      ['diff', '--exit-code', '--', 'artifacts', 'THIRD_PARTY_NOTICES.md'],
+      { requires: ['provenance'] },
+    ),
+  ];
+}
+
+function mobilePlan() {
+  const dartPackages = [
+    'family_domain',
+    'staff_domain',
+    'sync_engine',
+    'mobile_core',
+    'api_client',
+  ];
+  const flutterPackages = [
+    'app_bootstrap',
+    'authentication',
+    'design_system',
+    'sync_storage',
+    'teacher_sync',
+    'native_notifications',
+    'secure_documents',
+  ];
+  const plan = [
+    step('flutter-version', 'flutter', ['--version']),
+    step('mobile-dependencies', 'flutter', ['pub', 'get'], { cwd: 'mobile' }),
+    step('mobile-format', 'dart', ['format', '--output=none', '--set-exit-if-changed', '.'], {
+      cwd: 'mobile',
+    }),
+    step('mobile-native-config', 'python3', ['mobile/tool/verify_native_projects.py']),
+  ];
+  for (const app of ['family_app', 'staff_app']) {
+    plan.push(
+      step(app + '-analyze', 'flutter', ['analyze'], {
+        cwd: 'mobile/apps/' + app,
+        requires: ['mobile-dependencies'],
+      }),
+    );
+    plan.push(
+      step(app + '-test', 'flutter', ['test'], {
+        cwd: 'mobile/apps/' + app,
+        requires: ['mobile-dependencies'],
+      }),
+    );
+    plan.push(
+      step(app + '-apk', 'flutter', ['build', 'apk', '--debug'], {
+        cwd: 'mobile/apps/' + app,
+        requires: ['mobile-dependencies', app + '-test'],
+      }),
+    );
+  }
+  for (const [command, packages] of [
+    ['dart', dartPackages],
+    ['flutter', flutterPackages],
+  ]) {
+    for (const name of packages) {
+      for (const action of ['analyze', 'test'])
+        plan.push(
+          step(name + '-' + action, command, [action], {
+            cwd: 'mobile/packages/' + name,
+            requires: ['mobile-dependencies'],
+          }),
+        );
+    }
+  }
+  return plan;
+}
+
+function planFor(profile, install) {
+  const steps = profile === 'mobile' ? mobilePlan() : webPlan(profile === 'quick');
+  if (profile === 'all') steps.push(...mobilePlan());
+  if (install && profile !== 'mobile') steps.unshift(step('frozen-install', 'npm', ['ci']));
+  return steps;
+}
+function decision({ profile, dirtyBefore, dirtyAfter, results }) {
+  const failed = results.some((r) => r.status !== 'PASS');
+  if (failed) return 'FAIL';
+  if (dirtyBefore || dirtyAfter || profile === 'quick') return 'DIAGNOSTIC_ONLY';
+  return 'LOCAL_PASS';
+}
+if (process.argv.includes('--self-test')) {
+  const all = planFor('all', true);
+  assert.equal(new Set(all.map((s) => s.id)).size, all.length);
+  assert.ok(
+    all.some(
+      (s) => s.id === 'pg18-basic-signed-http-restore' && s.env.SCHOOL_BASIC_V1_HTTP === '1',
+    ),
+  );
+  assert.ok(all.some((s) => s.id === 'unit-coverage' && s.args.includes('--coverage')));
+  assert.ok(
+    all.filter((s) => s.args.includes('deploy')).every((s) => s.args.includes('--dry-run')),
+  );
+  const results = [{ status: 'PASS' }];
+  assert.equal(
+    decision({ profile: 'web', dirtyBefore: false, dirtyAfter: false, results }),
+    'LOCAL_PASS',
+  );
+  assert.equal(
+    decision({ profile: 'web', dirtyBefore: true, dirtyAfter: false, results }),
+    'DIAGNOSTIC_ONLY',
+  );
+  assert.equal(
+    decision({ profile: 'quick', dirtyBefore: false, dirtyAfter: false, results }),
+    'DIAGNOSTIC_ONLY',
+  );
+  assert.equal(
+    decision({
+      profile: 'all',
+      dirtyBefore: false,
+      dirtyAfter: false,
+      results: [{ status: 'FAIL' }],
+    }),
+    'FAIL',
+  );
+  assert.equal(
+    decision({
+      profile: 'all',
+      dirtyBefore: false,
+      dirtyAfter: false,
+      results: [{ status: 'BLOCKED' }],
+    }),
+    'FAIL',
+  );
+  console.log('Local CI plan and fail-closed receipt self-test PASS');
+  process.exit(0);
+}
+const profile = process.argv.find((a) => a.startsWith('--profile='))?.slice(10) ?? 'web';
+if (!['quick', 'web', 'mobile', 'all'].includes(profile))
+  throw new Error('Use --profile=quick|web|mobile|all');
+const allowDirty = process.argv.includes('--allow-dirty');
+const requestedGates = process.argv.filter((a) => a.startsWith('--gate=')).map((a) => a.slice(7));
+if (requestedGates.length && !allowDirty)
+  throw new Error('--gate requires --allow-dirty; selected checks are diagnostic only.');
+const install =
+  !allowDirty &&
+  profile !== 'quick' &&
+  profile !== 'mobile' &&
+  !process.argv.includes('--reuse-deps');
+const fullPlan = planFor(profile, install);
+if (requestedGates.some((id) => !fullPlan.some((s) => s.id === id)))
+  throw new Error('Unknown gate ID; use --plan.');
+const included = new Set(requestedGates);
+for (let i = fullPlan.length - 1; i >= 0; i--) {
+  if (included.has(fullPlan[i].id))
+    for (const prerequisite of fullPlan[i].requires ?? []) included.add(prerequisite);
+}
+const steps = requestedGates.length ? fullPlan.filter((s) => included.has(s.id)) : fullPlan;
+if (process.argv.includes('--plan')) {
+  console.log(JSON.stringify({ profile, install, steps }, null, 2));
+  process.exit(0);
+}
+function git(args) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error('Git state could not be verified');
+  return r.stdout.trim();
+}
+const head = git(['rev-parse', 'HEAD']);
+const dirtyBefore = git(['status', '--porcelain=v1', '--untracked-files=all']) !== '';
+if (dirtyBefore && !allowDirty)
+  throw new Error('Use a clean exact-commit checkout; --allow-dirty is diagnostic only.');
+const logRoot = resolve(root, '.tmp', 'local-ci');
+mkdirSync(logRoot, { recursive: true, mode: 0o700 });
+const directory = mkdtempSync(resolve(logRoot, head.slice(0, 12) + '-'));
+const startedAt = new Date().toISOString();
+const results = [];
+const lockSha256 = createHash('sha256')
+  .update(readFileSync(resolve(root, 'package-lock.json')))
+  .digest('hex');
+function checkpoint(status, dirtyAfter = null, sameHead = null) {
+  const receipt = {
+    schemaVersion: 1,
+    head,
+    profile,
+    status,
+    dirtyBefore,
+    dirtyAfter,
+    sameHead,
+    frozenInstall: profile === 'mobile' ? null : install,
+    lockSha256,
+    startedAt,
+    updatedAt: new Date().toISOString(),
+    plannedGates: steps.map((s) => s.id),
+    results,
+    productionAdmission: 'NOT_VERIFIED',
+    externalLiveNeon: 'NOT_RUN_LOCAL_ONLY',
+  };
+  writeFileSync(resolve(directory, 'receipt.json'), JSON.stringify(receipt, null, 2) + '\n', {
+    mode: 0o600,
+  });
+}
+checkpoint('RUNNING');
+const safeEnv = { ...process.env, CI: 'true' };
+// All database verification goes through the disposable isolated PG18 harness.
+for (const key of Object.keys(safeEnv)) {
+  if (
+    /^(DATABASE_URL|DIRECT_DATABASE_URL|NEON_API_KEY|PGHOST|PGHOSTADDR|PGPORT|PGUSER|PGPASSWORD|PGDATABASE|PGSERVICE|PGSERVICEFILE|PGOPTIONS|CLOUDFLARE_API_TOKEN|CLOUDFLARE_ACCOUNT_ID|GITHUB_TOKEN|GH_TOKEN)$/.test(
+      key,
+    )
+  )
+    delete safeEnv[key];
+}
+for (const s of steps) {
+  if (s.requires?.some((id) => results.find((r) => r.id === id)?.status !== 'PASS')) {
+    results.push({ id: s.id, status: 'BLOCKED', reason: 'prerequisite failed' });
+    checkpoint('RUNNING');
+    continue;
+  }
+  if (
+    s.id !== 'frozen-install' &&
+    results.find((r) => r.id === 'frozen-install')?.status === 'FAIL'
+  ) {
+    results.push({ id: s.id, status: 'BLOCKED', reason: 'frozen install failed' });
+    checkpoint('RUNNING');
+    continue;
+  }
+  const log = resolve(directory, s.id + '.log');
+  const fd = openSync(log, 'w', 0o600);
+  const begin = Date.now();
+  let result;
+  try {
+    result = spawnSync(s.command, s.args, {
+      cwd: resolve(root, s.cwd ?? '.'),
+      env: { ...safeEnv, ...s.env },
+      stdio: ['ignore', fd, fd],
+    });
+  } finally {
+    closeSync(fd);
+  }
+  const status = result.status === 0 ? 'PASS' : 'FAIL';
+  results.push({
+    id: s.id,
+    status,
+    exitCode: result.status,
+    signal: result.signal,
+    durationMs: Date.now() - begin,
+    log: s.id + '.log',
+  });
+  checkpoint('RUNNING');
+  console.log(status + ' ' + s.id + ' (' + results.at(-1).durationMs + ' ms)');
+}
+const sameHead = git(['rev-parse', 'HEAD']) === head;
+const dirtyAfter = !sameHead || git(['status', '--porcelain=v1', '--untracked-files=all']) !== '';
+const status = decision({
+  profile,
+  dirtyBefore: dirtyBefore || allowDirty || (!install && profile !== 'mobile'),
+  dirtyAfter,
+  results,
+});
+checkpoint(status, dirtyAfter, sameHead);
+console.log(
+  JSON.stringify({
+    status,
+    head,
+    receipt: resolve(directory, 'receipt.json'),
+    pass: results.filter((r) => r.status === 'PASS').length,
+    total: results.length,
+  }),
+);
+process.exitCode =
+  status === 'FAIL' ? 1 : status === 'DIAGNOSTIC_ONLY' && profile !== 'quick' ? 2 : 0;

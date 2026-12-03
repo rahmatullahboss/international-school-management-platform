@@ -1,18 +1,7 @@
 name: INTEG-01 Final Neon Recovery Gate
 
+# Local CI is authoritative; no push, PR, or schedule triggers.
 on:
-  push:
-    branches:
-      - integration/international-school-platform-v1
-      - integration/international-school-platform-finalization
-  pull_request:
-    branches:
-      - main
-    paths:
-      - .github/workflows/integ-01-neon-gate.yml
-      - infra/database/migration-manifest.json
-      - packages/**/migrations/**
-      - scripts/integ-01-neon-gate.sh
   workflow_dispatch:
     inputs:
       operation:

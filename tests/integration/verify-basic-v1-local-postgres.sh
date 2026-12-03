@@ -144,6 +144,18 @@ case "${1:-all}" in
       fi
     fi
     ;;
+  mobile)
+    npm run verify:mobile-migrations
+    ;;
+  security)
+    npm run verify:auth-migrations
+    bash tests/integration/verify-production-runtime.sh
+    bash tests/integration/verify-production-operator-work-queue.sh
+    npm run verify:projection-recovery
+    npm run verify:security-definer-hygiene
+    bash tests/integration/verify-production-runtime-credential.sh
+    bash tests/integration/verify-production-projection-worker-credential.sh
+    ;;
   persona)
     npm run verify:auth-migrations
     npm run verify:persona-e2e
@@ -152,5 +164,5 @@ case "${1:-all}" in
     npm run verify:database-recovery
     PROD08_RECOVERY_EPHEMERAL=1 npm run verify:prod08-recovery
     ;;
-  *) echo 'Usage: verify-basic-v1-local-postgres.sh [recovery|prod08|admissions|office|cash|fees|attendance|cards|exams|setup|persona|all]' >&2; exit 2 ;;
+  *) echo 'Usage: verify-basic-v1-local-postgres.sh [recovery|prod08|admissions|office|cash|fees|attendance|cards|exams|setup|persona|mobile|security|all]' >&2; exit 2 ;;
 esac

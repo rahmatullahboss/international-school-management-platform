@@ -1,13 +1,8 @@
 name: CI
 
+# Local CI is authoritative; no push, PR, or schedule triggers.
 on:
-  pull_request:
-  push:
-    branches:
-      - main
-      - 'program/**'
-      - 'module/**'
-      - 'integration/**'
+  workflow_dispatch:
 
 permissions:
   contents: read

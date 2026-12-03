@@ -1,0 +1,33 @@
+# Local CI and release policy
+
+Owner decision: all CI validation runs on the development machine or an owner-controlled local runner, not GitHub-hosted Actions. GitHub is source control and review only. No automatic push/PR/schedule CI, staging deploy or dependency provenance workflows. Historical workflows remain manual-only for reference; do not dispatch them. If repository-level Actions access is to be disabled too, the repository administrator must turn it off in Settings → Actions → General. Do not bypass required checks or alter quality thresholds to get a release through.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run ci:local -- --plan` | Print the exact local web/API gate plan without running commands. |
+| `npm run ci:local -- --self-test` | Test the runner's fail-closed status and gate plan. |
+| `npm run ci:local:quick -- --allow-dirty` | Development diagnostic: format, lint, architecture, security/policy, typecheck, full coverage, build and budget. Not merge evidence. |
+| `npm run ci:local` | Full web/API release verification from a clean exact-commit checkout. |
+| `npm run ci:local:mobile` | Flutter/Dart analyze, test, native configuration and Android debug APKs. |
+| `npm run ci:local:all` | Web/API and mobile release verification. |
+
+For a targeted diagnostic, use `npm run ci:local:quick -- --allow-dirty --gate=typecheck` (repeat `--gate=...` as needed). The runner automatically includes prerequisite checks. The receipt is checkpointed after every gate; an interrupted run retains status `RUNNING`, never `LOCAL_PASS`.
+
+Use Node 22.22+, npm 10.9+, Git, Docker with a pre-pulled `postgres:18` image, Python 3 and Chromium installed via `npx playwright install chromium` (system dependencies must already be installed). For mobile, use Flutter 3.44.7 and the Android SDK. Set `LOCAL_CI_WORKERS=2` (default) to limit Vitest CPU/process usage; allowable range is 1–8. A clean web release performs `npm ci` for reproducible lockfile resolution. `--reuse-deps` and `--allow-dirty` are diagnostics only, never release admission.
+
+## Evidence and safety
+
+The runner captures each command's exit status, duration, private log, exact Git HEAD, lockfile SHA-256, timestamps, and clean-tree status. Receipts are stored in ignored `.tmp/local-ci/<head>-<unique>/receipt.json`. Failed or blocked steps yield FAIL; dirty/quick/reused dependency runs cannot produce LOCAL_PASS. A clean LOCAL_PASS applies only to that profile and exact SHA. No GitHub runner or background automation is needed. A new SHA invalidates the prior receipt; rerun affected validation and the release profile.
+
+PostgreSQL runs in network-isolated disposable Docker containers without published ports, persistent database volumes, or production credentials. Full web includes the existing canonical migrations, Basic V1 signed browser HTTP, populated backup/restore, second-restore rollback, persona/admissions/mobile migrations, runtime credential checks, browser regression, management/print acceptance (when implemented), frozen dependency audit, provenance and Worker dry runs. Default coverage preserves the repository's existing thresholds. Do not use a production DB URL for tests. The legacy live Neon HTTP transport check is not run by local-only CI; if required for deployment, verify separately from the local machine with an approved disposable database credential, not production data. Registry audit/package installation can access the npm registry; neither uses a GitHub-hosted runner.
+
+## Merge and deployment
+
+1. Freeze the reviewed candidate SHA in a clean local checkout.
+2. Run the appropriate full profile. Repair every genuine failure; preserve thresholds and production security controls.
+3. Record the receipt summary in the PR or release checkpoint (never publish secrets/raw sensitive logs). Merge only after exact-candidate local PASS and any separately required approval checks. Do not start GitHub Actions.
+4. Verify production backup/rollback, database migration receipt, runtime configuration and authenticated live smoke from the owner-controlled environment. Local PASS is not production admission. Deploy only after applicable release gates pass; record exact deployed versions.
+
+For existing branch protections that require hosted GitHub checks, replace that administrative requirement with the documented local release policy under explicit owner authorization; do not force-merge around protections. This policy does not certify an already-failed release.
