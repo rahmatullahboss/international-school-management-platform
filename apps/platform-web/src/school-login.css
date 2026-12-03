@@ -164,3 +164,10 @@
     padding: 1.6rem;
   }
 }
+
+.school-native-form { display:grid; gap:0.8rem; }
+.school-native-form label { display:grid; gap:0.35rem; font-weight:650; }
+.school-native-form input { width:100%; min-height:44px; border:1px solid #a5c5bf; border-radius:8px; padding:0.65rem; font:inherit; box-sizing:border-box; }
+.school-native-form button { border:0; cursor:pointer; }
+.school-native-form button:disabled { opacity:0.55; cursor:wait; }
+.school-native-key { display:block; padding:0.75rem; background:#edf3f1; border-radius:8px; overflow-wrap:anywhere; user-select:all; }
