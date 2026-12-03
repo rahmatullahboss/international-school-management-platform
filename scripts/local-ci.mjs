@@ -67,7 +67,7 @@ function webPlan(quick) {
         '--env',
         'production',
         '--outdir',
-        '.tmp/local-ci-worker',
+        '../../.tmp/local-ci-worker',
       ],
       { cwd: 'apps/platform-web', requires: ['build'] },
     ),
