@@ -1,0 +1,55 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { ProductionWorkspace } from './production-gateway';
+import './school-login.css';
+
+async function security(fields: Record<string,string>): Promise<Record<string,unknown>> {
+  const response=await fetch('/auth/v1/native/security',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify(fields)});
+  if(!response.ok) throw new Error('অনুরোধ সম্পন্ন হয়নি। বর্তমান পাসওয়ার্ড ও কোড যাচাই করুন।');
+  return await response.json() as Record<string,unknown>;
+}
+export function SchoolAccountSecurity({workspace}:{workspace:ProductionWorkspace}) {
+  const [enabled,setEnabled]=useState<boolean|undefined>(undefined);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [setup,setSetup]=useState<{secret:string;envelope:string}|undefined>(undefined);
+  const [done,setDone]=useState(false);
+  useEffect(()=>{let active=true;void security({action:'status'}).then(value=>{if(active)setEnabled(value.enabled===true);}).catch(()=>{if(active)setMessage('নিজস্ব School account-এর নিরাপত্তা সেটিংস পাওয়া যাচ্ছে না।');});return()=>{active=false;};},[]);
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    if(busy)return;
+    const fields=new FormData(event.currentTarget);
+    setBusy(true);setMessage('');
+    try {
+      const password=String(fields.get('password')??'');
+      if(!setup){
+        const result=await security({action:'begin',password});
+        if(typeof result.secret!=='string'||typeof result.envelope!=='string')throw new Error('Setup unavailable');
+        setSetup({secret:result.secret,envelope:result.envelope});
+      }else{
+        const result=await security({action:'enable',password,envelope:setup.envelope,code:String(fields.get('code')??'')});
+        if(result.enabled!==true)throw new Error('Setup unavailable');
+        setSetup(undefined);setEnabled(true);setDone(true);
+      }
+    }catch(error){setMessage(error instanceof Error?error.message:'অনুরোধ ব্যর্থ হয়েছে।');}
+    finally{setBusy(false);}
+  }
+  return <main className="school-login"><section className="school-login-card school-account-security-card">
+    <a className="school-login-home" href={workspace.path}>ড্যাশবোর্ডে ফিরুন</a>
+    <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
+    <p>Two-factor authentication (MFA) — সাধারণ লগইনের জন্য ঐচ্ছিক। কিছু সংবেদনশীল কাজে অতিরিক্ত নিরাপত্তা প্রয়োজন হতে পারে।</p>
+    {enabled===true?<p role="status">Authenticator চালু আছে।</p>:enabled===false?<><p>Authenticator বন্ধ আছে। চাইলে চালু করুন।</p>
+      <form className="school-native-form" onSubmit={event=>void submit(event)}>
+        <label>বর্তমান পাসওয়ার্ড<input type="password" name="password" autoComplete="current-password" required maxLength={256}/></label>
+        {setup&&<><p>Authenticator app-এ এই setup key যোগ করুন। কাউকে শেয়ার করবেন না।</p><code className="school-native-key">{setup.secret}</code><label>৬ সংখ্যার কোড<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6}/></label></>}
+        <button type="submit" className="school-login-primary" disabled={busy}>{busy?'Processing…':setup?'Confirm and enable MFA':'Set up authenticator'}</button>
+        {setup&&<button type="button" disabled={busy} onClick={()=>setSetup(undefined)}>Cancel</button>}
+      </form></>:null}
+    {message&&<p role="status">{message}</p>}
+    {done&&<p>নিরাপত্তার জন্য আগের session বন্ধ করা হয়েছে। <a href="/login">আবার লগইন করুন</a>।</p>}
+  </section></main>;
+}
+export function mountSchoolAccountSecurity(workspace:ProductionWorkspace){
+  const root=document.getElementById('root');if(!root)throw new Error('Root element missing');
+  createRoot(root).render(<SchoolAccountSecurity workspace={workspace}/>);
+}

@@ -165,6 +165,12 @@
       "id": "202612030003_AUTH-11_native_password_reset",
       "stream": "AUTH-11",
       "path": "infra/database/post-integration-migrations/202612030003_AUTH-11_native_password_reset.sql"
+    },
+    {
+      "order": 28,
+      "id": "202612030004_AUTH-12_optional_native_mfa",
+      "stream": "AUTH-12",
+      "path": "infra/database/post-integration-migrations/202612030004_AUTH-12_optional_native_mfa.sql"
     }
   ]
 }
