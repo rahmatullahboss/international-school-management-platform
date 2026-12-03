@@ -171,6 +171,12 @@
       "id": "202612030004_AUTH-12_optional_native_mfa",
       "stream": "AUTH-12",
       "path": "infra/database/post-integration-migrations/202612030004_AUTH-12_optional_native_mfa.sql"
+    },
+    {
+      "order": 29,
+      "id": "202612030005_AUTH-13_native_owner_cashier_access",
+      "stream": "AUTH-13",
+      "path": "infra/database/post-integration-migrations/202612030005_AUTH-13_native_owner_cashier_access.sql"
     }
   ]
 }
