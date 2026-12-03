@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 
 // Reuse the HMS salted-password and dummy-verification design, but use scrypt
