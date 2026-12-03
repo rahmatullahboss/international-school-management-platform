@@ -65,9 +65,21 @@ afterEach(() => {
 });
 
 describe('production host and workspace path boundaries', () => {
-  it('recognizes only the configured production hostname', () => {
+  it('recognizes the canonical and legacy production hostnames, not demo or lookalike hosts', () => {
     stubWindow(PRODUCTION_WEB_HOST);
     expect(isProductionWebHost()).toBe(true);
+
+    stubWindow('school.ozzyl.com');
+    expect(isProductionWebHost()).toBe(true);
+
+    stubWindow('international-school-platform-web-production.rahmatullahzisan.workers.dev');
+    expect(isProductionWebHost()).toBe(true);
+
+    stubWindow('school.ozzyl.com.example.org');
+    expect(isProductionWebHost()).toBe(false);
+
+    stubWindow('localhost');
+    expect(isProductionWebHost()).toBe(false);
 
     stubWindow('international-school-platform-web-staging.rahmatullahzisan.workers.dev');
     expect(isProductionWebHost()).toBe(false);
