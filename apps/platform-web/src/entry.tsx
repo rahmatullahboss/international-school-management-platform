@@ -207,6 +207,10 @@ function installHomeNavigationHandler(): void {
 }
 
 async function bootstrapProduction(): Promise<void> {
+  if (['/signup', '/invite', '/reset-password'].includes(normalizedPath)) {
+    mountProductionGate('anonymous');
+    return;
+  }
   const resolution = await resolveProductionWorkspace();
   if (resolution.state !== 'current') {
     mountProductionGate(resolution.state);
