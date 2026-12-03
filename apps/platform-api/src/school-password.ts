@@ -19,7 +19,7 @@ function validInput(password: string): boolean {
 }
 
 export function isSchoolPasswordAcceptable(password: string): boolean {
-  return validInput(password) && Array.from(password).length >= 15;
+  return validInput(password) && Array.from(password).length >= 8;
 }
 
 export async function hashSchoolPassword(password: string): Promise<string> {
