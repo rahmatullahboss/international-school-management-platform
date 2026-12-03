@@ -102,11 +102,11 @@ function CodeName({ nameLabel = 'নাম', defaults }: { nameLabel?: string; d
     <>
       <label>
         কোড
-        <input name="code" defaultValue={defaults?.code ?? ""} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}" />
+        <input name="code" key={defaults?.code ?? "custom-code"} defaultValue={defaults?.code ?? ""} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}" />
       </label>
       <label>
         {nameLabel}
-        <input name="name" defaultValue={defaults?.name ?? ""} required maxLength={160} />
+        <input name="name" key={defaults?.name ?? "custom-name"} defaultValue={defaults?.name ?? ""} required maxLength={160} />
       </label>
     </>
   );
@@ -116,12 +116,12 @@ function Dates({ today, end = true, endsOn = '' }: { today: string; end?: boolea
     <>
       <label>
         শুরুর তারিখ
-        <input name="startsOn" type="date" defaultValue={today} required />
+        <input name="startsOn" type="date" key={today} defaultValue={today} required />
       </label>
       {end ? (
         <label>
           শেষ তারিখ
-          <input name="endsOn" type="date" defaultValue={endsOn} required />
+          <input name="endsOn" type="date" key={endsOn} defaultValue={endsOn} required />
         </label>
       ) : null}
     </>
@@ -391,9 +391,9 @@ export function BasicSchoolSetup(): ReactElement {
                     'টার্ম / সেমিস্টার',
                     'term',
                     <>
-                      <Choice name="yearId" label="শিক্ষাবর্ষ" items={data.years} />
-                      <CodeName />
-                      <Dates today={data.date} />
+                      <Choice name="yearId" label="শিক্ষাবর্ষ" items={data.years} autoSelect />
+                      <CodeName defaults={defaults?.term} />
+                      <Dates today={defaults?.term?.startsOn ?? data.date} endsOn={defaults?.term?.endsOn ?? ''} />
                       <label>
                         ক্রম
                         <input
@@ -423,7 +423,7 @@ export function BasicSchoolSetup(): ReactElement {
                       <CodeName defaults={data.programs.length === 0 ? defaults?.program : undefined} />
                       <label>
                         শ্রেণিগুলো (কমা দিয়ে লিখুন)
-                        <input name="grades" defaultValue={data.programs.length === 0 ? defaults?.program.grades : ""} placeholder="6, 7, 8" maxLength={819} required />
+                        <input name="grades" key={data.programs.length === 0 ? "preset" : "custom"} defaultValue={data.programs.length === 0 ? defaults?.program.grades : ""} placeholder="6, 7, 8" maxLength={819} required />
                       </label>
                     </>,
                   )}
@@ -432,7 +432,7 @@ export function BasicSchoolSetup(): ReactElement {
                     'course',
                     <>
                       <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} autoSelect />
-                      <CoursePreset first={data.courses.length === 0} />
+                      <CoursePreset key={data.courses.length} first={data.courses.length === 0} />
                     </>,
                   )}
                   {form(
