@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { brandLogo, usePrintBrand } from './basic-school-branding';
 import { ManagementFinanceSnapshot } from './basic-expenses';
 import { ManagementCampusSnapshot } from './management-reads';
@@ -38,11 +38,14 @@ export function ManagementShell({
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [query, setQuery] = useState('');
   const { brand } = usePrintBrand();
+  useEffect(() => { setOpen(false); setQuery(''); }, [path]);
+  const palette = brand?.palette ?? 'navy';
   const logo = brandLogo(brand);
   const current = links.find((link) => link.href === path);
   return (
-    <div className={'management-shell' + (collapsed ? ' is-collapsed' : '')} lang="bn">
+    <div className={'management-shell' + (collapsed ? ' is-collapsed' : '')} lang="bn" data-palette={palette}>
       <a className="management-skip" href="#management-content">
         মূল কাজে যান
       </a>
@@ -66,7 +69,7 @@ export function ManagementShell({
           {collapsed ? 'মেনু দেখুন' : 'মেনু লুকান'}
         </button>
         <div className="management-identity">
-          {logo ? <img src={logo} alt="" width="36" height="36" /> : null}
+          {logo ? <img src={logo} alt="" width="36" height="36" /> : <span className="management-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 9l10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6M22 9v6"/></svg></span>}
           <div>
             <strong>{brand?.school || 'স্কুল ম্যানেজমেন্ট'}</strong>
             <small>
@@ -84,15 +87,16 @@ export function ManagementShell({
         className={'management-nav' + (open ? ' is-open' : '')}
         aria-label="অনুমোদিত কাজ"
       >
+        <label className="management-nav-search">কাজ খুঁজুন<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="মেনু খুঁজুন" /></label>
         <a href={home} aria-current={path === home ? 'page' : undefined}>
           ড্যাশবোর্ড
         </a>
         <a href="/account-security">অ্যাকাউন্ট নিরাপত্তা</a>
         {groupOrder.map((group) => {
-          const items = links.filter((link) => link.group === group && link.href !== home);
+          const items = links.filter((link) => link.group === group && link.href !== home && (!query.trim() || (link.label + ' ' + group).includes(query.trim())));
           return items.length ? (
             <div key={group} className="management-nav-group">
-              <p>{group}</p>
+              <p><span className="management-group-dot" aria-hidden="true" />{group}</p>
               {items.map((link) => (
                 <a
                   key={link.href}
@@ -134,6 +138,9 @@ export function ManagementHome({
     <section className="management-home">
       <h1>স্কুল কার্যক্রম</h1>
       <p>আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।</p>
+      <div className="management-priority-actions" aria-label="দ্রুত কাজ">
+        {allowed.filter(link => /\/(students|cashier|attendance|exams)$/.test(link.href)).map(link => <a key={link.href} href={link.href}><span aria-hidden="true">+</span>{link.label}</a>)}
+      </div>
       {capabilities.some(
         (permission) =>
           ['sis.office.register', 'billing.payment.verify'].includes(permission) ||
