@@ -10,6 +10,10 @@ export interface ProductionAuthRateLimitBindings {
 const PROTECTED_PATHS = new Map<string, string>([
   ['/auth/v1/login', 'login'],
   ['/auth/v1/callback', 'callback'],
+  ['/auth/v1/native/signup', 'native-signup'],
+  ['/auth/v1/native/enrollment', 'native-enrollment'],
+  ['/auth/v1/native/complete', 'native-complete'],
+  ['/auth/v1/native/login', 'native-login'],
 ]);
 const RETRY_AFTER_SECONDS = 60;
 const CLIENT_IP_PATTERN = /^[0-9a-f:.]{3,64}$/iu;
