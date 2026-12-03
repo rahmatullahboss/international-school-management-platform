@@ -139,6 +139,10 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030003_AUTH-11_native_password_reset.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030004_AUTH-12_optional_native_mfa.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-optional-mfa.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
