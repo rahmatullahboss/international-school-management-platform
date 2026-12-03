@@ -1,3 +1,4 @@
+import type * as ManagementShellModule from './management-shell';
 import type * as ReactTypes from 'react';
 import type { EffectCallback } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -28,7 +29,7 @@ vi.mock('react', async (importOriginal) => {
 
 // Isolate the command panel's mocked hook sequence from layout/branding hooks.
 vi.mock('./management-shell', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./management-shell')>();
+  const actual = await importOriginal<typeof ManagementShellModule>();
   return {
     ...actual,
     ManagementShell: ({ children }: { children: ReactTypes.ReactNode }) => children,

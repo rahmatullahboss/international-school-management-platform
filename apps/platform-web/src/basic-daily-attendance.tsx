@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand } from './basic-school-branding';
@@ -74,7 +75,7 @@ async function get<T>(params: Record<string, string>, signal: AbortSignal): Prom
     cache: 'no-store',
     signal,
   });
-  const value = (await response.json()) as unknown as T & { ok: boolean; reason?: string };
+  const value = await readBasicJson<T & { ok: boolean; reason?: string }>(response);
   if (!response.ok || !value.ok)
     throw new Error(errors[value.reason ?? ''] ?? 'হাজিরার তথ্য পাওয়া যায়নি।');
   return value;
@@ -195,7 +196,7 @@ export function BasicDailyAttendance(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as unknown as { ok: boolean; reason?: string };
+      const value = await readBasicJson<{ ok: boolean; reason?: string }>(response);
       if (response.ok && value.ok) {
         retry.current = undefined;
         setDirty(false);

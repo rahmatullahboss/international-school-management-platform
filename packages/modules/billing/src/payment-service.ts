@@ -194,13 +194,12 @@ export class HmacTestPaymentProviderAdapter implements PaymentProviderAdapter {
   }
 
   verifyEvent(payload: string, signature: string): VerifiedProviderEvent {
-    const expected = Buffer.from(this.sign(payload), 'hex');
-    let actual: Buffer;
-    try {
-      actual = Buffer.from(signature, 'hex');
-    } catch {
-      throw new Error('FIN_PROVIDER_SIGNATURE_INVALID');
-    }
+    const expectedHex = this.sign(payload);
+    if (!/^[0-9a-f]{64}$/iu.test(signature)) throw new Error('FIN_PROVIDER_SIGNATURE_INVALID');
+    const decode = (value: string) =>
+      Uint8Array.from(value.match(/.{2}/gu) ?? [], (byte) => Number.parseInt(byte, 16));
+    const actual = decode(signature),
+      expected = decode(expectedHex);
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected))
       throw new Error('FIN_PROVIDER_SIGNATURE_INVALID');
     let parsed: unknown;

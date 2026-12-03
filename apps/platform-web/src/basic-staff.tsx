@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff';
 type State = {
@@ -30,7 +31,7 @@ export function BasicStaff(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as State;
+        const v = await readBasicJson<State>(r);
         if (!r.ok || !v.ok) throw Error('কর্মচারীর তালিকা পাওয়া যায়নি। অনুমতি যাচাই করুন।');
         if (!c.signal.aborted) setData(v);
       })
@@ -56,7 +57,7 @@ export function BasicStaff(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setError('সংরক্ষণ সফল।');

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { TimetableDocument } from '../../apps/platform-web/src/basic-timetable';
 import { ExamMarksheet } from '../../apps/platform-web/src/basic-exam-marks';
 import { readFileSync } from 'node:fs';
@@ -90,7 +91,13 @@ async function render(html: string): Promise<Page> {
   await page.route('https://school.fixture.test/**', (r) => {
     const path = new URL(r.request().url()).pathname;
     if (path === '/auth/v1/office/student-cards')
-      return r.fulfill({ contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') });
+      return r.fulfill({
+        contentType: 'image/jpeg',
+        body: (Buffer as unknown as { from(value: string, encoding: 'base64'): Uint8Array }).from(
+          jpeg,
+          'base64',
+        ),
+      });
     return r.fulfill({
       contentType: 'text/html; charset=utf-8',
       body:

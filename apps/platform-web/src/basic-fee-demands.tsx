@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { takaToMinor } from './basic-cash-counter';
 import { newOperatorIdempotencyKey } from './production-operator-command';
@@ -79,7 +80,7 @@ export function BasicFeeDemands({
     const controller = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        const value = (await response.json()) as unknown as FeeData;
+        const value = await readBasicJson<FeeData>(response);
         if (
           !response.ok ||
           !value.ok ||
@@ -120,13 +121,13 @@ export function BasicFeeDemands({
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as unknown as {
+      const value = await readBasicJson<{
         ok: boolean;
         reason?: string;
         created?: number;
         existing?: number;
         invoiceNumber?: string;
-      };
+      }>(response);
       if (response.ok && value.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);

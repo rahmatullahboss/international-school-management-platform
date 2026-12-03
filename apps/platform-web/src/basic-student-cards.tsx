@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import './basic-student-cards.css';
 import {
@@ -152,7 +153,7 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
       signal: ctrl.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as CardList;
+        const v = await readBasicJson<CardList>(r);
         if (!r.ok || !v.ok || !Array.isArray(v.cards)) throw new Error();
         if (!ctrl.signal.aborted) setList(v);
       })
@@ -184,7 +185,7 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as unknown as { ok: boolean; reason?: string };
+      const value = await readBasicJson<{ ok: boolean; reason?: string }>(response);
       if (response.ok && value.ok) {
         retry.current = undefined;
         setMessage('ছবি সংরক্ষিত হয়েছে।');

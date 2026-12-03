@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
@@ -173,7 +174,7 @@ export function BasicTimetable(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Listing;
+        const v = await readBasicJson<Listing>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -192,7 +193,7 @@ export function BasicTimetable(): ReactElement {
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as { ok: boolean; rows: Row[] };
+        const v = await readBasicJson<{ ok: boolean; rows: Row[] }>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setRows(v.rows);
       })
@@ -248,7 +249,7 @@ export function BasicTimetable(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; id?: string; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; id?: string; reason?: string }>(r);
       if (r.ok && v.ok && v.id) {
         retry.current = undefined;
         setLines([]);

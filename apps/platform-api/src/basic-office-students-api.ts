@@ -60,7 +60,7 @@ export function validOfficeRegistration(
   if (
     !expectedFields
       .filter((key) => key !== 'roll')
-      .every((key) => typeof input[key] === 'string' && (input[key] as string).length <= 180)
+      .every((key) => typeof input[key] === 'string' && input[key].length <= 180)
   )
     return false;
   const date = (v: unknown): boolean =>

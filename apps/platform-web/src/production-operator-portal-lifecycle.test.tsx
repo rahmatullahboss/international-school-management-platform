@@ -1,3 +1,4 @@
+import type * as ManagementShellModule from './management-shell';
 import {
   Children,
   isValidElement,
@@ -49,7 +50,7 @@ vi.mock('./production-operator-work-queue', () => ({
 
 // Isolate the command panel's mocked hook sequence from layout/branding hooks.
 vi.mock('./management-shell', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./management-shell')>();
+  const actual = await importOriginal<typeof ManagementShellModule>();
   return {
     ...actual,
     ManagementShell: ({ children }: { children: ReactTypes.ReactNode }) => children,

@@ -115,14 +115,14 @@ export function validateAutoAttendancePolicy(value: unknown): AutoAttendancePoli
   )
     throw new Error('Invalid allowed verification methods');
   return {
-    enabled: p.enabled as boolean,
+    enabled: p.enabled,
     mode: p.mode as AutoAttendanceMode,
     duplicateWindowMinutes: duplicate as number,
     firstPunchDirection: p.firstPunchDirection as AutoAttendanceDirection,
     resetAfterGapMinutes: reset as number | null,
-    acceptUnknownMachineState: p.acceptUnknownMachineState as boolean,
-    allowedVerificationMethods: [...methods] as AutoAttendanceVerificationMethod[],
+    acceptUnknownMachineState: p.acceptUnknownMachineState,
+    allowedVerificationMethods: [...(methods as AutoAttendanceVerificationMethod[])],
     attlogFieldOrder: p.attlogFieldOrder as AdmsFieldOrder,
-    vendor255AsFace: p.vendor255AsFace as boolean,
+    vendor255AsFace: p.vendor255AsFace,
   };
 }

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useState, type ReactElement } from 'react';
 import type { ManagementLink } from './management-shell';
 
@@ -52,7 +53,7 @@ function useManagementRead<T extends { ok: true }>(studentId?: string) {
       { credentials: 'include', cache: 'no-store', signal: c.signal },
     )
       .then(async (r) => {
-        const v = (await r.json()) as unknown as T;
+        const v = await readBasicJson<T>(r);
         if (!r.ok || v.ok !== true) throw new Error();
         if (!c.signal.aborted) setData(v);
       })

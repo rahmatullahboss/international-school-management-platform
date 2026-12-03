@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import {
@@ -142,7 +143,7 @@ export function BasicCashCounter({
       signal: controller.signal,
     })
       .then(async (response) => {
-        const value = (await response.json()) as unknown as CounterData;
+        const value = await readBasicJson<CounterData>(response);
         if (
           !response.ok ||
           !value.ok ||
@@ -170,7 +171,7 @@ export function BasicCashCounter({
           cache: 'no-store',
         },
       );
-      const value = (await response.json()) as unknown as Receipt & { ok: boolean };
+      const value = await readBasicJson<Receipt & { ok: boolean }>(response);
       if (!response.ok || !value.ok || value.paymentId !== id) throw new Error();
       setReceipt(value);
     } catch {
@@ -231,13 +232,13 @@ export function BasicCashCounter({
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as unknown as {
+      const result = await readBasicJson<{
         ok: boolean;
         reason?: string;
         paymentId?: string;
         balanceMinor?: string;
         varianceMinor?: string;
-      };
+      }>(response);
       if (response.ok && result.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);

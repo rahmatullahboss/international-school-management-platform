@@ -1,4 +1,6 @@
 // Disposable local SQL transport: actual Worker/auth/RPC, not Neon transport or OIDC login.
+import { Buffer } from 'node:buffer';
+import type * as DatabaseModule from '@school/database';
 import { execFileSync } from 'node:child_process';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -27,8 +29,18 @@ function sql(statement: string): string {
     { input: statement, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
   ).trim();
 }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
 function quote(v: unknown): string {
   if (v === null) return 'NULL';
+  if (
+    typeof v !== 'string' &&
+    typeof v !== 'number' &&
+    typeof v !== 'boolean' &&
+    typeof v !== 'bigint'
+  )
+    throw Error('Non-scalar fixture SQL parameter');
   return "'" + String(v).replaceAll("'", "''") + "'";
 }
 const adapter = vi.hoisted(() => ({
@@ -36,7 +48,7 @@ const adapter = vi.hoisted(() => ({
     undefined | ((s: string, p?: readonly unknown[]) => Promise<Record<string, unknown>[]>),
 }));
 vi.mock('@school/database', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@school/database')>();
+  const actual = await importOriginal<typeof DatabaseModule>();
   return { ...actual, createHttpDatabase: () => ({ query: adapter.query! }) };
 });
 import worker from '../../apps/platform-api/src/entry';
@@ -92,7 +104,7 @@ beforeAll(async () => {
     'CREATE ROLE basic_v1_http_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; GRANT app_production_runtime TO basic_v1_http_login;',
   );
   loginCreated = true;
-  adapter.query = async (s, p = []) => {
+  adapter.query = (s, p = []) => {
     if (
       !/^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/.test(
         s,
@@ -101,13 +113,15 @@ beforeAll(async () => {
     )
       throw Error('Unexpected fixture SQL contract');
     const statement = s.replace(/\$(\d+)/g, (_, n) => quote(p[Number(n) - 1]));
-    return JSON.parse(
+    const rows: unknown = JSON.parse(
       sql(
         "SET SESSION AUTHORIZATION basic_v1_http_login; SET standard_conforming_strings=on; SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" +
           statement +
           ') q;',
       ),
     );
+    if (!Array.isArray(rows) || !rows.every(isRecord)) throw Error('Invalid SQL fixture rows');
+    return Promise.resolve(rows);
   };
   for (const u of [office, finance]) {
     const binding = u.account.slice(0, -1) + '7';
@@ -266,7 +280,9 @@ async function persona(u?: typeof admin | typeof office | typeof finance | typeo
     await route.fulfill({
       status: response.status,
       headers: Object.fromEntries(response.headers),
-      body: Buffer.from(await response.arrayBuffer()),
+      body: (Buffer as unknown as { from(value: ArrayBuffer): Uint8Array }).from(
+        await response.arrayBuffer(),
+      ),
     });
   });
   const page = await c.newPage();
@@ -288,20 +304,105 @@ async function request(page: Page, path: string, payload?: object, key = crypto.
           : {}),
       });
       const content = r.headers.get('content-type') ?? '';
+      const data: unknown = content.includes('json') ? await r.json() : null;
       return {
         status: r.status,
-        data: content.includes('json') ? await r.json() : null,
+        data,
         bytes: content === 'image/jpeg' ? (await r.arrayBuffer()).byteLength : 0,
       };
     },
     { path, payload, key },
   );
 }
-async function good(page: Page, path: string, payload?: object, key?: string) {
+// Typed test response contracts for the exact fields exercised below. The
+// fixture checks success and the individual values; it does not fabricate data.
+type Receipt = {
+  ok: true;
+  id: string;
+  replayed: boolean;
+  version: number;
+  examId: string;
+  subjectId: string;
+  paymentId: string;
+  receiptNumber: string;
+  balanceMinor: string;
+  cashierSessionId: string;
+  refundId: string;
+  requestId: string;
+  invoiceIds: string[];
+  created: number;
+  photoId: string;
+};
+type Students = { students: { id: string; rosterId: string; version: string; status: string }[] };
+type Accounts = { accounts: { id: string }[] };
+type Cash = {
+  refunds: { refundId: string }[];
+  invoices: { invoiceId: string; balanceMinor: string }[];
+  receipts: unknown[];
+  cashierSession: unknown;
+};
+type Expenses = {
+  totals: { cashExpensesMinor: string; expenseMinor: string };
+  cashierSession: { expectedMinor: string };
+};
+type StaffRows = {
+  rows: {
+    id: string;
+    number: string;
+    version: string;
+    status: string | null;
+    late: number;
+    present: number;
+    minutes: number;
+    recorded: number;
+  }[];
+};
+type AttendanceRegister = { version: number; students: { version: number }[] };
+type AttendanceMonth = { rows: { present: number }[] };
+type Branding = { logoJpeg: string };
+type ExamDetail = { candidates: { studentId: string }[] };
+type StaffList = { staff: { number: string; linked: boolean }[] };
+type Marks = {
+  final: boolean;
+  version: number;
+  subjects: {
+    version: number;
+    rows: { studentId: string; score: number | string | null; resultVersion: number }[];
+  }[];
+};
+type Snapshot = {
+  activeStudents: number;
+  dueMinor: string;
+  attendance: { recorded: number };
+  marksReview: number;
+};
+type History = {
+  studentId: string;
+  fees: { balance: string }[];
+  attendanceHistory: unknown[];
+  results: { score: string | number | null }[];
+  history: unknown[];
+};
+type RoutineVersions = {
+  versions: { id: string; termId: string; version: number; startsOn: string; endsOn: string }[];
+};
+type Routine = { rows: { sectionId: string; courseId: string; teacherId: string }[] };
+type Fiscal = { lastPeriod: { id: string; endsOn: string } };
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw Error('Expected fixture record missing');
+  return value;
+}
+async function good<T = Receipt>(
+  page: Page,
+  path: string,
+  payload?: object,
+  key?: string,
+): Promise<T> {
   const r = await request(page, path, payload, key);
   expect(r.status, JSON.stringify({ path, response: r.data })).toBeLessThan(300);
+  if (!isRecord(r.data)) throw Error('Expected fixture JSON object');
   expect(r.data.ok).toBe(true);
-  return r.data;
+  return r.data as T;
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
   it('runs the same new pupil through registration, finance, attendance and exam', async () => {
@@ -341,8 +442,8 @@ describe('Signed browser requests through production Worker guards and isolated 
       )
     ).id;
     expect((await request(o, 'school/student-lifecycle?search=HTTP-LIFE')).status).toBe(403);
-    const before = await good(a, 'school/student-lifecycle?search=HTTP-LIFE');
-    const leaving = before.students.find((s: any) => s.id === exited);
+    const before = await good<Students>(a, 'school/student-lifecycle?search=HTTP-LIFE');
+    const leaving = required(before.students.find((s) => s.id === exited));
     const withdrawal = {
       action: 'withdraw',
       studentId: exited,
@@ -356,20 +457,22 @@ describe('Signed browser requests through production Worker guards and isolated 
     expect(
       (await good(a, 'school/student-lifecycle', withdrawal, 'http-withdraw-001')).replayed,
     ).toBe(true);
-    expect((await good(a, 'school/student-lifecycle?search=HTTP-LIFE')).students[0].status).toBe(
-      'withdrawn',
-    );
-    expect((await good(o, 'office/students?search=HTTP-LIFE')).students).toHaveLength(0);
+    expect(
+      (await good<Students>(a, 'school/student-lifecycle?search=HTTP-LIFE')).students[0].status,
+    ).toBe('withdrawn');
+    expect((await good<Students>(o, 'office/students?search=HTTP-LIFE')).students).toHaveLength(0);
     const student = (await good(o, 'office/students', registration, 'http-register-001')).id;
     expect((await good(o, 'office/students', registration, 'http-register-001')).replayed).toBe(
       true,
     );
-    expect((await good(o, 'office/students?search=HTTP-001')).students[0].id).toBe(student);
+    expect((await good<Students>(o, 'office/students?search=HTTP-001')).students[0].id).toBe(
+      student,
+    );
     expect(
       (await request(o, 'office/student-cards?sectionId=96000000-0000-4000-8000-000000000015'))
         .status,
     ).toBe(404);
-    const fee = await good(f, 'finance/fee-demands');
+    const fee = await good<Accounts>(f, 'finance/fee-demands');
     const item = await good(f, 'finance/fee-demands', {
       action: 'fee-item',
       code: 'HTTP-TUITION',
@@ -417,8 +520,8 @@ describe('Signed browser requests through production Worker guards and isolated 
       paymentId: second.paymentId,
       reason: 'Synthetic incorrect receipt',
     });
-    const queue = await good(a, 'finance/cash-counter');
-    expect(queue.refunds.some((r: any) => r.refundId === refund.refundId)).toBe(true);
+    const queue = await good<Cash>(a, 'finance/cash-counter');
+    expect(queue.refunds.some((r) => r.refundId === refund.refundId)).toBe(true);
     expect(queue.invoices).toEqual([]);
     expect(queue.receipts).toEqual([]);
     expect(queue.cashierSession).toBeNull();
@@ -431,8 +534,10 @@ describe('Signed browser requests through production Worker guards and isolated 
       refundId: refund.refundId,
       confirmedCashReturn: true,
     });
-    const cash = await good(f, 'finance/cash-counter?search=HTTP-001');
-    expect(cash.invoices.find((x: any) => x.invoiceId === invoiceId).balanceMinor).toBe('60000');
+    const cash = await good<Cash>(f, 'finance/cash-counter?search=HTTP-001');
+    expect(required(cash.invoices.find((x) => x.invoiceId === invoiceId)).balanceMinor).toBe(
+      '60000',
+    );
     const category = await good(a, 'finance/expenses', {
       action: 'account',
       code: 'STATIONERY',
@@ -449,7 +554,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       },
       'http-expense-request',
     );
-    expect((await good(f, 'finance/expenses')).totals.cashExpensesMinor).toBe('0');
+    expect((await good<Expenses>(f, 'finance/expenses')).totals.cashExpensesMinor).toBe('0');
     expect((await request(o, 'finance/expenses')).status).toBe(403);
     const approve = {
       action: 'review',
@@ -466,7 +571,7 @@ describe('Signed browser requests through production Worker guards and isolated 
     };
     await good(f, 'finance/expenses', payout, 'http-expense-pay');
     expect((await good(f, 'finance/expenses', payout, 'http-expense-pay')).replayed).toBe(true);
-    const summary = await good(a, 'finance/expenses?date=' + day);
+    const summary = await good<Expenses>(a, 'finance/expenses?date=' + day);
     expect(summary.totals).toEqual({
       cashInMinor: '100000',
       cashOutMinor: '75000',
@@ -476,7 +581,9 @@ describe('Signed browser requests through production Worker guards and isolated 
       incomeMinor: '100000',
       expenseMinor: '15000',
     });
-    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('25000');
+    expect((await good<Expenses>(f, 'finance/expenses')).cashierSession.expectedMinor).toBe(
+      '25000',
+    );
     const salaryAccount = await good(a, 'finance/expenses', {
       action: 'account',
       code: 'QA-SALARY',
@@ -499,7 +606,9 @@ describe('Signed browser requests through production Worker guards and isolated 
       reason: 'Verified agreed pay',
     });
     await good(f, 'finance/expenses', { ...payout, expenseId: salary.id });
-    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('15000');
+    expect((await good<Expenses>(f, 'finance/expenses')).cashierSession.expectedMinor).toBe(
+      '15000',
+    );
     await good(f, 'finance/expenses', {
       action: 'reverse-request',
       expenseId: expense.id,
@@ -512,10 +621,12 @@ describe('Signed browser requests through production Worker guards and isolated 
       cashierSessionId: opened.cashierSessionId,
       confirmedCashReturned: true,
     });
-    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('30000');
-    expect((await good(a, 'finance/expenses')).totals.expenseMinor).toBe('10000');
-    const staffRegister = await good(o, 'school/staff-attendance');
-    const staffRow = staffRegister.rows.find((r: any) => r.number === 'QA-TEACHER');
+    expect((await good<Expenses>(f, 'finance/expenses')).cashierSession.expectedMinor).toBe(
+      '30000',
+    );
+    expect((await good<Expenses>(a, 'finance/expenses')).totals.expenseMinor).toBe('10000');
+    const staffRegister = await good<StaffRows>(o, 'school/staff-attendance');
+    const staffRow = required(staffRegister.rows.find((r) => r.number === 'QA-TEACHER'));
     expect(staffRow.version).toBe('0');
     expect(staffRow.status).toBeNull();
     const staffLine = {
@@ -537,15 +648,15 @@ describe('Signed browser requests through production Worker guards and isolated 
     };
     expect((await request(o, 'school/staff-attendance', staffCorrection)).status).toBe(403);
     await good(a, 'school/staff-attendance', staffCorrection, 'http-staff-att-correct');
-    const staffMonth = await good(a, 'school/staff-attendance?month=' + month);
-    expect(staffMonth.rows.find((r: any) => r.id === staffRow.id)).toMatchObject({
+    const staffMonth = await good<StaffRows>(a, 'school/staff-attendance?month=' + month);
+    expect(staffMonth.rows.find((r) => r.id === staffRow.id)).toMatchObject({
       late: 1,
       present: 0,
       minutes: 400,
       recorded: 1,
     });
     expect((await request(t, 'school/staff-attendance')).status).toBe(403);
-    const register = await good(
+    const register = await good<AttendanceRegister>(
       t,
       'attendance/daily?view=register&sectionId=' + section + '&date=' + day,
     );
@@ -564,7 +675,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       version: saved.version,
       lines: [{ studentId: student, mark: 'absent' }],
     });
-    const finalized = await good(
+    const finalized = await good<AttendanceRegister>(
       t,
       'attendance/daily?view=register&sectionId=' + section + '&date=' + day,
     );
@@ -583,12 +694,12 @@ describe('Signed browser requests through production Worker guards and isolated 
       date: day,
       requestId: correction.id,
     });
-    const monthly = await good(
+    const monthly = await good<AttendanceMonth>(
       a,
       'attendance/daily?view=monthly&sectionId=' + section + '&month=' + month,
     );
     expect(monthly.rows[0].present).toBe(1);
-    const branding = await good(o, 'school/branding');
+    const branding = await good<Branding>(o, 'school/branding');
     const photo = await good(o, 'office/student-cards', {
       sectionId: section,
       studentId: student,
@@ -597,7 +708,11 @@ describe('Signed browser requests through production Worker guards and isolated 
     });
     const path =
       'office/student-cards?' +
-      new URLSearchParams({ sectionId: section, studentId: student, photoId: photo.photoId });
+      new URLSearchParams({
+        sectionId: section,
+        studentId: student,
+        photoId: photo.photoId,
+      }).toString();
     expect((await request(o, path)).bytes).toBeGreaterThan(16);
     expect((await request(t, path)).status).toBe(403);
     const exam = await good(o, 'academics/exams', {
@@ -635,18 +750,18 @@ describe('Signed browser requests through production Worker guards and isolated 
       subjectId: subject.subjectId,
       version: paper.version,
     });
-    const detail = await good(o, 'academics/exams?view=detail&examId=' + exam.examId);
+    const detail = await good<ExamDetail>(o, 'academics/exams?view=detail&examId=' + exam.examId);
     expect(detail.candidates[0].studentId).toBe(student);
     const question =
       'academics/exams?view=question&examId=' + exam.examId + '&subjectId=' + subject.subjectId;
     expect((await request(o, question)).status).toBe(403);
-    expect((await good(t, question)).final).toBe(true);
-    const staffList = await good(a, 'school/staff');
-    expect(staffList.staff.some((s: any) => s.number === 'NEW-STAFF' && s.linked)).toBe(true);
+    expect((await good<{ final: boolean }>(t, question)).final).toBe(true);
+    const staffList = await good<StaffList>(a, 'school/staff');
+    expect(staffList.staff.some((s) => s.number === 'NEW-STAFF' && s.linked)).toBe(true);
     expect((await request(o, 'school/staff')).status).toBe(403);
     await good(a, 'academics/marks', { action: 'prepare', examId: exam.examId });
     const marksPath = 'academics/marks?examId=' + exam.examId;
-    const marks = await good(t, marksPath);
+    const marks = await good<Marks>(t, marksPath);
     expect(marks.subjects[0].rows[0].studentId).toBe(student);
     const score = {
       action: 'save',
@@ -657,13 +772,13 @@ describe('Signed browser requests through production Worker guards and isolated 
     };
     await good(t, 'academics/marks', score, 'http-marks-001');
     expect((await good(t, 'academics/marks', score, 'http-marks-001')).replayed).toBe(true);
-    const review = await good(a, marksPath);
+    const review = await good<Marks>(a, marksPath);
     await good(a, 'academics/marks', {
       action: 'finalize',
       examId: exam.examId,
       version: review.version,
     });
-    const final = await good(a, marksPath);
+    const final = await good<Marks>(a, marksPath);
     expect(final.final).toBe(true);
     expect(Number(final.subjects[0].rows[0].score)).toBe(75.5);
     expect((await request(o, marksPath)).status).toBe(403);
@@ -684,7 +799,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       decision: 'approved',
       reason: 'Checked original answer sheet',
     });
-    const correctedFinal = await good(a, marksPath);
+    const correctedFinal = await good<Marks>(a, marksPath);
     expect(correctedFinal.final).toBe(true);
     expect(Number(correctedFinal.subjects[0].rows[0].score)).toBe(80.25);
     // Preserve the earlier approval-only denial checks; grant the additional read
@@ -696,30 +811,38 @@ describe('Signed browser requests through production Worker guards and isolated 
           .join(',') +
         ' ON CONFLICT DO NOTHING;',
     );
-    const snapshot = await good(a, 'school/management-read');
+    const snapshot = await good<Snapshot>(a, 'school/management-read');
     expect(snapshot.activeStudents).toBeGreaterThanOrEqual(1);
     expect(BigInt(snapshot.dueMinor)).toBeGreaterThanOrEqual(60000n);
     expect(snapshot.attendance.recorded).toBeGreaterThanOrEqual(1);
     expect(snapshot.marksReview).toBe(0);
-    const history = await good(a, 'school/management-read?studentId=' + student);
+    const history = await good<History>(a, 'school/management-read?studentId=' + student);
     expect(history.studentId).toBe(student);
-    expect(history.fees.some((v: any) => v.balance === '60000')).toBe(true);
+    expect(history.fees.some((v) => v.balance === '60000')).toBe(true);
     expect(history.attendanceHistory.length).toBeGreaterThanOrEqual(1);
-    expect(history.results.some((v: any) => Number(v.score) === 80.25)).toBe(true);
+    expect(history.results.some((v) => Number(v.score) === 80.25)).toBe(true);
     expect(history.history.length).toBeGreaterThanOrEqual(1);
-    const officeHistory = await good(o, 'school/management-read?studentId=' + student);
+    const officeHistory = await good<Partial<History>>(
+      o,
+      'school/management-read?studentId=' + student,
+    );
     expect(officeHistory.fees).toBeUndefined();
     expect(officeHistory.results).toBeUndefined();
     expect((await request(t, 'school/management-read')).status).toBe(403);
     expect((await request(anon, 'school/management-read')).status).toBe(401);
 
-    const routines = await good(t, 'academics/timetable');
+    const routines = await good<RoutineVersions>(t, 'academics/timetable');
     expect(routines.versions.length).toBeGreaterThanOrEqual(1);
-    const routine = await good(t, 'academics/timetable?versionId=' + routines.versions[0].id);
+    const routine = await good<Routine>(
+      t,
+      'academics/timetable?versionId=' + routines.versions[0].id,
+    );
     expect(routine.rows.length).toBeGreaterThanOrEqual(2);
     expect((await request(o, 'academics/timetable')).status).toBe(403);
-    const previousRoutine = (await good(a, 'academics/timetable')).versions.find(
-      (v: any) => v.id === routines.versions[0].id,
+    const previousRoutine = required(
+      (await good<RoutineVersions>(a, 'academics/timetable')).versions.find(
+        (v) => v.id === required(routines.versions[0]).id,
+      ),
     );
     const nextDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+1;");
     const routineLine = routine.rows[0];
@@ -743,12 +866,14 @@ describe('Signed browser requests through production Worker guards and isolated 
         },
       ],
     });
-    const updatedRoutines = await good(t, 'academics/timetable');
-    expect(updatedRoutines.versions.find((v: any) => v.id === previousRoutine.id).endsOn).toBe(day);
-    expect(updatedRoutines.versions.find((v: any) => v.id === newRoutine.id).startsOn).toBe(
+    const updatedRoutines = await good<RoutineVersions>(t, 'academics/timetable');
+    expect(required(updatedRoutines.versions.find((v) => v.id === previousRoutine.id)).endsOn).toBe(
+      day,
+    );
+    expect(required(updatedRoutines.versions.find((v) => v.id === newRoutine.id)).startsOn).toBe(
       nextDay,
     );
-    const financeSetup = await good(a, 'school/finance-setup');
+    const financeSetup = await good<Fiscal>(a, 'school/finance-setup');
     const nextEnd = new Date(financeSetup.lastPeriod.endsOn + 'T00:00:00Z');
     nextEnd.setUTCDate(nextEnd.getUTCDate() + 365);
     const extended = await good(a, 'school/finance-setup', {
@@ -757,9 +882,9 @@ describe('Signed browser requests through production Worker guards and isolated 
       endsOn: nextEnd.toISOString().slice(0, 10),
       reason: 'Approved next fiscal period',
     });
-    expect((await good(a, 'school/finance-setup')).lastPeriod.id).toBe(extended.id);
+    expect((await good<Fiscal>(a, 'school/finance-setup')).lastPeriod.id).toBe(extended.id);
     await o.reload();
-    expect((await good(o, 'office/students?search=HTTP-001')).students).toHaveLength(1);
+    expect((await good<Students>(o, 'office/students?search=HTTP-001')).students).toHaveLength(1);
     expect((await request(anon, question)).status).toBe(401);
     expect(
       sql(

@@ -56,7 +56,7 @@ export async function parseZktecoVerifiedScans(
     const enrollmentCode = pin.replace(/^PIN=/, '');
     if (!/^[A-Za-z0-9_-]{1,24}$/.test(enrollmentCode)) throw new Error('Invalid ZKTeco enrollment');
     if (c.length === 9 && c[8] === '1') throw new Error('Unsupported ATTLOG status/verification');
-    if (!c.slice(4).every((x) => x.length <= 64 && !/[\u0000-\u001f\u007f-\u009f]/.test(x)))
+    if (!c.slice(4).every((x) => x.length <= 64 && !/\p{Cc}/u.test(x)))
       throw new Error('Unsupported ATTLOG status/verification');
     // Published PUSH SDK examples are status-first, but real 11-column
     // community implementations also report verify-first layouts and 255

@@ -213,7 +213,7 @@ export async function parseZktecoAttendance(
     // punctuation or optional blanks loses legitimate device ATTLOGs.
     const metadataValid = cols
       .slice(4)
-      .every((value) => value.length <= 64 && !/[\u0000-\u001f\u007f-\u009f]/.test(value));
+      .every((value) => value.length <= 64 && !/\p{Cc}/u.test(value));
     if ((ambiguousEleven && !verifyFirstPinned) || (!statusFirst && !verifyFirst) || !metadataValid)
       throw new Error('Unsupported ATTLOG status/verification');
     const punchStatus = verifyFirst ? second : first;

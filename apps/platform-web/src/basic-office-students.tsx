@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { BasicStudentCards } from './basic-student-cards';
@@ -82,7 +83,7 @@ export function BasicOfficeStudents(): ReactElement {
       signal: abort.signal,
     })
       .then(async (r) => {
-        const value = (await r.json()) as unknown as ListResponse;
+        const value = await readBasicJson<ListResponse>(r);
         if (
           !r.ok ||
           value.ok !== true ||
@@ -123,7 +124,7 @@ export function BasicOfficeStudents(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as unknown as { ok: boolean; reason?: string };
+      const result = await readBasicJson<{ ok: boolean; reason?: string }>(response);
       if (response.ok && result.ok === true) {
         retry.current = undefined;
         form.reset();
@@ -170,7 +171,7 @@ export function BasicOfficeStudents(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as unknown as { ok: boolean; reason?: string };
+      const result = await readBasicJson<{ ok: boolean; reason?: string }>(response);
       if (response.ok && result.ok === true) {
         correctionRetry.current = undefined;
         setSelected(undefined);
@@ -213,7 +214,7 @@ export function BasicOfficeStudents(): ReactElement {
           },
           body: JSON.stringify(row),
         });
-        const result = (await response.json()) as unknown as { ok: boolean; replayed?: boolean };
+        const result = await readBasicJson<{ ok: boolean; replayed?: boolean }>(response);
         if (response.ok && result.ok) {
           if (result.replayed) replayed++;
           else saved++;

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/student-lifecycle';
 type Student = {
@@ -47,7 +48,7 @@ export function BasicStudentLifecycle(): ReactElement {
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Listing;
+        const v = await readBasicJson<Listing>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -81,7 +82,7 @@ export function BasicStudentLifecycle(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string; dueMinor?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string; dueMinor?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         setSelected('');

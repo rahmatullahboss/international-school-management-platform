@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import {
   useEffect,
   useRef,
@@ -197,7 +198,7 @@ export function BasicSchoolSetup(): ReactElement {
     const ctrl = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: ctrl.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Setup & { reason?: string };
+        const v = await readBasicJson<Setup & { reason?: string }>(r);
         if (!r.ok || !v.ok) throw new Error(errors[v.reason ?? ''] ?? 'স্কুল সেটিংস পাওয়া যায়নি।');
         if (!ctrl.signal.aborted) {
           setData(v);
@@ -231,7 +232,7 @@ export function BasicSchoolSetup(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);

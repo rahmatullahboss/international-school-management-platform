@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import {
   useEffect,
   useState,
@@ -40,7 +41,7 @@ export function usePrintBrand() {
     setError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as PrintBrand;
+        const v = await readBasicJson<PrintBrand>(r);
         if (!r.ok || !v.ok) throw new Error('স্কুলের প্রিন্ট সেটিংস পাওয়া যায়নি।');
         const src = brandLogo(v);
         if (src) {
@@ -163,7 +164,7 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         refresh();

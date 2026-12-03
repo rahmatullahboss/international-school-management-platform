@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 const endpoint = '/auth/v1/school/finance-setup';
 type State = {
@@ -27,7 +28,7 @@ export function BasicFinanceSetup(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as State;
+        const v = await readBasicJson<State>(r);
         if (!r.ok || !v.ok)
           throw Error(
             r.status === 403
@@ -58,7 +59,7 @@ export function BasicFinanceSetup(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setVersion((x) => x + 1);

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
@@ -131,7 +132,7 @@ export function BasicExamMarks(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Listing;
+        const v = await readBasicJson<Listing>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setList(v);
       })
@@ -151,7 +152,7 @@ export function BasicExamMarks(): ReactElement {
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Detail;
+        const v = await readBasicJson<Detail>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setDetail(v);
       })
@@ -185,7 +186,7 @@ export function BasicExamMarks(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);
@@ -360,7 +361,7 @@ export function BasicExamMarks(): ReactElement {
                 e.preventDefault();
                 const v = Object.fromEntries(new FormData(e.currentTarget));
                 const absent = v.state === 'absent';
-                const score = absent ? null : String(v.score);
+                const score = absent ? null : typeof v.score === 'string' ? v.score : '';
                 if (
                   !absent &&
                   (!/^\d{1,4}(\.\d{1,2})?$/.test(score ?? '') || Number(score) > current.maxMarks)

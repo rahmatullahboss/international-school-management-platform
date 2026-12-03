@@ -1,3 +1,4 @@
+import { randomUUID, webcrypto } from 'node:crypto';
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
@@ -12,7 +13,7 @@ import {
   verifyZktecoDomainToken,
 } from '../../packages/modules/attendance/src/zkteco/transport/zkteco-direct-adms.ts';
 
-const fixtureCredential = crypto.randomUUID();
+const fixtureCredential = randomUUID();
 const TOKEN = await deriveZktecoDomainToken(fixtureCredential);
 const HOST = 'zk-105-' + TOKEN + '.ozzyl.com';
 const SN = 'SFACE2A-7890';
@@ -79,7 +80,9 @@ test('accepts documented seven-field T&A PUSH attendance without guessing the IN
   assert.equal(expanded[0].punchType, 'in');
   await assert.rejects(
     parseZktecoAttendance(
-      [...row.split(String.fromCharCode(9)), ...Array(5).fill('0')].join(String.fromCharCode(9)),
+      [...row.split(String.fromCharCode(9)), ...Array.from({ length: 5 }, () => '0')].join(
+        String.fromCharCode(9),
+      ),
       SN,
       { nowMs },
     ),
@@ -431,7 +434,10 @@ test('returns ATTLOG-only handshake; never sends device control or face template
 });
 
 test('domain bearer credential matches only its provisioned hashed HMS device key', async () => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(fixtureCredential));
+  const digest = await webcrypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(fixtureCredential),
+  );
   const hash = Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
   assert.equal(await verifyZktecoDomainToken(TOKEN, hash), true);
   assert.notEqual(TOKEN, fixtureCredential.replaceAll('-', ''));

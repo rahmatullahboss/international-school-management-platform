@@ -75,7 +75,8 @@ function assertSafeText(
 }
 
 function parseRows(input: string, limits: CsvLimits): string[][] {
-  if (Buffer.byteLength(input, 'utf8') > limits.maxBytes) throw new Error('FIN_CSV_TOO_LARGE');
+  if (new TextEncoder().encode(input).byteLength > limits.maxBytes)
+    throw new Error('FIN_CSV_TOO_LARGE');
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -246,7 +247,8 @@ export function exportFinanceCsv(
   for (const row of rows)
     output.push(headers.map((header) => escapeCsvCell(row[header])).join(','));
   const result = `${output.join('\r\n')}\r\n`;
-  if (Buffer.byteLength(result, 'utf8') > limits.maxBytes) throw new Error('FIN_CSV_TOO_LARGE');
+  if (new TextEncoder().encode(result).byteLength > limits.maxBytes)
+    throw new Error('FIN_CSV_TOO_LARGE');
   return result;
 }
 

@@ -24,24 +24,28 @@ const identity = {
 };
 describe('Code-only device persistence', () => {
   it('fails closed before querying a disabled or untrusted transport', async () => {
-    const store: DevicePersistence = {
-      identity: vi.fn(async () => identity),
-      ingest: vi.fn(async () => ({ ok: true, batchId: id, accepted: 1, replayed: 0 })),
-    };
+    const identityMock = vi.fn(() => Promise.resolve(identity));
+    const ingestMock = vi.fn(() =>
+      Promise.resolve({ ok: true as const, batchId: id, accepted: 1, replayed: 0 }),
+    );
+    const store: DevicePersistence = { identity: identityMock, ingest: ingestMock };
     expect((await handleBasicDevice({ ...input, enabled: false }, store)).status).toBe(403);
     expect((await handleBasicDevice({ ...input, httpsVerified: false }, store)).status).toBe(403);
     expect(
       (await handleBasicDevice({ ...input, hostname: 'wrong.example.test' }, store)).status,
     ).toBe(403);
-    expect(store.identity).not.toHaveBeenCalled();
+    expect(identityMock).not.toHaveBeenCalled();
   });
   it('parses qualified scans and acknowledges only complete committed counts', async () => {
+    const ingestMock = vi.fn(() =>
+      Promise.resolve({ ok: true as const, batchId: id, accepted: 1, replayed: 0 }),
+    );
     const store: DevicePersistence = {
-      identity: vi.fn(async () => identity),
-      ingest: vi.fn(async () => ({ ok: true, batchId: id, accepted: 1, replayed: 0 })),
+      identity: vi.fn(() => Promise.resolve(identity)),
+      ingest: ingestMock,
     };
     expect(await handleBasicDevice(input, store)).toEqual({ status: 200, body: 'OK' });
-    expect(store.ingest).toHaveBeenCalledWith('qa-school', 'QA-SN', capability, identity, [
+    expect(ingestMock).toHaveBeenCalledWith('qa-school', 'QA-SN', capability, identity, [
       expect.objectContaining({
         enrollmentCode: 'QA01',
         machineStatus: '0',
@@ -52,24 +56,22 @@ describe('Code-only device persistence', () => {
     expect((await handleBasicDevice({ ...input, body: 'invalid' }, store)).status).toBe(400);
     const replay: DevicePersistence = {
       ...store,
-      ingest: vi.fn(async () => ({ ok: true, batchId: id, accepted: 0, replayed: 1 })),
+      ingest: vi.fn(() => Promise.resolve({ ok: true, batchId: id, accepted: 0, replayed: 1 })),
     };
     expect((await handleBasicDevice(input, replay)).status).toBe(200);
     const partial: DevicePersistence = {
       ...store,
-      ingest: vi.fn(async () => ({ ok: true, batchId: id, accepted: 0, replayed: 0 })),
+      ingest: vi.fn(() => Promise.resolve({ ok: true, batchId: id, accepted: 0, replayed: 0 })),
     };
     expect((await handleBasicDevice(input, partial)).status).toBe(503);
     const failure: DevicePersistence = {
       ...store,
-      ingest: vi.fn(async () => {
-        throw Error('fixture write failure');
-      }),
+      ingest: vi.fn(() => Promise.reject(Error('fixture write failure'))),
     };
     expect(await handleBasicDevice(input, failure)).toEqual({ status: 503, body: 'RETRY' });
   });
   it('calls only parameterised private database functions', async () => {
-    const db = { query: vi.fn(async () => [{ value: identity }]) };
+    const db = { query: vi.fn(() => Promise.resolve([{ value: identity }])) };
     const store = createBasicDevicePersistence(db as never);
     expect(await store.identity('qa-school', 'QA-SN', capability)).toEqual(identity);
     expect(db.query).toHaveBeenCalledWith(

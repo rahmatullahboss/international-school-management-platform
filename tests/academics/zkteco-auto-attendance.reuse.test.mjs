@@ -15,6 +15,7 @@ const policy = (overrides = {}) =>
     allowedVerificationMethods: ['face', 'fingerprint'],
     ...overrides,
   });
+/** @param {string} time @param {'in'|'out'} type */
 const last = (time, type = 'in') => ({
   occurredAtUtc: time,
   punchType: type,

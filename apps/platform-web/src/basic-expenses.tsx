@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 const endpoint = '/auth/v1/finance/expenses';
@@ -64,7 +65,7 @@ export function ManagementFinanceSnapshot({ href }: { href: string }): ReactElem
     setError(false);
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Data;
+        const v = await readBasicJson<Data>(r);
         if (
           !r.ok ||
           v.ok !== true ||
@@ -149,7 +150,7 @@ export function BasicExpenses(): ReactElement {
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as unknown as Data;
+        const v = await readBasicJson<Data>(r);
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -173,7 +174,7 @@ export function BasicExpenses(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
+      const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
       if (r.ok && v.ok) {
         pending.current = undefined;
         setReview(undefined);

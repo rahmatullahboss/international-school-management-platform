@@ -19,6 +19,10 @@ const financeSetupPath = '/auth/v1/school/finance-setup';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const uuid = (value: unknown): value is string =>
   typeof value === 'string' && uuidPattern.test(value);
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const hasControl = (value: string): boolean =>
+  [...value].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127);
 function reply(value: unknown, status: number): Response {
   return new Response(JSON.stringify(value), {
     status,
@@ -164,11 +168,9 @@ export function parseDailyAttendanceMutation(
     )
       return undefined;
     const ids = new Set<string>();
-    for (const line of payload.lines) {
+    for (const line of payload.lines as unknown[]) {
       if (
-        !line ||
-        typeof line !== 'object' ||
-        Array.isArray(line) ||
+        !record(line) ||
         Object.keys(line).length !== 2 ||
         !uuid(line.studentId) ||
         !mark(line.mark) ||
@@ -403,7 +405,7 @@ export function parseSchoolBrandingMutation(
     return undefined;
   for (const [key, max] of Object.entries(limits)) {
     const x = p[key];
-    if (typeof x !== 'string' || x.length > max || /[\x00-\x1f\x7f]/u.test(x)) return undefined;
+    if (typeof x !== 'string' || x.length > max || hasControl(x)) return undefined;
   }
   if (p.email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(String(p.email))) return undefined;
   if (p.logo !== null && p.logo !== 'keep' && !decodeCardJpeg(p.logo)) return undefined;
@@ -553,10 +555,9 @@ export function parseExamMarksMutation(
     )
       return undefined;
     const ids = new Set<string>();
-    for (const l of p.lines) {
+    for (const l of p.lines as unknown[]) {
       if (
-        !l ||
-        typeof l !== 'object' ||
+        !record(l) ||
         Object.keys(l).length !== 3 ||
         !uuid(l.studentId) ||
         ids.has(l.studentId) ||
@@ -579,7 +580,8 @@ export function parseBasicTimetableMutation(
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { action, ...p } = value as Record<string, unknown>;
   const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
-  const time = (v: unknown) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(v);
+  const time = (v: unknown): v is string =>
+    typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(v);
   if (
     !['publish', 'replace'].includes(String(action)) ||
     (action === 'publish'
@@ -603,14 +605,14 @@ export function parseBasicTimetableMutation(
     p.lines.length > 120
   )
     return undefined;
-  for (const l of p.lines) {
+  for (const l of p.lines as unknown[]) {
     if (
-      !l ||
-      typeof l !== 'object' ||
+      !record(l) ||
       Object.keys(l).length !== 6 ||
       !uuid(l.sectionId) ||
       !uuid(l.courseId) ||
       !uuid(l.teacherId) ||
+      typeof l.weekday !== 'number' ||
       !Number.isInteger(l.weekday) ||
       l.weekday < 0 ||
       l.weekday > 6 ||
@@ -732,14 +734,15 @@ export function parseStaffAttendanceMutation(
   )
     return undefined;
   const seen = new Set<string>();
-  for (const l of p.lines) {
+  for (const l of p.lines as unknown[]) {
     if (
-      !l ||
-      typeof l !== 'object' ||
+      !record(l) ||
       Object.keys(l).length !== 5 ||
       !uuid(l.staffId) ||
       seen.has(l.staffId) ||
+      typeof l.status !== 'string' ||
       !['present', 'late', 'absent', 'leave'].includes(l.status) ||
+      typeof l.minutes !== 'number' ||
       !Number.isInteger(l.minutes) ||
       l.minutes < 0 ||
       l.minutes > 1440 ||

@@ -1,3 +1,4 @@
+import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { newOperatorIdempotencyKey } from './production-operator-command';
@@ -95,7 +96,7 @@ async function read<T>(params: Record<string, string>, signal: AbortSignal): Pro
     cache: 'no-store',
     signal,
   });
-  const v = (await response.json()) as unknown as T & { ok: boolean; reason?: string };
+  const v = await readBasicJson<T & { ok: boolean; reason?: string }>(response);
   if (!response.ok || !v.ok)
     throw new Error(errors[v.reason ?? ''] ?? 'পরীক্ষার তথ্য পাওয়া যায়নি।');
   return v;
@@ -292,11 +293,11 @@ export function BasicExams(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body: request,
       });
-      const value = (await response.json()) as unknown as {
+      const value = await readBasicJson<{
         ok: boolean;
         reason?: string;
         examId?: string;
-      };
+      }>(response);
       if (response.ok && value.ok) {
         retry.current = undefined;
         if (action === 'create' && value.examId) setExamId(value.examId);
