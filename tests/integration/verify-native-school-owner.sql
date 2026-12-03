@@ -16,11 +16,11 @@ BEGIN
  IF iam.school_native_complete(digest,hash_value,envelope,counter_value) THEN RAISE EXCEPTION 'signup replay'; END IF;
  SELECT * INTO credential FROM iam.school_native_lookup('native-owner@example.test');
  IF credential.subject IS NULL OR credential.email_verified IS DISTINCT FROM true THEN RAISE EXCEPTION 'credential lookup'; END IF;
- IF iam.school_native_consume_mfa(credential.subject,counter_value) THEN RAISE EXCEPTION 'MFA replay'; END IF;
- IF NOT iam.school_native_consume_mfa(credential.subject,counter_value+1) THEN RAISE EXCEPTION 'MFA next counter'; END IF;
  SELECT * INTO membership FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',credential.subject);
  IF membership.tenant_id IS NULL OR membership.campus_id IS NULL THEN RAISE EXCEPTION 'native owner membership'; END IF;
- IF NOT iam.register_browser_session(session_value,membership.account_id,membership.tenant_id,membership.membership_id,membership.campus_id,NULL,membership.role_ids,'aal2',clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'native session registry'; END IF;
+ IF iam.school_native_admit_session(credential.subject,hash_value,envelope,counter_value,session_value,membership.account_id,membership.tenant_id,membership.membership_id,membership.campus_id,membership.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'MFA replay'; END IF;
+ IF NOT iam.school_native_admit_session(credential.subject,hash_value,envelope,counter_value+1,session_value,membership.account_id,membership.tenant_id,membership.membership_id,membership.campus_id,membership.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'native session registry'; END IF;
+ IF iam.school_native_admit_session(credential.subject,hash_value,envelope,counter_value+1,gen_random_uuid(),membership.account_id,membership.tenant_id,membership.membership_id,membership.campus_id,membership.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'MFA admission replay'; END IF;
  IF NOT EXISTS(SELECT 1 FROM iam.resolve_browser_workspace(session_value) WHERE role_key='admin' AND 'school.basic.setup'=ANY(capabilities) AND NOT ('support.break-glass.request'=ANY(capabilities))) THEN RAISE EXCEPTION 'owner workspace'; END IF;
  IF NOT COALESCE((iam.evaluate_browser_permission(session_value,'school.basic.setup')->>'allowed')::boolean,false) THEN RAISE EXCEPTION 'owner setup permission'; END IF;
  IF has_table_privilege(current_user,'iam.school_native_credential','SELECT') THEN RAISE EXCEPTION 'direct credential access'; END IF;
