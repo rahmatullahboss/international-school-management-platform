@@ -63,8 +63,8 @@ export function NativeSchoolAccount({ signup, token, invite = false, reset = fal
       <form onSubmit={event=>void submit(event)} className="school-native-form">
         {token ? <>
           <p>{reset?'নতুন পাসওয়ার্ড দিন।':existing?'আপনার বর্তমান অ্যাকাউন্টের পাসওয়ার্ড ব্যবহার করুন।':'ইমেইল যাচাই হয়েছে। অ্যাকাউন্টের পাসওয়ার্ড দিন।'}</p>
-          <label>নতুন পাসওয়ার্ড / Password<input type="password" name="password" autoComplete={existing?"current-password":"new-password"} minLength={existing?1:15} maxLength={256} required /></label>
-          {!existing&&<small>কমপক্ষে ১৫ অক্ষরের পাসওয়ার্ড দিন।</small>}
+          <label>নতুন পাসওয়ার্ড / Password<input type="password" name="password" autoComplete={existing?"current-password":"new-password"} minLength={existing?1:8} maxLength={256} required /></label>
+          {!existing&&<small>কমপক্ষে ৮ অক্ষরের পাসওয়ার্ড দিন।</small>}
           {mfaRequired&&<label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required /></label>}
         </> : <>
           {signup && <>
