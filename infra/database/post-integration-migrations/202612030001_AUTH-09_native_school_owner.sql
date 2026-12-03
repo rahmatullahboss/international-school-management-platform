@@ -128,22 +128,28 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,iam,platform,tenancy,pg
  WHERE a.provider='urn:ozzyl:school:identity';
 $fn$;
 
-CREATE FUNCTION iam.school_native_consume_mfa(p_subject text,p_counter bigint)
-RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,iam,pg_temp AS $fn$
+CREATE FUNCTION iam.school_native_admit_session(p_subject text,p_hash text,p_envelope text,p_counter bigint,
+ p_session uuid,p_account uuid,p_tenant uuid,p_membership uuid,p_campus uuid,p_roles uuid[],p_issued timestamptz,p_expires timestamptz)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,iam,platform,pg_temp AS $fn$
 BEGIN
  IF p_counter IS NULL OR abs(p_counter-floor(extract(epoch from clock_timestamp())/30))>1 THEN RETURN false; END IF;
+ -- Hold the credential row lock until durable session registration commits.
+ -- Password reset cannot race a login using the previous hash.
  UPDATE iam.school_native_credential c SET last_mfa_counter=p_counter,attempt_count=0,attempt_window=clock_timestamp()
- FROM iam.account a WHERE a.account_id=c.account_id AND a.provider='urn:ozzyl:school:identity'
- AND a.provider_subject=p_subject AND a.disabled_at IS NULL AND c.last_mfa_counter<p_counter;
- RETURN FOUND;
+ FROM iam.account a WHERE a.account_id=c.account_id AND a.account_id=p_account
+ AND a.provider='urn:ozzyl:school:identity' AND a.provider_subject=p_subject AND a.disabled_at IS NULL
+ AND c.password_hash=p_hash AND c.mfa_envelope=p_envelope AND c.last_mfa_counter<p_counter
+ AND EXISTS(SELECT 1 FROM platform.tenant t WHERE t.tenant_id=p_tenant AND t.provisioning_status='active');
+ IF NOT FOUND THEN RETURN false; END IF;
+ RETURN iam.register_browser_session(p_session,p_account,p_tenant,p_membership,p_campus,NULL,p_roles,'aal2',p_issued,p_expires);
 END $fn$;
 
 REVOKE ALL ON FUNCTION iam.school_native_begin(text,text,text,text),iam.school_native_enrollment_read(text),
  iam.school_native_enrollment_mfa(text,text),iam.school_native_complete(text,text,text,bigint),
- iam.school_native_lookup(text),iam.school_native_consume_mfa(text,bigint) FROM PUBLIC,app_runtime;
+ iam.school_native_lookup(text),iam.school_native_admit_session(text,text,text,bigint,uuid,uuid,uuid,uuid,uuid,uuid[],timestamptz,timestamptz) FROM PUBLIC,app_runtime;
 GRANT EXECUTE ON FUNCTION iam.school_native_begin(text,text,text,text),iam.school_native_enrollment_read(text),
  iam.school_native_enrollment_mfa(text,text),iam.school_native_complete(text,text,text,bigint),
- iam.school_native_lookup(text),iam.school_native_consume_mfa(text,bigint) TO app_production_runtime;
+ iam.school_native_lookup(text),iam.school_native_admit_session(text,text,text,bigint,uuid,uuid,uuid,uuid,uuid,uuid[],timestamptz,timestamptz) TO app_production_runtime;
 
 CREATE OR REPLACE FUNCTION platform.production_runtime_credential_ready()
 RETURNS boolean
