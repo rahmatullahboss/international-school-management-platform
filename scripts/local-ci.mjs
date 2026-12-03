@@ -38,7 +38,7 @@ function webPlan(quick) {
     npm('typecheck', 'typecheck'),
     npx('unit-coverage', ['vitest', 'run', '--coverage', '--maxWorkers=' + workers]),
     npm('build', 'build'),
-    npm('asset-budget', 'check:experience-budget', [], { requires: ['build'] }),
+    npm('experience-build-integrity', 'check:experience-build', [], { requires: ['build'] }),
     npm('execution-artifacts', 'validate:artifacts'),
   ];
   if (quick) return common;

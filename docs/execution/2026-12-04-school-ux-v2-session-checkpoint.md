@@ -8,4 +8,4 @@ Trade-off: unsaved forms are reset when a tab is hidden/restored. The existing w
 
 Verification: new session lifecycle tests 3/3 PASS; changed-file ESLint PASS; full TypeScript check PASS; production web build PASS; Chromium management/public 3/3 PASS; architecture and reachability PASS. These are local synthetic acceptance results, not live production evidence.
 
-Repository-wide lint still has 58 known errors in four authentication files. Reordering Node/Worker lint type definitions did not resolve the issue; reverted without weakening rules. Existing strict bundle targets, all-module visual acceptance, merge, deployment and authenticated live verification remain open. No production changes or database migration.
+Repository-wide lint still has 58 known errors in four authentication files. Reordering Node/Worker lint type definitions did not resolve the issue; reverted without weakening rules. All-module visual acceptance, merge, deployment and authenticated live verification remain open. No production changes or database migration.

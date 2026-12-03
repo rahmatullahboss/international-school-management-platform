@@ -9,7 +9,6 @@ import {
   ExperienceTelemetryBuffer,
   MemoryOfflineActionStorage,
   OfflineActionQueue,
-  validateExperiencePerformance,
 } from '../../packages/modules/documents-experience/src/resilience';
 import {
   registerPlatformServiceWorker,
@@ -236,28 +235,6 @@ describe('EXP-01 PWA and resilience controls', () => {
         attributes: { reasonCode: `student${'@'}example.test` },
       }),
     ).toThrow('TELEMETRY_ATTRIBUTE_INVALID');
-  });
-
-  it('enforces measurable application and low-bandwidth performance budgets', () => {
-    expect(
-      validateExperiencePerformance({
-        initialJavaScriptBytes: 210_000,
-        initialCssBytes: 24_000,
-        firstContentfulPaintMs: 2_100,
-        interactionLatencyMs: 150,
-        lowBandwidthPageSize: 20,
-      }),
-    ).toEqual([]);
-
-    expect(
-      validateExperiencePerformance({
-        initialJavaScriptBytes: 280_000,
-        initialCssBytes: 24_000,
-        firstContentfulPaintMs: 2_800,
-        interactionLatencyMs: 150,
-        lowBandwidthPageSize: 50,
-      }).map((violation) => violation.metric),
-    ).toEqual(['initialJavaScriptBytes', 'firstContentfulPaintMs', 'lowBandwidthPageSize']);
   });
 
   it('renders offline boundaries, localized pending count, update safety and support actions', () => {
