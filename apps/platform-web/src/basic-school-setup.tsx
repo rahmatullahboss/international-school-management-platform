@@ -601,6 +601,7 @@ export function BasicSchoolSetup(): ReactElement {
               </details>
             </>
           ) : null}
+          {!data.canRoles && data.canSetup ? <p>ভূমিকা ও অনুমতি পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা</a> চালু করে পুনরায় লগইন করুন।</p> : null}
           {data.canRoles ? (
             <details className="management-settings-group">
               <summary>কাজের অনুমতি</summary>
