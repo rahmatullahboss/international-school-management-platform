@@ -34,6 +34,7 @@ export interface IssueBrowserSessionInput {
   readonly secret: string;
   readonly now?: number;
   readonly ttlSeconds?: number;
+  readonly format?: 'jwt';
 }
 
 export type BrowserSessionIssueResult =
@@ -201,12 +202,16 @@ export async function issueBrowserSession(
     issuedAt,
     expiresAt: issuedAt + ttlSeconds,
   };
-  const encodedClaims = encodeBase64Url(JSON.stringify(claims));
+  const jwt = input.format === 'jwt';
+  const encodedClaims = encodeBase64Url(
+    JSON.stringify(jwt ? { ...claims, iss: claims.issuer, aud: claims.audience, sub: claims.principalId, jti: claims.sessionId, iat: claims.issuedAt, exp: claims.expiresAt } : claims),
+  );
+  const signedContent = jwt ? `${encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${encodedClaims}` : encodedClaims;
   const key = await importSecret(input.secret);
   const signature = new Uint8Array(
-    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(encodedClaims)),
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedContent)),
   );
-  const token = `${encodedClaims}.${encodeBase64Url(signature)}`;
+  const token = `${signedContent}.${encodeBase64Url(signature)}`;
   return {
     ok: true,
     token,
@@ -236,10 +241,12 @@ export async function verifyBrowserSession(
     };
   }
   const segments = token.split('.');
-  const encodedClaims = segments[0];
-  const encodedSignature = segments[1];
+  const jwt = segments.length === 3;
+  const encodedHeader = jwt ? segments[0] : undefined;
+  const encodedClaims = segments[jwt ? 1 : 0];
+  const encodedSignature = segments[jwt ? 2 : 1];
   if (
-    segments.length !== 2 ||
+    (segments.length !== 2 && !jwt) ||
     encodedClaims === undefined ||
     encodedSignature === undefined ||
     encodedClaims === '' ||
@@ -253,17 +260,22 @@ export async function verifyBrowserSession(
   }
 
   try {
+    if (jwt && encodedHeader !== encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))) {
+      throw new Error('Invalid JWT header');
+    }
     const key = await importSecret(secret);
     const verified = await crypto.subtle.verify(
       'HMAC',
       key,
       decodeBase64Url(encodedSignature),
-      new TextEncoder().encode(encodedClaims),
+      new TextEncoder().encode(jwt ? `${encodedHeader}.${encodedClaims}` : encodedClaims),
     );
     if (!verified) throw new Error('Invalid signature');
-    const claims = parseClaims(
-      JSON.parse(new TextDecoder().decode(decodeBase64Url(encodedClaims))) as unknown,
-    );
+    const payload: unknown = JSON.parse(new TextDecoder().decode(decodeBase64Url(encodedClaims)));
+    const claims = parseClaims(payload);
+    if (jwt && (!isRecord(payload) || claims === undefined || payload.iss !== claims.issuer || payload.aud !== claims.audience || payload.sub !== claims.principalId || payload.jti !== claims.sessionId || payload.iat !== claims.issuedAt || payload.exp !== claims.expiresAt)) {
+      throw new Error('Invalid JWT registered claims');
+    }
     if (claims === undefined || claims.issuedAt > Math.floor(now / 1000) + 60) {
       throw new Error('Invalid claims');
     }
