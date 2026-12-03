@@ -34,6 +34,7 @@ BEGIN
  IF r->>'ok' IS DISTINCT FROM 'true' OR iam.is_browser_session_active(sw) THEN RAISE EXCEPTION 'suspend %',r; END IF;
  r:=platform.basic_staff(s1,'list','{}',NULL);
  SELECT x INTO row_value FROM jsonb_array_elements(r->'staff') x WHERE x->>'id'=staff_id::text;
+ IF row_value->>'loginStatus' IS DISTINCT FROM 'suspended' THEN RAISE EXCEPTION 'suspended login readback %',row_value; END IF;
  req:=jsonb_build_object('staffId',staff_id,'version',(row_value->>'version')::bigint,'reason','QA explicit restoration');
  r:=platform.basic_staff(s1,'reactivate-login',req,'reactivate-inactive');
  IF r->>'reason' IS DISTINCT FROM 'revision-conflict' THEN RAISE EXCEPTION 'inactive profile %',r; END IF;
@@ -48,10 +49,19 @@ BEGIN
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'restore %',r; END IF;
  r:=platform.basic_staff(s1,'reactivate-login',req,'reactivate-login-success');
  IF r->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'replay %',r; END IF;
+ r:=platform.basic_staff(s1,'reactivate-login',req||jsonb_build_object('reason','Different request'),'reactivate-login-success');
+ IF r->>'reason' IS DISTINCT FROM 'conflict' THEN RAISE EXCEPTION 'changed payload replay %',r; END IF;
+ r:=platform.basic_staff(s1,'list','{}',NULL);
+ SELECT x INTO row_value FROM jsonb_array_elements(r->'staff') x WHERE x->>'id'=staff_id::text;
+ IF row_value->>'loginStatus' IS DISTINCT FROM 'active' OR (row_value->>'version')::bigint IS DISTINCT FROM (req->>'version')::bigint+1 THEN RAISE EXCEPTION 'reactivation readback %',row_value; END IF;
  IF iam.is_browser_session_active(sw) THEN RAISE EXCEPTION 'old session revived'; END IF;
  SELECT * INTO mw FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',worker.subject);
  IF NOT iam.school_native_admit_session(worker.subject,hash_value,NULL,NULL,sn,mw.account_id,mw.tenant_id,mw.membership_id,mw.campus_id,mw.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'new staff login'; END IF;
  IF NOT EXISTS(SELECT 1 FROM iam.resolve_browser_workspace(sn) WHERE role_key='teacher' AND 'attendance.take'=ANY(capabilities) AND NOT ('school.basic.setup'=ANY(capabilities))) THEN RAISE EXCEPTION 'role parity'; END IF;
+ r:=platform.basic_staff(sn,'reactivate-login',req,'reactivate-login-success');
+ IF r->>'reason' IS DISTINCT FROM 'permission-denied' THEN RAISE EXCEPTION 'staff replay denied %',r; END IF;
+ r:=platform.basic_staff(sw,'reactivate-login',req,'reactivate-login-success');
+ IF r->>'reason' IS DISTINCT FROM 'session-inactive' THEN RAISE EXCEPTION 'revoked session replay denied %',r; END IF;
  r:=platform.basic_staff(s1,'reactivate-login',req,'reactivate-stale-version');
  IF r->>'reason' IS DISTINCT FROM 'revision-conflict' THEN RAISE EXCEPTION 'stale %',r; END IF;
 END $test$;
