@@ -31,6 +31,15 @@ describe('Production Basic V1 role navigation', () => {
     );
     expect(refunds).toContain('রিফান্ড অনুমোদন');
   });
+  it('exposes an explicit cash-counter route only to owners with payment permission', () => {
+    const owner = workspace('admin', ['billing.payment.verify'], 'aal1');
+    const noCash = workspace('admin', ['school.basic.setup'], 'aal1');
+    const teacher = workspace('teacher', ['attendance.take'], 'aal1');
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={owner} path="/admin" />)).toContain('/admin/cashier');
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={noCash} path="/admin" />)).not.toContain('/admin/cashier');
+    expect(isBasicProductionPath(teacher, '/admin/cashier')).toBe(false);
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={noCash} path="/admin/cashier" />)).toContain('এই কাজের অনুমতি নেই।');
+  });
   it('exposes teacher attendance and question entry and denies unauthorized paths', () => {
     const teacher = workspace(
       'teacher',
