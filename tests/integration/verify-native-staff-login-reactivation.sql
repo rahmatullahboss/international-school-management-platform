@@ -64,7 +64,40 @@ BEGIN
  IF r->>'reason' IS DISTINCT FROM 'session-inactive' THEN RAISE EXCEPTION 'revoked session replay denied %',r; END IF;
  r:=platform.basic_staff(s1,'reactivate-login',req,'reactivate-stale-version');
  IF r->>'reason' IS DISTINCT FROM 'revision-conflict' THEN RAISE EXCEPTION 'stale %',r; END IF;
+ -- Pass only transaction-local synthetic fixture references to the privileged test setup.
+ PERFORM set_config('school_test.reactivation_session',s1::text,true);
+ PERFORM set_config('school_test.reactivation_tenant',m1.tenant_id::text,true);
+ PERFORM set_config('school_test.reactivation_request',req::text,true);
 END $test$;
 RESET ROLE;
-SELECT 'Explicit staff login reactivation, profile separation, cross-tenant rejection, new session and old-session revocation PASS' AS result;
+-- The disposable PostgreSQL harness runs as postgres. Simulate a policy change
+-- while retaining the original owner's session and school.setup permission.
+DO $fixture$
+DECLARE affected integer;
+BEGIN
+ DELETE FROM iam.role_permission rp
+ USING iam.role r
+ WHERE rp.tenant_id=r.tenant_id AND rp.role_id=r.role_id
+   AND r.tenant_id=current_setting('school_test.reactivation_tenant')::uuid
+   AND r.role_key='admin' AND rp.permission_key='school.basic.roles.manage';
+ GET DIAGNOSTICS affected = ROW_COUNT;
+ IF affected<>1 THEN RAISE EXCEPTION 'expected one synthetic role grant to revoke, found %',affected; END IF;
+END $fixture$;
+SET ROLE app_production_runtime;
+DO $replay$
+DECLARE s uuid:=current_setting('school_test.reactivation_session')::uuid;
+ req jsonb:=current_setting('school_test.reactivation_request')::jsonb;
+ r jsonb;
+BEGIN
+ IF iam.evaluate_browser_permission(s,'school.basic.setup')->>'allowed' IS DISTINCT FROM 'true'
+ OR iam.evaluate_browser_permission(s,'school.basic.roles.manage')->>'allowed' IS DISTINCT FROM 'false' THEN
+   RAISE EXCEPTION 'fixture must retain setup but lose roles.manage';
+ END IF;
+ r:=platform.basic_staff(s,'reactivate-login',req,'reactivate-login-success');
+ IF r->>'reason' IS DISTINCT FROM 'permission-denied' THEN
+   RAISE EXCEPTION 'same actor replay after permission removal %',r;
+ END IF;
+END $replay$;
+RESET ROLE;
+SELECT 'Explicit staff login reactivation, profile separation, cross-tenant rejection, new session, old-session revocation and permission-revoked replay denial PASS' AS result;
 ROLLBACK;
