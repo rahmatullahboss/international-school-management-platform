@@ -7,7 +7,9 @@ CREATE TABLE iam.school_native_credential (
   password_hash text NOT NULL CHECK(password_hash ~ '^scrypt:32768:8:3:[0-9a-f]{32}:[0-9a-f]{64}$'),
   mfa_envelope text NOT NULL CHECK(mfa_envelope ~ '^[0-9a-f]{24}:[0-9a-f]{64}:[0-9a-f]{32}$'),
   last_mfa_counter bigint NOT NULL CHECK(last_mfa_counter>=0),
-  email_verified_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  email_verified_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  attempt_window timestamptz NOT NULL DEFAULT clock_timestamp(),
+  attempt_count integer NOT NULL DEFAULT 0 CHECK(attempt_count>=0)
 );
 CREATE TABLE iam.school_native_enrollment (
   email text PRIMARY KEY CHECK(email=lower(btrim(email)) AND length(email) BETWEEN 3 AND 254),
@@ -15,6 +17,7 @@ CREATE TABLE iam.school_native_enrollment (
   owner_name text NOT NULL CHECK(length(owner_name) BETWEEN 1 AND 160),
   token_digest text NOT NULL UNIQUE CHECK(token_digest ~ '^[0-9a-f]{64}$'),
   mfa_envelope text CHECK(mfa_envelope ~ '^[0-9a-f]{24}:[0-9a-f]{64}:[0-9a-f]{32}$'),
+  attempt_count integer NOT NULL DEFAULT 0 CHECK(attempt_count>=0),
   requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   expires_at timestamptz NOT NULL
 );
@@ -41,14 +44,15 @@ BEGIN
  INSERT INTO iam.school_native_enrollment(email,school_name,owner_name,token_digest,expires_at)
  VALUES(p_email,btrim(p_school),btrim(p_owner),p_digest,clock_timestamp()+interval '30 minutes')
  ON CONFLICT(email) DO UPDATE SET school_name=excluded.school_name,owner_name=excluded.owner_name,
- token_digest=excluded.token_digest,mfa_envelope=NULL,requested_at=clock_timestamp(),expires_at=excluded.expires_at;
+ token_digest=excluded.token_digest,mfa_envelope=NULL,attempt_count=0,requested_at=clock_timestamp(),expires_at=excluded.expires_at;
  RETURN true;
 END $fn$;
 
 CREATE FUNCTION iam.school_native_enrollment_read(p_digest text)
 RETURNS TABLE(email text,mfa_envelope text) LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,iam,pg_temp AS $fn$
- SELECT e.email,e.mfa_envelope FROM iam.school_native_enrollment e
- WHERE e.token_digest=p_digest AND e.expires_at>clock_timestamp();
+ UPDATE iam.school_native_enrollment e SET attempt_count=e.attempt_count+1
+ WHERE e.token_digest=p_digest AND e.expires_at>clock_timestamp() AND e.attempt_count<30
+ RETURNING e.email,e.mfa_envelope;
 $fn$;
 
 CREATE FUNCTION iam.school_native_enrollment_mfa(p_digest text,p_envelope text)
@@ -109,16 +113,23 @@ END $fn$;
 CREATE FUNCTION iam.school_native_lookup(p_email text)
 RETURNS TABLE(subject text,password_hash text,mfa_envelope text,email_verified boolean,disabled boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,iam,pg_temp AS $fn$
+ WITH admitted AS (
+ UPDATE iam.school_native_credential c SET
+ attempt_count=CASE WHEN c.attempt_window<clock_timestamp()-interval '10 minutes' THEN 1 ELSE c.attempt_count+1 END,
+ attempt_window=CASE WHEN c.attempt_window<clock_timestamp()-interval '10 minutes' THEN clock_timestamp() ELSE c.attempt_window END
+ WHERE c.email=p_email AND (c.attempt_count<10 OR c.attempt_window<clock_timestamp()-interval '10 minutes')
+ RETURNING c.account_id,c.password_hash,c.mfa_envelope
+ )
  SELECT a.provider_subject,c.password_hash,c.mfa_envelope,true,a.disabled_at IS NOT NULL
- FROM iam.school_native_credential c JOIN iam.account a USING(account_id)
- WHERE c.email=p_email AND a.provider='urn:ozzyl:school:identity';
+ FROM admitted c JOIN iam.account a USING(account_id)
+ WHERE a.provider='urn:ozzyl:school:identity';
 $fn$;
 
 CREATE FUNCTION iam.school_native_consume_mfa(p_subject text,p_counter bigint)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,iam,pg_temp AS $fn$
 BEGIN
  IF p_counter IS NULL OR abs(p_counter-floor(extract(epoch from clock_timestamp())/30))>1 THEN RETURN false; END IF;
- UPDATE iam.school_native_credential c SET last_mfa_counter=p_counter
+ UPDATE iam.school_native_credential c SET last_mfa_counter=p_counter,attempt_count=0,attempt_window=clock_timestamp()
  FROM iam.account a WHERE a.account_id=c.account_id AND a.provider='urn:ozzyl:school:identity'
  AND a.provider_subject=p_subject AND a.disabled_at IS NULL AND c.last_mfa_counter<p_counter;
  RETURN FOUND;
