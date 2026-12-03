@@ -194,7 +194,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       const invite=path.includes('/invite-');
       const digest=await digestSchoolInvitation(field(input,'token'));
       if(!digest) return error('invalid-or-expired-link',400);
-      let enrollment=await readEnrollment(db,digest,invite);
+      const enrollment=await readEnrollment(db,digest,invite);
       if(!enrollment) return error('invalid-or-expired-link',400);
       if(path.endsWith('enrollment')) {
         return json({existing:!!enrollment.existing_account, email:enrollment.email});
@@ -230,12 +230,12 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
           if(row&&!row.mfa_envelope) admitted={subject:row.subject,hash:row.password_hash,envelope:null,counter:null};
           return row?{subject:row.subject,passwordHash:row.password_hash,...(row.mfa_envelope?{mfaEnvelope:row.mfa_envelope,lastMfaCounter:Number(row.last_mfa_counter)}:{}),emailVerified:row.email_verified,disabled:row.disabled}:undefined;
         },
-        verifyMfa:async (credential,email,code,now,consume)=>{
-          if(!credential.mfaEnvelope) return false;
+        verifyMfa:(credential,email,code,now,consume)=>{
+          if(!credential.mfaEnvelope) return Promise.resolve(false);
           const counter=matchSchoolMfaCounter(openSchoolMfa(credential.mfaEnvelope,mfaKey,email),code,now);
-          if(counter===undefined||!Number.isSafeInteger(credential.lastMfaCounter)||counter<=credential.lastMfaCounter!) return false;
+          if(counter===undefined||!Number.isSafeInteger(credential.lastMfaCounter)||counter<=credential.lastMfaCounter!) return Promise.resolve(false);
           if(consume) admitted={subject:credential.subject,hash:credential.passwordHash,envelope:credential.mfaEnvelope,counter};
-          return true;
+          return Promise.resolve(true);
         },
         resolveMembership:(identity,selection)=>auth.resolveMembership(identity,selection),
         registerSession:async claims=>{
