@@ -86,6 +86,7 @@ export function ManagementShell({
         <a href={home} aria-current={path === home ? 'page' : undefined}>
           ড্যাশবোর্ড
         </a>
+        <a href="/account-security">অ্যাকাউন্ট নিরাপত্তা</a>
         {groupOrder.map((group) => {
           const items = links.filter((link) => link.group === group && link.href !== home);
           return items.length ? (
