@@ -11,21 +11,23 @@ async function post(action: string, fields: Fields): Promise<Record<string, unkn
   return await response.json() as Record<string, unknown>;
 }
 
-export function NativeSchoolAccount({ signup, token }: { signup: boolean; token?: string }): ReactElement {
+export function NativeSchoolAccount({ signup, token, invite = false }: { signup: boolean; token?: string; invite?: boolean }): ReactElement {
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [secret,setSecret]=useState('');
   const [created,setCreated]=useState(false);
+  const [existing,setExisting]=useState(false);
   useEffect(()=>{
     if (!token) return;
     let active=true;
     setBusy(true);
-    void post('enrollment',{token}).then(value=>{
+    void post(invite?'invite-enrollment':'enrollment',{token}).then(value=>{
+      if(active && value.existing===true) setExisting(true);
       if(active && typeof value.secret==='string') setSecret(value.secret);
     }).catch(()=>{if(active)setMessage('Verification link is invalid or expired. Request a new link.');})
       .finally(()=>{if(active)setBusy(false);});
     return ()=>{active=false;};
-  },[token]);
+  },[token,invite]);
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if(busy) return;
@@ -33,7 +35,7 @@ export function NativeSchoolAccount({ signup, token }: { signup: boolean; token?
     setBusy(true);setMessage('');
     try {
       if(token) {
-        await post('complete',{token,password:fields.password??'',code:fields.code??''});
+        await post(invite?'invite-complete':'complete',{token,password:fields.password??'',code:fields.code??''});
         setSecret('');setCreated(true);setMessage('Account created. Sign in using your authenticator’s next code.');
       } else if(signup) {
         await post('signup',fields);
@@ -50,9 +52,9 @@ export function NativeSchoolAccount({ signup, token }: { signup: boolean; token?
       {created ? <a className="school-login-primary" href="/login">Sign in / লগইন করুন</a> :
       <form onSubmit={event=>void submit(event)} className="school-native-form">
         {token ? <>
-          <p>Authenticator app-এ নিচের setup key যোগ করুন। এটি কাউকে শেয়ার করবেন না।</p>
+          <p>{existing?'আপনার বর্তমান অ্যাকাউন্টের পাসওয়ার্ড ও authenticator code ব্যবহার করুন।':'Authenticator app-এ নিচের setup key যোগ করুন। এটি কাউকে শেয়ার করবেন না।'}</p>
           {secret && <code className="school-native-key">{secret}</code>}
-          <label>নতুন পাসওয়ার্ড / Password<input type="password" name="password" autoComplete="new-password" minLength={15} maxLength={256} required /></label>
+          <label>নতুন পাসওয়ার্ড / Password<input type="password" name="password" autoComplete={existing?"current-password":"new-password"} minLength={existing?1:15} maxLength={256} required /></label>
           <label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required /></label>
         </> : <>
           {signup && <>
@@ -65,8 +67,8 @@ export function NativeSchoolAccount({ signup, token }: { signup: boolean; token?
             <label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required/></label>
           </>}
         </>}
-        <button className="school-login-primary" type="submit" disabled={busy || (!!token&&!secret)}>
-          {busy?'Processing…':token?'Create verified account':signup?'Send verification email':'Sign in'}
+        <button className="school-login-primary" type="submit" disabled={busy || (!!token&&!secret&&!existing)}>
+          {busy?'Processing…':token?(invite?'Accept invitation':'Create verified account'):signup?'Send verification email':'Sign in'}
         </button>
       </form>}
       {message&&<p className="school-login-status" role="status">{message}</p>}
