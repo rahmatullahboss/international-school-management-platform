@@ -403,6 +403,7 @@ function OperatorCommandPanel(props: {
 export function ProductionOperatorPortal(props: {
   readonly workspace: ProductionWorkspace;
   readonly pathname: string;
+  readonly embedded?: boolean;
 }): ReactElement {
   const role = props.workspace.role as OperatorRole;
   const config = operatorConfig[role];
@@ -506,6 +507,9 @@ export function ProductionOperatorPortal(props: {
       </details>
     </>
   );
+  if (props.embedded && role !== 'support') {
+    return <><h1>{active?.label ?? config.title}</h1>{content}</>;
+  }
   if (role !== 'support') {
     const links = specialistManagementLinks(role, props.workspace.capabilities);
     const home = '/' + role;
