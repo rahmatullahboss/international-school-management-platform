@@ -9,7 +9,7 @@ import {
   specialistManagementLinks,
 } from './management-shell';
 const preloaders = new Map<string, () => Promise<unknown>>();
-function lazyTask<T extends ComponentType<any>>(key: string, load: () => Promise<{ default: T }>) {
+function lazyTask<P extends object>(key: string, load: () => Promise<{ default: ComponentType<P> }>) {
   let pending: ReturnType<typeof load> | undefined;
   const prepare = () => pending ??= load().catch((error: unknown) => { pending = undefined; throw error; });
   preloaders.set(key, prepare);
@@ -252,7 +252,8 @@ export function ProductionBasicPortal({
   };
   return (
     <ManagementShell home={workspace.path} path={path} role={role} links={links} signOut={signOut}>
-      <Suspense fallback={<p role="status">কাজের পৃষ্ঠা লোড হচ্ছে…</p>}>
+      <Suspense fallback={<div className="management-task-loading" role="status">কাজের পৃষ্ঠা লোড হচ্ছে…<span aria-hidden="true" /></div>}>
+        <div key={path} className="management-task-region">
         {panel ??
           (path === workspace.path ? (
             <ManagementHome
@@ -264,6 +265,7 @@ export function ProductionBasicPortal({
           ) : (
             <p role="alert">এই কাজের অনুমতি নেই।</p>
           ))}
+        </div>
       </Suspense>
     </ManagementShell>
   );
