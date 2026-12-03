@@ -19,6 +19,8 @@ const PROTECTED_PATHS = new Map<string, string>([
   ['/auth/v1/native/invitations', 'native-invitations'],
   ['/auth/v1/native/reset-request', 'native-reset-request'],
   ['/auth/v1/native/reset-complete', 'native-reset-complete'],
+  ['/auth/v1/native/reset-enrollment', 'native-reset-enrollment'],
+  ['/auth/v1/native/security', 'native-security'],
 ]);
 const RETRY_AFTER_SECONDS = 60;
 const CLIENT_IP_PATTERN = /^[0-9a-f:.]{3,64}$/iu;
