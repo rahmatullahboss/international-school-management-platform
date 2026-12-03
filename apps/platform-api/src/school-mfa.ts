@@ -72,7 +72,7 @@ export function openSchoolMfa(envelope: string, material: string, email: string)
   const [iv, encrypted, tag] = envelope.split(':').map((part) => Uint8Array.from(part.match(/.{2}/gu) ?? [], (pair) => Number.parseInt(pair, 16)));
   if (!iv || !encrypted || !tag) throw new Error('Invalid MFA envelope.');
   const decipher = createDecipheriv('aes-256-gcm', key(material), iv);
-  decipher.setAAD(Buffer.from(email));
+  decipher.setAAD(new TextEncoder().encode(email));
   decipher.setAuthTag(tag);
   const first = decipher.update(encrypted);
   const last = decipher.final();
