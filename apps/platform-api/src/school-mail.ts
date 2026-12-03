@@ -13,12 +13,12 @@ export interface SchoolMailMessage {
 
 export type SchoolMailResult =
   | { readonly ok: true; readonly messageId: string }
-  | { readonly ok: false; readonly code: 'not-configured' | 'invalid-message' | 'delivery-failed' };
+  | { readonly ok: false; readonly code: 'not-configured' | 'invalid-message' | 'delivery-failed'; readonly reason?: 'provider-rejected' | 'invalid-response' | 'transport-error'; readonly status?: number };
 
 export async function sendSchoolMail(
   bindings: SchoolMailBindings,
   message: SchoolMailMessage,
-  transport: typeof fetch = fetch,
+  transport: typeof fetch = (input, init) => globalThis.fetch(input, init),
 ): Promise<SchoolMailResult> {
   const apiKey = bindings.RESEND_API_KEY?.trim();
   const from = bindings.RESEND_FROM_EMAIL?.trim();
@@ -49,7 +49,11 @@ export async function sendSchoolMail(
         text: message.text,
       }),
     });
-    if (!response.ok) return { ok: false, code: 'delivery-failed' };
+    if (!response.ok) {
+      // Only numeric provider status is logged; response bodies may contain private data.
+      console.warn('school-mail-provider-rejected', { status: response.status });
+      return { ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: response.status };
+    }
     const data: unknown = await response.json();
     if (
       typeof data !== 'object' ||
@@ -58,10 +62,12 @@ export async function sendSchoolMail(
       typeof data.id !== 'string' ||
       !data.id.trim()
     ) {
-      return { ok: false, code: 'delivery-failed' };
+      console.warn('school-mail-invalid-response');
+      return { ok: false, code: 'delivery-failed', reason: 'invalid-response' };
     }
     return { ok: true, messageId: data.id };
   } catch {
-    return { ok: false, code: 'delivery-failed' };
+    console.warn('school-mail-transport-error');
+    return { ok: false, code: 'delivery-failed', reason: 'transport-error' };
   }
 }

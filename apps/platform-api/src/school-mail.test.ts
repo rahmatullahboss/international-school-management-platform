@@ -47,6 +47,19 @@ describe('school transactional mail', () => {
     });
   });
 
+  it('preserves the Workers global fetch receiver by default', async () => {
+    const original = globalThis.fetch;
+    try {
+      vi.stubGlobal('fetch', function (this: typeof globalThis) {
+        if (this !== globalThis) throw new TypeError('Illegal invocation');
+        return Promise.resolve(Response.json({ id: 'bound-mail' }));
+      });
+      expect(await sendSchoolMail(bindings, message)).toEqual({ ok: true, messageId: 'bound-mail' });
+    } finally {
+      vi.stubGlobal('fetch', original);
+    }
+  });
+
   it('rejects recipient injection before contacting Resend', async () => {
     const transport = vi.fn<typeof fetch>();
     expect(
@@ -63,12 +76,9 @@ describe('school transactional mail', () => {
     transport.mockResolvedValueOnce(Response.json({ message: 'private data' }, { status: 429 }));
     transport.mockResolvedValueOnce(Response.json({}));
     transport.mockRejectedValueOnce(new Error('private data'));
-    for (let index = 0; index < 3; index += 1) {
-      expect(await sendSchoolMail(bindings, message, transport)).toEqual({
-        ok: false,
-        code: 'delivery-failed',
-      });
-    }
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: 429});
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'invalid-response'});
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'transport-error'});
   });
 });
 
