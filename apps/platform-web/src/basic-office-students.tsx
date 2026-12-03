@@ -76,13 +76,13 @@ export function BasicOfficeStudents(): ReactElement {
   useEffect(() => {
     const abort = new AbortController();
     setLoadError('');
-    void fetch(endpoint + '?' + new URLSearchParams({ search: query }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ search: query }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: abort.signal,
     })
       .then(async (r) => {
-        const value = (await r.json()) as ListResponse;
+        const value = (await r.json()) as unknown as ListResponse;
         if (
           !r.ok ||
           value.ok !== true ||
@@ -123,7 +123,7 @@ export function BasicOfficeStudents(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as { ok: boolean; reason?: string };
+      const result = (await response.json()) as unknown as { ok: boolean; reason?: string };
       if (response.ok && result.ok === true) {
         retry.current = undefined;
         form.reset();
@@ -170,7 +170,7 @@ export function BasicOfficeStudents(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as { ok: boolean; reason?: string };
+      const result = (await response.json()) as unknown as { ok: boolean; reason?: string };
       if (response.ok && result.ok === true) {
         correctionRetry.current = undefined;
         setSelected(undefined);
@@ -213,7 +213,7 @@ export function BasicOfficeStudents(): ReactElement {
           },
           body: JSON.stringify(row),
         });
-        const result = (await response.json()) as { ok: boolean; replayed?: boolean };
+        const result = (await response.json()) as unknown as { ok: boolean; replayed?: boolean };
         if (response.ok && result.ok) {
           if (result.replayed) replayed++;
           else saved++;
@@ -568,29 +568,44 @@ export function BasicOfficeStudents(): ReactElement {
             : ''}
         </p>
       ) : null}
-      <div className="operator-register__table management-student-list" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              {['নম্বর', 'নাম', 'শ্রেণি-শাখা', 'রোল', 'অভিভাবক', 'ফোন', 'সংশোধন'].map((h) => (
-                <th key={h} scope="col">
+      <div
+        className="operator-register__table management-student-list"
+        tabIndex={0}
+        role="region"
+        aria-label="শিক্ষার্থী তালিকা"
+      >
+        <table role="table" aria-label="শিক্ষার্থী তালিকা">
+          <thead role="rowgroup">
+            <tr role="row">
+              {['নম্বর', 'নাম', 'শ্রেণি-শাখা', 'রোল', 'অভিভাবক', 'ফোন', 'কাজ'].map((h) => (
+                <th key={h} scope="col" role="columnheader">
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visibleStudents.map((s) => (
-              <tr key={s.rosterId}>
-                <td data-field="নম্বর">{s.studentNumber}</td>
-                <td data-field="নাম">
+              <tr key={s.rosterId} role="row">
+                <td role="cell" data-field="নম্বর">
+                  {s.studentNumber}
+                </td>
+                <td role="cell" data-field="নাম">
                   {s.givenName} {s.familyName}
                 </td>
-                <td data-field="শ্রেণি-শাখা">{s.section}</td>
-                <td data-field="রোল">{s.roll}</td>
-                <td data-field="অভিভাবক">{s.guardianName}</td>
-                <td data-field="ফোন">{s.phone}</td>
-                <td>
+                <td role="cell" data-field="শ্রেণি-শাখা">
+                  {s.section}
+                </td>
+                <td role="cell" data-field="রোল">
+                  {s.roll}
+                </td>
+                <td role="cell" data-field="অভিভাবক">
+                  {s.guardianName}
+                </td>
+                <td role="cell" data-field="ফোন">
+                  {s.phone}
+                </td>
+                <td role="cell">
                   <button type="button" onClick={() => setProfileId(s.rosterId)}>
                     প্রোফাইল
                   </button>

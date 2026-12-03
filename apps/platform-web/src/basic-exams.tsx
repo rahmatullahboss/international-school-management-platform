@@ -90,12 +90,12 @@ const errors: Record<string, string> = {
   conflict: 'একই তথ্য ইতিমধ্যে রয়েছে অথবা অনুরোধের সঙ্গে বিরোধ আছে।',
 };
 async function read<T>(params: Record<string, string>, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint + '?' + new URLSearchParams(params), {
+  const response = await fetch(endpoint + '?' + new URLSearchParams(params).toString(), {
     credentials: 'include',
     cache: 'no-store',
     signal,
   });
-  const v = (await response.json()) as T & { ok: boolean; reason?: string };
+  const v = (await response.json()) as unknown as T & { ok: boolean; reason?: string };
   if (!response.ok || !v.ok)
     throw new Error(errors[v.reason ?? ''] ?? 'পরীক্ষার তথ্য পাওয়া যায়নি।');
   return v;
@@ -231,8 +231,8 @@ export function BasicExams(): ReactElement {
       .then((v) => {
         if (!ctrl.signal.aborted) setList(v);
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(e.message);
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, [revision]);
@@ -251,8 +251,8 @@ export function BasicExams(): ReactElement {
           setSubjectId((s) => (v.subjects.some((x) => x.id === s) ? s : ''));
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(e.message);
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, [examId, revision]);
@@ -268,8 +268,8 @@ export function BasicExams(): ReactElement {
           setBody(v.body);
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(e.message);
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, [examId, subjectId, revision]);
@@ -292,7 +292,11 @@ export function BasicExams(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body: request,
       });
-      const value = (await response.json()) as { ok: boolean; reason?: string; examId?: string };
+      const value = (await response.json()) as unknown as {
+        ok: boolean;
+        reason?: string;
+        examId?: string;
+      };
       if (response.ok && value.ok) {
         retry.current = undefined;
         if (action === 'create' && value.examId) setExamId(value.examId);
@@ -330,7 +334,11 @@ export function BasicExams(): ReactElement {
   function createExam(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    send('create', { sectionId: f.get('sectionId'), title: String(f.get('title') ?? '').trim() });
+    const title = f.get('title');
+    send('create', {
+      sectionId: f.get('sectionId'),
+      title: typeof title === 'string' ? title.trim() : '',
+    });
   }
   function addSubject(e: FormEvent<HTMLFormElement>): void {
     e.preventDefault();

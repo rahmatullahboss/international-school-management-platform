@@ -310,8 +310,8 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.locator('.management-nav').isVisible()).toBe(true);
     await page.locator('.management-nav a[href="/admin/students"]').click();
     await page
-      .locator('.management-student-list')
-      .getByText('পরীক্ষামূলক শিক্ষার্থী', { exact: true })
+      .getByRole('table', { name: 'শিক্ষার্থী তালিকা' })
+      .getByRole('cell', { name: /পরীক্ষামূলক শিক্ষার্থী/ })
       .waitFor();
     await page.getByRole('button', { name: 'প্রোফাইল', exact: true }).click();
     expect(await page.locator('.management-profile').isVisible()).toBe(true);

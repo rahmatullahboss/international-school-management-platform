@@ -41,13 +41,13 @@ export function BasicStudentLifecycle(): ReactElement {
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
-    void fetch(endpoint + '?' + new URLSearchParams({ search }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ search }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as Listing;
+        const v = (await r.json()) as unknown as Listing;
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -81,7 +81,7 @@ export function BasicStudentLifecycle(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string; dueMinor?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string; dueMinor?: string };
       if (r.ok && v.ok) {
         retry.current = undefined;
         setSelected('');

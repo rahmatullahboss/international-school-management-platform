@@ -64,7 +64,7 @@ export function ManagementFinanceSnapshot({ href }: { href: string }): ReactElem
     setError(false);
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Data;
+        const v = (await r.json()) as unknown as Data;
         if (
           !r.ok ||
           v.ok !== true ||
@@ -143,13 +143,13 @@ export function BasicExpenses(): ReactElement {
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
-    void fetch(endpoint + (day ? '?' + new URLSearchParams({ date: day }) : ''), {
+    void fetch(endpoint + (day ? '?' + new URLSearchParams({ date: day }).toString() : ''), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as Data;
+        const v = (await r.json()) as unknown as Data;
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -173,7 +173,7 @@ export function BasicExpenses(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
       if (r.ok && v.ok) {
         pending.current = undefined;
         setReview(undefined);
@@ -209,7 +209,7 @@ export function BasicExpenses(): ReactElement {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.currentTarget));
     if (action === 'request' || action === 'salary-request') {
-      const amount = String(v.amount);
+      const amount = typeof v.amount === 'string' ? v.amount : '';
       if (!/^\d{1,10}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
         setMessage('সঠিক টাকার পরিমাণ লিখুন।');
         return;

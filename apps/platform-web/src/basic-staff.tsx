@@ -30,14 +30,14 @@ export function BasicStaff(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as State;
+        const v = (await r.json()) as unknown as State;
         if (!r.ok || !v.ok) throw Error('কর্মচারীর তালিকা পাওয়া যায়নি। অনুমতি যাচাই করুন।');
         if (!c.signal.aborted) setData(v);
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setError(e.message);
+          setError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
       });
     return () => c.abort();
@@ -56,7 +56,7 @@ export function BasicStaff(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
       if (r.ok && v.ok) {
         pending.current = undefined;
         setError('সংরক্ষণ সফল।');

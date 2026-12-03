@@ -64,13 +64,13 @@ export function BasicStaffAttendance(): ReactElement {
     if (mode === 'month' && !month) return;
     const query =
       mode === 'month'
-        ? '?' + new URLSearchParams({ month })
+        ? '?' + new URLSearchParams({ month }).toString()
         : day
-          ? '?' + new URLSearchParams({ date: day })
+          ? '?' + new URLSearchParams({ date: day }).toString()
           : '';
     void fetch(endpoint + query, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Day | Monthly;
+        const v = (await r.json()) as unknown as Day | Monthly;
         if (!r.ok || !v.ok) throw Error();
         if (c.signal.aborted) return;
         if ('selectedDate' in v) {
@@ -114,7 +114,7 @@ export function BasicStaffAttendance(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string; changed?: number };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string; changed?: number };
       if (r.ok && v.ok) {
         pending.current = undefined;
         setRev((x) => x + 1);

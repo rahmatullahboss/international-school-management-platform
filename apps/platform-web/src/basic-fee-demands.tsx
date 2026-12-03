@@ -79,7 +79,7 @@ export function BasicFeeDemands({
     const controller = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        const value = (await response.json()) as FeeData;
+        const value = (await response.json()) as unknown as FeeData;
         if (
           !response.ok ||
           !value.ok ||
@@ -120,7 +120,7 @@ export function BasicFeeDemands({
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as {
+      const value = (await response.json()) as unknown as {
         ok: boolean;
         reason?: string;
         created?: number;
@@ -153,7 +153,10 @@ export function BasicFeeDemands({
   function submit(event: FormEvent<HTMLFormElement>, action: Action): void {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const value = (name: string) => String(form.get(name) ?? '');
+    const value = (name: string) => {
+      const entry = form.get(name);
+      return typeof entry === 'string' ? entry : '';
+    };
     let payload: Record<string, unknown>;
     if (action === 'fee-item') {
       const amountMinor = takaToMinor(value('amount'));

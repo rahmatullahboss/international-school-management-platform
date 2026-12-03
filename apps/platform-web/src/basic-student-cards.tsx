@@ -32,7 +32,11 @@ export function cardPhotoUrl(sectionId: string, card: Card): string {
   return (
     endpoint +
     '?' +
-    new URLSearchParams({ sectionId, studentId: card.studentId, photoId: card.photoId ?? '' })
+    new URLSearchParams({
+      sectionId,
+      studentId: card.studentId,
+      photoId: card.photoId ?? '',
+    }).toString()
   );
 }
 export async function normalizeCardPhoto(file: File): Promise<string> {
@@ -142,13 +146,13 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
     setLoaded({});
     if (!section) return;
     const ctrl = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ sectionId: section }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ sectionId: section }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: ctrl.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as CardList;
+        const v = (await r.json()) as unknown as CardList;
         if (!r.ok || !v.ok || !Array.isArray(v.cards)) throw new Error();
         if (!ctrl.signal.aborted) setList(v);
       })
@@ -180,7 +184,7 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as { ok: boolean; reason?: string };
+      const value = (await response.json()) as unknown as { ok: boolean; reason?: string };
       if (response.ok && value.ok) {
         retry.current = undefined;
         setMessage('ছবি সংরক্ষিত হয়েছে।');

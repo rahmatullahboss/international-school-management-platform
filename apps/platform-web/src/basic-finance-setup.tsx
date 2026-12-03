@@ -27,7 +27,7 @@ export function BasicFinanceSetup(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as State;
+        const v = (await r.json()) as unknown as State;
         if (!r.ok || !v.ok)
           throw Error(
             r.status === 403
@@ -36,10 +36,10 @@ export function BasicFinanceSetup(): ReactElement {
           );
         if (!c.signal.aborted) setData(v);
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setMessage(e.message);
+          setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
       });
     return () => c.abort();
@@ -58,7 +58,7 @@ export function BasicFinanceSetup(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
       if (r.ok && v.ok) {
         pending.current = undefined;
         setVersion((x) => x + 1);

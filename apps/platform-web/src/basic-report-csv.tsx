@@ -5,7 +5,7 @@ export function encodeBasicReport(rows: readonly (readonly Cell[])[]): string {
   const safe = rows.map((row) =>
     row.map((value) => {
       if (typeof value !== 'string') return value;
-      const s = value.replace(/\r\n?/gu, '\n').replace(/\u0000/gu, '');
+      const s = value.replace(/\r\n?/gu, '\n').replaceAll('\u0000', '');
       // Protect even whitespace/control-prefixed spreadsheet formulas.
       return /^[\s\p{Cf}]*[=+\-@]/u.test(s) || /^[\t\n]/u.test(s) ? "'" + s : s;
     }),

@@ -131,7 +131,7 @@ export function BasicExamMarks(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Listing;
+        const v = (await r.json()) as unknown as Listing;
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setList(v);
       })
@@ -145,13 +145,13 @@ export function BasicExamMarks(): ReactElement {
     setValues({});
     if (!exam) return;
     const c = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as Detail;
+        const v = (await r.json()) as unknown as Detail;
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setDetail(v);
       })
@@ -185,7 +185,7 @@ export function BasicExamMarks(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
       if (r.ok && v.ok) {
         retry.current = undefined;
         setRevision((x) => x + 1);

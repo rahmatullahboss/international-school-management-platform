@@ -136,13 +136,13 @@ export function BasicCashCounter({
   }, [view, selected]);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ search: query }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ search: query }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: controller.signal,
     })
       .then(async (response) => {
-        const value = (await response.json()) as CounterData;
+        const value = (await response.json()) as unknown as CounterData;
         if (
           !response.ok ||
           !value.ok ||
@@ -163,11 +163,14 @@ export function BasicCashCounter({
   }, [query, revision]);
   async function loadReceipt(id: string): Promise<void> {
     try {
-      const response = await fetch(endpoint + '?' + new URLSearchParams({ paymentId: id }), {
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      const value = (await response.json()) as Receipt & { ok: boolean };
+      const response = await fetch(
+        endpoint + '?' + new URLSearchParams({ paymentId: id }).toString(),
+        {
+          credentials: 'include',
+          cache: 'no-store',
+        },
+      );
+      const value = (await response.json()) as unknown as Receipt & { ok: boolean };
       if (!response.ok || !value.ok || value.paymentId !== id) throw new Error();
       setReceipt(value);
     } catch {
@@ -228,7 +231,7 @@ export function BasicCashCounter({
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = (await response.json()) as {
+      const result = (await response.json()) as unknown as {
         ok: boolean;
         reason?: string;
         paymentId?: string;
@@ -269,7 +272,8 @@ export function BasicCashCounter({
   }
   function sessionForm(event: FormEvent<HTMLFormElement>, action: 'open' | 'close'): void {
     event.preventDefault();
-    void submit(action, String(new FormData(event.currentTarget).get('cash') ?? ''));
+    const cash = new FormData(event.currentTarget).get('cash');
+    void submit(action, typeof cash === 'string' ? cash : '');
   }
   const invoice = data?.invoices.find((i) => i.invoiceId === selected);
   return (
@@ -438,6 +442,10 @@ export function BasicCashCounter({
                 type="button"
                 disabled={pending}
                 onClick={() => {
+                  if (!/^\d+$/.test(invoice.balanceMinor)) {
+                    setMessage('বকেয়ার তথ্য যাচাই করুন।');
+                    return;
+                  }
                   const minor = BigInt(invoice.balanceMinor);
                   setAmount(
                     (minor / 100n).toString() + '.' + (minor % 100n).toString().padStart(2, '0'),

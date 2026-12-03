@@ -173,7 +173,7 @@ export function BasicTimetable(): ReactElement {
     const c = new AbortController();
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as Listing;
+        const v = (await r.json()) as unknown as Listing;
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setData(v);
       })
@@ -186,13 +186,13 @@ export function BasicTimetable(): ReactElement {
     setRows(undefined);
     if (!selected) return;
     const c = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ versionId: selected }), {
+    void fetch(endpoint + '?' + new URLSearchParams({ versionId: selected }).toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: c.signal,
     })
       .then(async (r) => {
-        const v = (await r.json()) as { ok: boolean; rows: Row[] };
+        const v = (await r.json()) as unknown as { ok: boolean; rows: Row[] };
         if (!r.ok || !v.ok) throw Error();
         if (!c.signal.aborted) setRows(v.rows);
       })
@@ -208,11 +208,11 @@ export function BasicTimetable(): ReactElement {
     const v = Object.fromEntries(new FormData(e.currentTarget));
     const line: Line = {
       sectionId: section,
-      courseId: String(v.courseId),
-      teacherId: String(v.teacherId),
-      weekday: Number(v.weekday),
-      startsAt: String(v.startsAt),
-      endsAt: String(v.endsAt),
+      courseId: typeof v.courseId === 'string' ? v.courseId : '',
+      teacherId: typeof v.teacherId === 'string' ? v.teacherId : '',
+      weekday: typeof v.weekday === 'string' ? Number(v.weekday) : -1,
+      startsAt: typeof v.startsAt === 'string' ? v.startsAt : '',
+      endsAt: typeof v.endsAt === 'string' ? v.endsAt : '',
     };
     if (
       !current ||
@@ -248,7 +248,7 @@ export function BasicTimetable(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; id?: string; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; id?: string; reason?: string };
       if (r.ok && v.ok && v.id) {
         retry.current = undefined;
         setLines([]);

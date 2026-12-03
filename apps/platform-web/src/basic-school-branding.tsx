@@ -40,7 +40,7 @@ export function usePrintBrand() {
     setError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
-        const v = (await r.json()) as PrintBrand;
+        const v = (await r.json()) as unknown as PrintBrand;
         if (!r.ok || !v.ok) throw new Error('স্কুলের প্রিন্ট সেটিংস পাওয়া যায়নি।');
         const src = brandLogo(v);
         if (src) {
@@ -128,7 +128,7 @@ async function normalizeLogo(file: File): Promise<string> {
 }
 function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => void }): ReactElement {
   const [draft, setDraft] = useState(brand);
-  const [logo, setLogo] = useState<string | null | 'keep'>('keep');
+  const [logo, setLogo] = useState<string | null>('keep');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
@@ -163,7 +163,7 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const v = (await r.json()) as { ok: boolean; reason?: string };
+      const v = (await r.json()) as unknown as { ok: boolean; reason?: string };
       if (r.ok && v.ok) {
         retry.current = undefined;
         refresh();
@@ -214,7 +214,9 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
                 setPending(true);
                 void normalizeLogo(file)
                   .then(setLogo)
-                  .catch((e) => setMessage(e.message))
+                  .catch((e: unknown) =>
+                    setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।'),
+                  )
                   .finally(() => setPending(false));
               }
             }}

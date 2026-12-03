@@ -48,11 +48,11 @@ function useManagementRead<T extends { ok: true }>(studentId?: string) {
     setError('');
     void fetch(
       '/auth/v1/school/management-read' +
-        (studentId ? '?' + new URLSearchParams({ studentId }) : ''),
+        (studentId ? '?' + new URLSearchParams({ studentId }).toString() : ''),
       { credentials: 'include', cache: 'no-store', signal: c.signal },
     )
       .then(async (r) => {
-        const v = (await r.json()) as T;
+        const v = (await r.json()) as unknown as T;
         if (!r.ok || v.ok !== true) throw new Error();
         if (!c.signal.aborted) setData(v);
       })

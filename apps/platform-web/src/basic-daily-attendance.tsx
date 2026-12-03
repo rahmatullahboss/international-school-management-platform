@@ -69,12 +69,12 @@ const errors: Record<string, string> = {
   conflict: 'অনুরোধের সঙ্গে বিদ্যমান তথ্যের বিরোধ রয়েছে।',
 };
 async function get<T>(params: Record<string, string>, signal: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint + '?' + new URLSearchParams(params), {
+  const response = await fetch(endpoint + '?' + new URLSearchParams(params).toString(), {
     credentials: 'include',
     cache: 'no-store',
     signal,
   });
-  const value = (await response.json()) as T & { ok: boolean; reason?: string };
+  const value = (await response.json()) as unknown as T & { ok: boolean; reason?: string };
   if (!response.ok || !value.ok)
     throw new Error(errors[value.reason ?? ''] ?? 'হাজিরার তথ্য পাওয়া যায়নি।');
   return value;
@@ -136,8 +136,8 @@ export function BasicDailyAttendance(): ReactElement {
           setMonth(v.date.slice(0, 7));
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(String(e.message));
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, []);
@@ -155,8 +155,8 @@ export function BasicDailyAttendance(): ReactElement {
           setMarks(Object.fromEntries(v.students.map((s) => [s.studentId, s.mark ?? undefined])));
         }
       })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) setMessage(String(e.message));
+      .catch((e: unknown) => {
+        if (!ctrl.signal.aborted) setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
       });
     return () => ctrl.abort();
   }, [section, date, revision]);
@@ -195,7 +195,7 @@ export function BasicDailyAttendance(): ReactElement {
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const value = (await response.json()) as { ok: boolean; reason?: string };
+      const value = (await response.json()) as unknown as { ok: boolean; reason?: string };
       if (response.ok && value.ok) {
         retry.current = undefined;
         setDirty(false);
