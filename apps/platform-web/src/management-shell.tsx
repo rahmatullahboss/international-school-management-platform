@@ -39,7 +39,12 @@ export function ManagementShell({
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
-  const { brand } = usePrintBrand();
+  const { brand, refresh } = usePrintBrand();
+  useEffect(() => {
+    const update = () => refresh();
+    window.addEventListener('school-branding-updated', update);
+    return () => window.removeEventListener('school-branding-updated', update);
+  }, [refresh]);
   useEffect(() => { setOpen(false); setQuery(''); }, [path]);
   const palette = brand?.palette ?? 'navy';
   const logo = brandLogo(brand);
