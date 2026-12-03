@@ -2,7 +2,7 @@ import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { BasicStudentCards } from './basic-student-cards';
-import { ManagementStudentHistory } from './management-reads';
+import { ManagementStudentHistory } from './management-student-history';
 import {
   parseOfficeStudentCsv,
   officeStudentCsvHeader,

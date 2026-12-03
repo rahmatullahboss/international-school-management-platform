@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, useMemo, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
 import { WorkspaceQueries } from './workspace-query';
+import { ManagementTaskBoundary } from './management-task-boundary';
 import { canReadCampusSummary } from './management-reads';
 import { useProductionNavigation, useWorkspaceExpired } from './production-navigation';
 import {
@@ -309,29 +310,31 @@ export function ProductionBasicPortal({
       signOut={signOut}
       prefetchSummary={canReadCampusSummary(workspace.capabilities, workspace.assurance)}
     >
-      <Suspense
-        key={path}
-        fallback={
-          <div className="management-task-loading" role="status">
-            কাজের পৃষ্ঠা লোড হচ্ছে…
-            <span aria-hidden="true" />
+      <ManagementTaskBoundary key={path} home={workspace.path}>
+        <Suspense
+          key={path}
+          fallback={
+            <div className="management-task-loading" role="status">
+              কাজের পৃষ্ঠা লোড হচ্ছে…
+              <span aria-hidden="true" />
+            </div>
+          }
+        >
+          <div key={path} className="management-task-region">
+            {panel ??
+              (path === workspace.path ? (
+                <ManagementHome
+                  home={workspace.path}
+                  links={links}
+                  capabilities={workspace.capabilities}
+                  assurance={workspace.assurance}
+                />
+              ) : (
+                <p role="alert">এই কাজের অনুমতি নেই।</p>
+              ))}
           </div>
-        }
-      >
-        <div key={path} className="management-task-region">
-          {panel ??
-            (path === workspace.path ? (
-              <ManagementHome
-                home={workspace.path}
-                links={links}
-                capabilities={workspace.capabilities}
-                assurance={workspace.assurance}
-              />
-            ) : (
-              <p role="alert">এই কাজের অনুমতি নেই।</p>
-            ))}
-        </div>
-      </Suspense>
+        </Suspense>
+      </ManagementTaskBoundary>
     </ManagementShell>
   );
 }

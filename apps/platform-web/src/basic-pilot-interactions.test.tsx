@@ -8,7 +8,8 @@ import {
   managementGroup,
   specialistManagementLinks,
 } from './management-shell';
-import { ManagementCampusSnapshot, ManagementStudentHistory } from './management-reads';
+import { ManagementCampusSnapshot } from './management-reads';
+import { ManagementStudentHistory } from './management-student-history';
 import { ManagementFinanceSnapshot, BasicExpenses } from './basic-expenses';
 import { BasicOfficeStudents } from './basic-office-students';
 import { BasicStaff } from './basic-staff';
