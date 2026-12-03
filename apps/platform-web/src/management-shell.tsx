@@ -145,7 +145,7 @@ export function ManagementHome({
       ) ? (
         <ManagementCampusSnapshot links={allowed} />
       ) : null}
-      {finance ? <ManagementFinanceSnapshot href={finance.href} /> : null}
+      {finance ? <ManagementFinanceSnapshot href={finance.href} setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href} /> : null}
       {allowed.length ? (
         groupOrder.map((group) => {
           const items = allowed.filter((link) => link.group === group);
