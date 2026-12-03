@@ -178,7 +178,7 @@ export function managementGroup(path: string): string {
   if (['attendance', 'staff-attendance'].includes(key || '')) return 'হাজিরা';
   if (key === 'timetable') return 'একাডেমিক';
   if (['exams', 'marks'].includes(key || '')) return 'পরীক্ষা ও ফলাফল';
-  if (key === 'staff') return 'শিক্ষক ও কর্মচারী';
+  if (key === 'staff' || key === 'invitations') return 'শিক্ষক ও কর্মচারী';
   if (key === 'expenses' || key === 'reconciliation') return 'হিসাব';
   if (['settings', 'finance-setup'].includes(key || '')) return 'সেটিংস';
   return 'অন্যান্য';

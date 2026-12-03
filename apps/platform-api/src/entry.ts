@@ -1,6 +1,7 @@
 import coreWorkerModule from './index.js';
 import { resolveDatabaseTransport } from './database-transport.js';
-import { handleAuthLoginRequest, type AuthLoginBindings } from './auth-login-routes.js';
+import { handleAuthLoginRequest } from './auth-login-routes.js';
+import { handleSchoolNativeRequest, type SchoolNativeBindings } from './school-native-routes.js';
 import { handlePilotOperatorRequest, type PilotOperatorBindings } from './pilot-operator-api.js';
 import {
   enforceProductionPreAuthRateLimit,
@@ -30,7 +31,7 @@ import { runtimeInternalErrorResponse } from './runtime-error-boundary.js';
 interface WorkerEnvironment
   extends
     PilotOperatorBindings,
-    AuthLoginBindings,
+    SchoolNativeBindings,
     ProductionAuthRateLimitBindings,
     ProductionDatabaseCredentialBindings,
     ProductionOperatorCommandBindings,
@@ -78,6 +79,8 @@ const worker = {
       );
       if (databaseCredentialResponse !== undefined) return databaseCredentialResponse;
 
+      const nativeResponse = await handleSchoolNativeRequest(request, environment);
+      if (nativeResponse !== undefined) return nativeResponse;
       const authResponse = await handleAuthLoginRequest(request, environment);
       if (authResponse !== undefined) return authResponse;
       const officeStudentsResponse = await handleBasicOfficeStudents(request, environment);

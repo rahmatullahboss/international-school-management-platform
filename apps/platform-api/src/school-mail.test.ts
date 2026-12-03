@@ -1,0 +1,74 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { sendSchoolMail } from './school-mail.js';
+
+const bindings = { RESEND_API_KEY: 'fixture', RESEND_FROM_EMAIL: 'School <test@example.com>' };
+const message = {
+  to: 'teacher@example.com',
+  subject: 'School invitation',
+  text: 'Invitation text',
+  idempotencyKey: 'invitation/test/1',
+};
+
+describe('school transactional mail', () => {
+  it('fails closed without a configured sender or credential', async () => {
+    const transport = vi.fn<typeof fetch>();
+    expect(await sendSchoolMail({}, message, transport)).toEqual({
+      ok: false,
+      code: 'not-configured',
+    });
+    expect(await sendSchoolMail({ RESEND_API_KEY: 'fixture' }, message, transport)).toEqual({
+      ok: false,
+      code: 'not-configured',
+    });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('uses the configured sender and idempotency key', async () => {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'mail-1' }));
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+      ok: true,
+      messageId: 'mail-1',
+    });
+    expect(transport).toHaveBeenCalledWith('https://api.resend.com/emails', {
+      method: 'POST',
+      redirect: 'error',
+      headers: {
+        Authorization: 'Bearer fixture',
+        'Content-Type': 'application/json',
+        'Idempotency-Key': message.idempotencyKey,
+      },
+      body: JSON.stringify({
+        from: bindings.RESEND_FROM_EMAIL,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      }),
+    });
+  });
+
+  it('rejects recipient injection before contacting Resend', async () => {
+    const transport = vi.fn<typeof fetch>();
+    expect(
+      await sendSchoolMail(bindings, { ...message, to: 'a@b.com,c@d.com' }, transport),
+    ).toEqual({
+      ok: false,
+      code: 'invalid-message',
+    });
+    expect(transport).not.toHaveBeenCalled();
+  });
+
+  it('sanitizes provider rejection, malformed response and network failure', async () => {
+    const transport = vi.fn<typeof fetch>();
+    transport.mockResolvedValueOnce(Response.json({ message: 'private data' }, { status: 429 }));
+    transport.mockResolvedValueOnce(Response.json({}));
+    transport.mockRejectedValueOnce(new Error('private data'));
+    for (let index = 0; index < 3; index += 1) {
+      expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+        ok: false,
+        code: 'delivery-failed',
+      });
+    }
+  });
+});
+

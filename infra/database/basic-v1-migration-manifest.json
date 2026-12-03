@@ -147,6 +147,24 @@
       "id": "202612020024_BASIC-24_management_reads",
       "stream": "BASIC-24",
       "path": "infra/database/post-integration-migrations/202612020024_BASIC-24_management_reads.sql"
+    },
+    {
+      "order": 25,
+      "id": "202612030001_AUTH-09_native_school_owner",
+      "stream": "AUTH-09",
+      "path": "infra/database/post-integration-migrations/202612030001_AUTH-09_native_school_owner.sql"
+    },
+    {
+      "order": 26,
+      "id": "202612030002_AUTH-10_native_staff_invitation",
+      "stream": "AUTH-10",
+      "path": "infra/database/post-integration-migrations/202612030002_AUTH-10_native_staff_invitation.sql"
+    },
+    {
+      "order": 27,
+      "id": "202612030003_AUTH-11_native_password_reset",
+      "stream": "AUTH-11",
+      "path": "infra/database/post-integration-migrations/202612030003_AUTH-11_native_password_reset.sql"
     }
   ]
 }

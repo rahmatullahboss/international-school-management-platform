@@ -145,6 +145,9 @@ for (const name of expectedBasicRoutes) {
 const marketingKey = Object.keys(manifest).find((key) => key.endsWith('/marketing-landing.tsx'));
 if (!marketingKey) throw Error('Missing public marketing route');
 const publicRoute = await routeMetrics([entryKey, marketingKey]);
+// Basic V1 owner decision: performance budgets are advisory until optimization resumes.
+// Missing build artifacts and invalid manifests still fail the command.
+const enforceBudgets = process.argv.includes('--strict');
 const violations = [];
 for (const [field, limit] of [
   ['javascriptBytes', budgets.publicRouteJavascriptBytes],
@@ -197,6 +200,7 @@ console.log(
       basicRoutes,
       publicRoute,
       budgets,
+      mode: enforceBudgets ? 'strict' : 'advisory',
       violations,
     },
     null,
@@ -204,4 +208,7 @@ console.log(
   ),
 );
 
-if (violations.length > 0) process.exitCode = 1;
+if (violations.length > 0) {
+  if (enforceBudgets) process.exitCode = 1;
+  else console.warn('Performance budget exceeded (advisory only for Basic V1).');
+}

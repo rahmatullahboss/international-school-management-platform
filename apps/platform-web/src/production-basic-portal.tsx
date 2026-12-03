@@ -19,6 +19,7 @@ const BasicSchoolSetup = lazy(() =>
 const BasicFinanceSetup = lazy(() =>
   import('./basic-finance-setup').then((module) => ({ default: module.BasicFinanceSetup })),
 );
+const SchoolStaffInvitations = lazy(() => import('./school-staff-invitations').then(module => ({ default: module.SchoolStaffInvitations })));
 const BasicStaff = lazy(() =>
   import('./basic-staff').then((module) => ({ default: module.BasicStaff })),
 );
@@ -104,6 +105,7 @@ const routes = [
   { path: '/admin/marks', label: 'ফলাফল ও মার্কশিট', permissions: ['academics.marks.approve'] },
   { path: '/teacher/marks', label: 'পরীক্ষার নম্বর', permissions: ['academics.marks.write'] },
 
+  { path: '/admin/invitations', label: 'অ্যাকাউন্ট ও আমন্ত্রণ', permissions: ['school.basic.setup'] },
   { path: '/admin/staff', label: 'শিক্ষক ও কর্মচারী', permissions: ['school.basic.setup'] },
 
   {
@@ -194,6 +196,8 @@ export function ProductionBasicPortal({
       <BasicTimetable />
     ) : path.endsWith('/marks') ? (
       <BasicExamMarks />
+    ) : path.endsWith('/invitations') ? (
+      <SchoolStaffInvitations />
     ) : path.endsWith('/staff') ? (
       <BasicStaff />
     ) : path.endsWith('/attendance') ? (

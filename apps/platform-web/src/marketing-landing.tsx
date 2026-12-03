@@ -243,8 +243,8 @@ export function MarketingLanding(): ReactElement {
             <h1 id="sm-hero-title">{t.hero}</h1>
             <p className="sm-hero-lead">{t.lead}</p>
             <div className="sm-hero-actions">
-              <a className="sm-button sm-button-primary" href="/login">
-                {t.demo}
+              <a className="sm-button sm-button-primary" href="/signup">
+                {language === 'bn' ? 'নতুন স্কুল নিবন্ধন' : 'Create School Account'}
                 <span aria-hidden="true"> →</span>
               </a>
               <a className="sm-button sm-button-secondary" href="#preview">
@@ -440,8 +440,8 @@ export function MarketingLanding(): ReactElement {
         <section className="sm-final" aria-labelledby="sm-final-title">
           <h2 id="sm-final-title">{t.finalTitle}</h2>
           <p>{t.finalText}</p>
-          <a className="sm-button sm-button-primary" href="/login">
-            {t.demo}
+          <a className="sm-button sm-button-primary" href="/signup">
+            {language === 'bn' ? 'নতুন স্কুল নিবন্ধন' : 'Create School Account'}
             <span aria-hidden="true"> →</span>
           </a>
         </section>
