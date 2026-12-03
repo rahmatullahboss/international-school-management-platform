@@ -217,6 +217,11 @@ async function bootstrapProduction(): Promise<void> {
     return;
   }
   const { workspace } = resolution;
+  if (normalizedPath === '/account-security') {
+    const { mountSchoolAccountSecurity } = await import('./school-account-security');
+    mountSchoolAccountSecurity(workspace);
+    return;
+  }
   if (normalizedPath === '/app' || normalizedPath === '/login') {
     window.location.replace(workspace.path);
     return;
