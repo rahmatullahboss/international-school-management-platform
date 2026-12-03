@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { resolveProductionWorkspace, type ProductionWorkspace } from './production-gateway';
 
 export function createWorkspaceQueryClient(): QueryClient {
@@ -53,31 +53,35 @@ export function WorkspaceQueries({
 }) {
   const [client] = useState(createWorkspaceQueryClient);
   const [epoch, setEpoch] = useState(0);
-  const [enabled, setEnabled] = useState(true);
+  const [phase, setPhase] = useState<'ready' | 'checking' | 'ending' | 'denied'>('ready');
+  const enabled = phase === 'ready';
   useEffect(() => {
     let active = true;
     let generation = 0;
     let hidden = false;
+    let ending = false;
     const reset = () => {
       ++generation;
-      setEnabled(false);
+      setPhase('checking');
       setEpoch((value) => value + 1);
       void client.cancelQueries();
       client.removeQueries({ type: 'inactive' });
     };
     const verify = async () => {
+      if (ending) return;
       const current = ++generation;
       const result = await resolveProductionWorkspace();
       if (!active || current !== generation) return;
       if (result.state !== 'current' || !sameWorkspace(workspace, result.workspace)) {
         client.clear();
-        window.location.reload();
+        setPhase('denied');
         return;
       }
       client.removeQueries({ type: 'inactive' });
-      setEnabled(true);
+      setPhase('ready');
     };
     const onVisibility = () => {
+      if (ending) return;
       if (document.visibilityState === 'hidden') {
         hidden = true;
         reset();
@@ -87,14 +91,16 @@ export function WorkspaceQueries({
       }
     };
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) {
+      if (!ending && event.persisted) {
         reset();
         void verify();
       }
     };
     const onSessionEnd = () => {
+      ending = true;
       reset();
       client.clear();
+      setPhase('ending');
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
@@ -112,7 +118,20 @@ export function WorkspaceQueries({
   return (
     <QueryClientProvider client={client}>
       <ReadScopeContext.Provider value={{ client, epoch, enabled, shared: true }}>
-        {children}
+        {phase === 'ready' ? (
+          <Fragment key={epoch}>{children}</Fragment>
+        ) : (
+          <main lang="bn" className="school-login-card" role="status">
+            <h1>
+              {phase === 'ending'
+                ? 'লগ আউট হচ্ছে…'
+                : phase === 'denied'
+                  ? 'স্কুল সেশন পুনরায় যাচাই করুন'
+                  : 'স্কুল সেশন যাচাই হচ্ছে…'}
+            </h1>
+            {phase === 'denied' ? <a href="/app">নিরাপদ কর্মক্ষেত্রে ফিরুন</a> : null}
+          </main>
+        )}
       </ReadScopeContext.Provider>
     </QueryClientProvider>
   );
