@@ -171,3 +171,5 @@
 .school-native-form button { border:0; cursor:pointer; }
 .school-native-form button:disabled { opacity:0.55; cursor:wait; }
 .school-native-key { display:block; padding:0.75rem; background:#edf3f1; border-radius:8px; overflow-wrap:anywhere; user-select:all; }
+
+.school-account-security-card { width: min(100%, 580px); margin: 1rem auto; background: white; border: 1px solid #cbdcd8; border-radius: 16px; box-sizing: border-box; }
