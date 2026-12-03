@@ -123,25 +123,7 @@ BEGIN
  ELSIF p_action='role-create' THEN
    IF (SELECT count(*) FROM jsonb_object_keys(p_payload))<>3 OR NOT(p_payload ?& ARRAY['code','name','preset']) OR jsonb_typeof(p_payload->'code') IS DISTINCT FROM 'string' OR jsonb_typeof(p_payload->'name') IS DISTINCT FROM 'string' OR jsonb_typeof(p_payload->'preset') IS DISTINCT FROM 'string' THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
    preset_value:=p_payload->>'preset';
-   IF COALESCE(code_value,'') !~ '^custom-[a-z0-9][a-z0-9-]{0,31}
-   IF permission_value IS NULL OR NOT(permission_value=ANY(allowed_permissions)) OR jsonb_typeof(p_payload->'enabled') IS DISTINCT FROM 'boolean' OR jsonb_typeof(p_payload->'expectedEnabled') IS DISTINCT FROM 'boolean' THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
-   enabled_value:=(p_payload->>'enabled')::boolean;before_value:=(p_payload->>'expectedEnabled')::boolean;
-   IF NOT EXISTS(SELECT 1 FROM iam.role r WHERE r.tenant_id=ctx.tenant_id AND r.role_id=selected_role) THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
-   IF EXISTS(SELECT 1 FROM iam.oidc_membership_role_binding rb JOIN iam.oidc_membership_binding b USING(tenant_id,binding_id) WHERE rb.tenant_id=ctx.tenant_id AND rb.role_id=selected_role AND (b.account_id=ctx.account_id OR b.campus_id IS DISTINCT FROM ctx.campus_id)) OR EXISTS(SELECT 1 FROM iam.membership_role mr JOIN iam.membership m USING(tenant_id,membership_id) WHERE mr.tenant_id=ctx.tenant_id AND mr.role_id=selected_role AND (m.account_id=ctx.account_id OR m.campus_id IS DISTINCT FROM ctx.campus_id)) OR EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=ctx.tenant_id AND rp.role_id=selected_role AND rp.permission_key IN('school.basic.setup','school.basic.roles.manage')) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
-   IF EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=ctx.tenant_id AND rp.role_id=selected_role AND rp.permission_key=permission_value) IS DISTINCT FROM before_value THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
-   IF enabled_value THEN INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES(ctx.tenant_id,selected_role,permission_value) ON CONFLICT DO NOTHING;
-   ELSE DELETE FROM iam.role_permission rp WHERE rp.tenant_id=ctx.tenant_id AND rp.role_id=selected_role AND rp.permission_key=permission_value; END IF;
-   evidence:=selected_role;
- END IF;
- result:=jsonb_build_object('ok',true,'id',evidence,'replayed',false);
- INSERT INTO platform.operator_domain_command_receipt(tenant_id,membership_id,campus_id,session_id,actor_account_id,command_type,idempotency_key,request_hash,domain_evidence_id,response_body,correlation_id)
- VALUES(ctx.tenant_id,ctx.membership_id,ctx.campus_id,p_session,ctx.account_id,cmd,p_key,digest_value,evidence,result,corr);
- INSERT INTO audit.audit_event(tenant_id,actor_account_id,action,subject_type,subject_id,correlation_id,metadata)
- VALUES(ctx.tenant_id,ctx.account_id,cmd,'school_setup',evidence::text,corr::text,jsonb_build_object('campusId',ctx.campus_id,'change',CASE WHEN p_action='permission' THEN jsonb_build_object('permission',permission_value,'previous',before_value,'enabled',enabled_value) WHEN p_action='role-create' THEN jsonb_build_object('action',p_action,'roleKey',code_value,'name',name_value,'preset',preset_value,'permissions',preset_permissions) ELSE jsonb_build_object('action',p_action) END));
- RETURN result;
- EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN RETURN jsonb_build_object('ok',false,'reason','invalid');
- WHEN unique_violation THEN RETURN jsonb_build_object('ok',false,'reason','conflict');
-END $fn$; OR COALESCE(length(name_value),0) NOT BETWEEN 1 AND 160 OR preset_value NOT IN('blank','principal','manager','hr') THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+   IF COALESCE(code_value,'') !~ '^custom-[a-z0-9][a-z0-9-]{0,31}$' OR COALESCE(length(name_value),0) NOT BETWEEN 1 AND 160 OR preset_value NOT IN('blank','principal','manager','hr') THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
    preset_permissions:=CASE preset_value
      WHEN 'principal' THEN ARRAY['attendance.daily.approve','academics.exam.manage','academics.exam.approve','academics.marks.approve']
      WHEN 'manager' THEN ARRAY['sis.office.register','hr.attendance.manage']
@@ -165,7 +147,7 @@ END $fn$; OR COALESCE(length(name_value),0) NOT BETWEEN 1 AND 160 OR preset_valu
  INSERT INTO platform.operator_domain_command_receipt(tenant_id,membership_id,campus_id,session_id,actor_account_id,command_type,idempotency_key,request_hash,domain_evidence_id,response_body,correlation_id)
  VALUES(ctx.tenant_id,ctx.membership_id,ctx.campus_id,p_session,ctx.account_id,cmd,p_key,digest_value,evidence,result,corr);
  INSERT INTO audit.audit_event(tenant_id,actor_account_id,action,subject_type,subject_id,correlation_id,metadata)
- VALUES(ctx.tenant_id,ctx.account_id,cmd,'school_setup',evidence::text,corr::text,jsonb_build_object('campusId',ctx.campus_id,'change',CASE WHEN p_action='permission' THEN jsonb_build_object('permission',permission_value,'previous',before_value,'enabled',enabled_value) ELSE jsonb_build_object('action',p_action) END));
+ VALUES(ctx.tenant_id,ctx.account_id,cmd,'school_setup',evidence::text,corr::text,jsonb_build_object('campusId',ctx.campus_id,'change',CASE WHEN p_action='permission' THEN jsonb_build_object('permission',permission_value,'previous',before_value,'enabled',enabled_value) WHEN p_action='role-create' THEN jsonb_build_object('action',p_action,'roleKey',code_value,'name',name_value,'preset',preset_value,'permissions',preset_permissions) ELSE jsonb_build_object('action',p_action) END));
  RETURN result;
  EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN RETURN jsonb_build_object('ok',false,'reason','invalid');
  WHEN unique_violation THEN RETURN jsonb_build_object('ok',false,'reason','conflict');
