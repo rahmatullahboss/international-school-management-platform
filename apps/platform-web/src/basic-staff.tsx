@@ -16,7 +16,7 @@ type State = {
   }[];
   identities: { id: string; email: string; role: string }[];
 };
-export function BasicStaff(): ReactElement {
+export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2' }): ReactElement {
   const [staffQuery, setStaffQuery] = useState('');
   const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
@@ -112,6 +112,8 @@ export function BasicStaff(): ReactElement {
         নতুন কর্মচারীর প্রোফাইল তৈরি করুন। পরিচয় প্রদানকারীর অনুমোদিত, একই স্কুলের অ্যাকাউন্ট
         আলাদাভাবে সংযুক্ত করুন। এতে নতুন লগইন বা ভূমিকা তৈরি হয় না।
       </p>
+      <p><a href="/admin/invitations">কর্মচারী যোগ ও লগইন আমন্ত্রণ</a></p>
+      {assurance === 'aal1' && <p>লগইন সংযোগ, সংশোধন ও চাকরির অবস্থা পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা চালু করুন</a>।</p>}
       <button
         type="button"
         disabled={busy || !!pending.current}
@@ -168,7 +170,7 @@ export function BasicStaff(): ReactElement {
               </fieldset>
             </form>
           </details>
-          <details>
+          {assurance === 'aal2' && <details>
             <summary>লগইন সংযোগ</summary>{' '}
             <form onSubmit={(e) => submit(e, 'link')}>
               <fieldset disabled={busy || !!pending.current || !data.identities.length}>
@@ -200,7 +202,7 @@ export function BasicStaff(): ReactElement {
                 <button type="submit">সংযোগ করুন</button>
               </fieldset>
             </form>
-          </details>
+          </details>}
           <div className="operator-register__table">
             {' '}
             <table>
@@ -241,7 +243,7 @@ export function BasicStaff(): ReactElement {
                       <td>
                         <button
                           type="button"
-                          disabled={busy || !!pending.current || s.status === 'ended'}
+                          disabled={assurance !== 'aal2' || busy || !!pending.current || s.status === 'ended'}
                           onClick={() => setSelected(s.id)}
                         >
                           সংশোধন
@@ -252,7 +254,7 @@ export function BasicStaff(): ReactElement {
               </tbody>
             </table>
           </div>
-          {current && current.status !== 'ended' ? (
+          {assurance === 'aal2' && current && current.status !== 'ended' ? (
             <form key={current.id + ':' + current.version} onSubmit={(e) => submit(e, 'update')}>
               <fieldset disabled={busy || !!pending.current}>
                 <legend>কর্মচারী সংশোধন — {current.number}</legend>
