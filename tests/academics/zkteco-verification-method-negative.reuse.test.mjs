@@ -10,9 +10,16 @@ test('unknown numeric ZKTeco verification does not authorize attendance', async 
   for (const code of ['5', '6', '9', '14', '21', '22', '24']) {
     const standard = [...fields, '0', code, ''].join(separator);
     const qualifiedReverse = [...fields, code, '0', '', '', '', '', '', '', ''].join(separator);
-    await assert.rejects(parseZktecoAttendance(standard, 'SYNTHETIC-DEVICE', options),
-      /Unsupported ATTLOG status\/verification/);
-    await assert.rejects(parseZktecoAttendance(qualifiedReverse, 'SYNTHETIC-DEVICE',
-      { ...options, profile: 'verify-first-v241' }), /Unsupported ATTLOG status\/verification/);
+    await assert.rejects(
+      parseZktecoAttendance(standard, 'SYNTHETIC-DEVICE', options),
+      /Unsupported ATTLOG status\/verification/,
+    );
+    await assert.rejects(
+      parseZktecoAttendance(qualifiedReverse, 'SYNTHETIC-DEVICE', {
+        ...options,
+        profile: 'verify-first-v241',
+      }),
+      /Unsupported ATTLOG status\/verification/,
+    );
   }
 });

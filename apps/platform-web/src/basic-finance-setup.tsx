@@ -8,7 +8,13 @@ type State = {
   ready: boolean;
   bookCount: number;
   openingCutover: string | null;
-  lastPeriod:{id:string;startsOn:string;endsOn:string;status:string;nextStartsOn:string}|null;
+  lastPeriod: {
+    id: string;
+    startsOn: string;
+    endsOn: string;
+    status: string;
+    nextStartsOn: string;
+  } | null;
 };
 export function BasicFinanceSetup(): ReactElement {
   const [data, setData] = useState<State>();
@@ -148,7 +154,41 @@ export function BasicFinanceSetup(): ReactElement {
               </fieldset>
             </form>
           ) : null}
-          {data.eligible&&data.lastPeriod?<form key={data.lastPeriod.id} onSubmit={e=>{e.preventDefault();if(pending.current||busy||!data.lastPeriod)return;const v=Object.fromEntries(new FormData(e.currentTarget));if(window.confirm('পরবর্তী হিসাবকাল তৈরি করবেন? পুরোনো হিসাব অপরিবর্তিত থাকবে।'))void save(JSON.stringify({action:'extend-period',expectedLastPeriodId:data.lastPeriod.id,...v}));}}><fieldset disabled={busy||!!pending.current}><legend>পরবর্তী হিসাবকাল</legend><p>সর্বশেষ হিসাবকাল: {data.lastPeriod.startsOn} – {data.lastPeriod.endsOn}</p><p>নতুন হিসাবকাল শুরু: {data.lastPeriod.nextStartsOn}</p><label>শেষ তারিখ<input name="endsOn" type="date" min={data.lastPeriod.nextStartsOn} required/></label><label>কারণ<input name="reason" required minLength={8} maxLength={500}/></label><button type="submit">পরবর্তী হিসাবকাল তৈরি</button></fieldset></form>:null}
+          {data.eligible && data.lastPeriod ? (
+            <form
+              key={data.lastPeriod.id}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pending.current || busy || !data.lastPeriod) return;
+                const v = Object.fromEntries(new FormData(e.currentTarget));
+                if (window.confirm('পরবর্তী হিসাবকাল তৈরি করবেন? পুরোনো হিসাব অপরিবর্তিত থাকবে।'))
+                  void save(
+                    JSON.stringify({
+                      action: 'extend-period',
+                      expectedLastPeriodId: data.lastPeriod.id,
+                      ...v,
+                    }),
+                  );
+              }}
+            >
+              <fieldset disabled={busy || !!pending.current}>
+                <legend>পরবর্তী হিসাবকাল</legend>
+                <p>
+                  সর্বশেষ হিসাবকাল: {data.lastPeriod.startsOn} – {data.lastPeriod.endsOn}
+                </p>
+                <p>নতুন হিসাবকাল শুরু: {data.lastPeriod.nextStartsOn}</p>
+                <label>
+                  শেষ তারিখ
+                  <input name="endsOn" type="date" min={data.lastPeriod.nextStartsOn} required />
+                </label>
+                <label>
+                  কারণ
+                  <input name="reason" required minLength={8} maxLength={500} />
+                </label>
+                <button type="submit">পরবর্তী হিসাবকাল তৈরি</button>
+              </fieldset>
+            </form>
+          ) : null}
           {data.openingCutover ? <p>অনুমোদিত বকেয়া কাটওভার: {data.openingCutover}</p> : null}
         </>
       ) : null}

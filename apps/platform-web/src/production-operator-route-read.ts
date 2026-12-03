@@ -76,7 +76,12 @@ function readyRead(
   }
   const role = route === '/admissions/interviews' ? 'admissions' : 'finance';
   if (value.role !== role) return undefined;
-  return { state: 'ready', role, route, items: value.items } as unknown as ProductionOperatorRouteRead;
+  return {
+    state: 'ready',
+    role,
+    route,
+    items: value.items,
+  } as unknown as ProductionOperatorRouteRead;
 }
 
 function errorMessage(value: unknown): string | undefined {

@@ -414,9 +414,18 @@ export function parseFinanceSetupMutation(
 ): { action: string; payload: Record<string, unknown> } | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { action, ...p } = value as Record<string, unknown>;
-  if(action==='extend-period'){
-    if(Object.keys(p).length!==3||!uuid(p.expectedLastPeriodId)||typeof p.endsOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/u.test(p.endsOn)||typeof p.reason!=='string'||p.reason.trim().length<8||p.reason.length>500)return undefined;
-    return {action,payload:p};
+  if (action === 'extend-period') {
+    if (
+      Object.keys(p).length !== 3 ||
+      !uuid(p.expectedLastPeriodId) ||
+      typeof p.endsOn !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/u.test(p.endsOn) ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 8 ||
+      p.reason.length > 500
+    )
+      return undefined;
+    return { action, payload: p };
   }
   if (
     action !== 'bootstrap' ||
