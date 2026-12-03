@@ -8,7 +8,9 @@ function hex(bytes: Uint8Array): string {
 
 export async function digestSchoolInvitation(token: string): Promise<string | undefined> {
   if (!TOKEN_PATTERN.test(token)) return undefined;
-  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))));
+  return hex(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))),
+  );
 }
 
 export async function createSchoolInvitation(now: Date = new Date()): Promise<{
@@ -41,3 +43,4 @@ export function schoolInvitationLink(token: string, publicOrigin: string): strin
   // The acceptance UI must strip it immediately and redeem via a protected POST.
   return new URL(`/invite#token=${token}`, origin).href;
 }
+
