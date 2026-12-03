@@ -18,6 +18,7 @@ import {
   pathBelongsToWorkspace,
   PRODUCTION_WEB_HOST,
   resolveProductionWorkspace,
+  startLoginReadinessCheck,
   type ProductionWorkspace,
 } from './production-gateway.js';
 
@@ -220,5 +221,41 @@ describe('production gate rendering', () => {
   it('fails clearly when the application root is missing', () => {
     vi.stubGlobal('document', { getElementById: () => null });
     expect(() => mountProductionGate('anonymous')).toThrow('Root element not found');
+  });
+});
+
+describe('login readiness deadline', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps native signup available after the 10-second deadline once ready', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ schemaVersion: 1, ready: true })));
+    const result = vi.fn();
+    const cleanup = startLoginReadinessCheck(result);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result).toHaveBeenCalledExactlyOnceWith('native');
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(result).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('fails closed only if the request is still pending at the deadline', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    const result = vi.fn();
+    const cleanup = startLoginReadinessCheck(result);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(result).toHaveBeenCalledExactlyOnceWith('unavailable');
+    cleanup();
+  });
+
+  it('ignores a cancelled request when a new readiness check starts', async () => {
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { resolve = done; })));
+    const result = vi.fn();
+    const cleanup = startLoginReadinessCheck(result);
+    cleanup();
+    resolve(jsonResponse({ schemaVersion: 1, ready: true }));
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(result).not.toHaveBeenCalled();
   });
 });
