@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { brandLogo, usePrintBrand } from './basic-school-branding';
-import { ManagementFinanceSnapshot } from './basic-expenses';
+import { ManagementFinanceSnapshot } from './management-finance-snapshot';
 import {
   ManagementCampusSnapshot,
   canReadCampusSummary,
