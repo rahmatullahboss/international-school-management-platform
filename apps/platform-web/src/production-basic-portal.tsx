@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, lazy, useMemo, type ComponentType, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
-import { useProductionNavigation } from './production-navigation';
+import { useProductionNavigation, useWorkspaceExpired } from './production-navigation';
 import {
   ManagementShell,
   ManagementHome,
@@ -261,7 +261,7 @@ export function ProductionBasicPortal({
   };
   return (
     <ManagementShell home={workspace.path} path={path} role={role} links={links} signOut={signOut}>
-      <Suspense fallback={<div className="management-task-loading" role="status">কাজের পৃষ্ঠা লোড হচ্ছে…<span aria-hidden="true" /></div>}>
+      <Suspense key={path} fallback={<div className="management-task-loading" role="status">কাজের পৃষ্ঠা লোড হচ্ছে…<span aria-hidden="true" /></div>}>
         <div key={path} className="management-task-region">
         {panel ??
           (path === workspace.path ? (
@@ -282,7 +282,7 @@ export function ProductionBasicPortal({
 
 function MountedProductionBasicPortal({ workspace, initialPath }: { workspace: ProductionWorkspace; initialPath: string }) {
   const allowed = useMemo(() => new Set([
-    ...([workspace.path]),
+    workspace.path,
     ...(workspace.role === 'admissions' || workspace.role === 'finance' ? specialistManagementLinks(workspace.role, workspace.capabilities).map(link => link.href) : []),
     ...routes.filter((route) => route.path.startsWith(workspace.path + '/') &&
       route.permissions.some((permission) => workspace.capabilities.includes(permission))).map(route => route.path),
@@ -292,6 +292,8 @@ function MountedProductionBasicPortal({ workspace, initialPath }: { workspace: P
     else if (target !== workspace.path) void preloaders.get('specialist')?.().catch(() => undefined);
   }, [workspace]);
   const path = useProductionNavigation(initialPath, allowed, workspace.expiresAt, preload);
+  const expired = useWorkspaceExpired(workspace.expiresAt);
+  if (expired) return <main lang="bn" className="school-login-card"><h1>সেশনের মেয়াদ শেষ</h1><p>কাজ চালিয়ে যেতে পুনরায় লগইন করুন।</p><a href="/login">লগইন</a></main>;
   return <ProductionBasicPortal workspace={workspace} path={path} />;
 }
 
