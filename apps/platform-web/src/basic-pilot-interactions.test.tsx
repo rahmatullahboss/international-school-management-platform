@@ -605,10 +605,17 @@ describe('Basic V1 mounted UI interactions', () => {
     ).toEqual(['/finance/cashier']);
     deny = true;
     await render(<ManagementCampusSnapshot links={links} />);
-    expect(host.textContent).toContain('দেখার অনুমতি নেই');
+    await vi.waitFor(async () => {
+      await act(settle);
+      expect(host.textContent).toContain('দেখার অনুমতি নেই');
+    });
+    expect(host.textContent).not.toContain('150');
     deny = false;
     await click('রিফ্রেশ');
-    expect(host.textContent).toContain('150');
+    await vi.waitFor(async () => {
+      await act(settle);
+      expect(host.textContent).toContain('150');
+    });
   });
   it('reads all four profile tabs and never displays a previous pupil after a failed scoped read', async () => {
     await render(<ManagementStudentHistory studentId={pupil.id} />);

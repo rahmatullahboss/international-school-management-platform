@@ -125,7 +125,9 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     const errors: string[] = [];
     let workspaceRequests = 0;
     let documentRequests = 0;
-    page.on('request', (request) => { if (request.resourceType() === 'document') documentRequests++; });
+    page.on('request', (request) => {
+      if (request.resourceType() === 'document') documentRequests++;
+    });
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());

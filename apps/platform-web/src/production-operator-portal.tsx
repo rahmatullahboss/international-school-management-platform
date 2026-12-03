@@ -508,7 +508,12 @@ export function ProductionOperatorPortal(props: {
     </>
   );
   if (props.embedded && role !== 'support') {
-    return <><h1>{active?.label ?? config.title}</h1>{content}</>;
+    return (
+      <>
+        <h1>{active?.label ?? config.title}</h1>
+        {content}
+      </>
+    );
   }
   if (role !== 'support') {
     const links = specialistManagementLinks(role, props.workspace.capabilities);

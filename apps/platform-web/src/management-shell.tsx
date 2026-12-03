@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { brandLogo, usePrintBrand } from './basic-school-branding';
 import { ManagementFinanceSnapshot } from './basic-expenses';
-import { ManagementCampusSnapshot } from './management-reads';
+import {
+  ManagementCampusSnapshot,
+  canReadCampusSummary,
+  prefetchCampusSummary,
+} from './management-reads';
+import { useScopedQueryClient } from './workspace-query';
 import { SchoolSetupChecklist } from './school-setup-checklist';
 import './management-shell.css';
 
@@ -28,6 +33,7 @@ export function ManagementShell({
   links,
   children,
   signOut,
+  prefetchSummary = false,
 }: {
   home: string;
   path: string;
@@ -35,22 +41,35 @@ export function ManagementShell({
   links: readonly ManagementLink[];
   children: ReactNode;
   signOut: () => void;
+  prefetchSummary?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
   const { brand, refresh } = usePrintBrand();
+  const scope = useScopedQueryClient();
+  const prefetch = () => {
+    if (prefetchSummary && scope.shared && scope.enabled)
+      prefetchCampusSummary(scope.client, scope.epoch);
+  };
   useEffect(() => {
     const update = () => refresh();
     window.addEventListener('school-branding-updated', update);
     return () => window.removeEventListener('school-branding-updated', update);
   }, [refresh]);
-  useEffect(() => { setOpen(false); setQuery(''); }, [path]);
+  useEffect(() => {
+    setOpen(false);
+    setQuery('');
+  }, [path]);
   const palette = brand?.palette ?? 'navy';
   const logo = brandLogo(brand);
   const current = links.find((link) => link.href === path);
   return (
-    <div className={'management-shell' + (collapsed ? ' is-collapsed' : '')} lang="bn" data-palette={palette}>
+    <div
+      className={'management-shell' + (collapsed ? ' is-collapsed' : '')}
+      lang="bn"
+      data-palette={palette}
+    >
       <a className="management-skip" href="#management-content">
         মূল কাজে যান
       </a>
@@ -74,7 +93,15 @@ export function ManagementShell({
           {collapsed ? 'মেনু দেখুন' : 'মেনু লুকান'}
         </button>
         <div className="management-identity">
-          {logo ? <img src={logo} alt="" width="36" height="36" /> : <span className="management-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 9l10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6M22 9v6"/></svg></span>}
+          {logo ? (
+            <img src={logo} alt="" width="36" height="36" />
+          ) : (
+            <span className="management-brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M2 9l10-5 10 5-10 5zM6 11v6c4 3 8 3 12 0v-6M22 9v6" />
+              </svg>
+            </span>
+          )}
           <div>
             <strong>{brand?.school || 'স্কুল ম্যানেজমেন্ট'}</strong>
             <small>
@@ -92,16 +119,37 @@ export function ManagementShell({
         className={'management-nav' + (open ? ' is-open' : '')}
         aria-label="অনুমোদিত কাজ"
       >
-        <label className="management-nav-search">কাজ খুঁজুন<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="মেনু খুঁজুন" /></label>
-        <a href={home} aria-current={path === home ? 'page' : undefined}>
+        <label className="management-nav-search">
+          কাজ খুঁজুন
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="মেনু খুঁজুন"
+          />
+        </label>
+        <a
+          href={home}
+          aria-current={path === home ? 'page' : undefined}
+          onPointerEnter={prefetch}
+          onFocus={prefetch}
+        >
           ড্যাশবোর্ড
         </a>
         <a href="/account-security">অ্যাকাউন্ট নিরাপত্তা</a>
         {groupOrder.map((group) => {
-          const items = links.filter((link) => link.group === group && link.href !== home && (!query.trim() || (link.label + ' ' + group).includes(query.trim())));
+          const items = links.filter(
+            (link) =>
+              link.group === group &&
+              link.href !== home &&
+              (!query.trim() || (link.label + ' ' + group).includes(query.trim())),
+          );
           return items.length ? (
             <div key={group} className="management-nav-group">
-              <p><span className="management-group-dot" aria-hidden="true" />{group}</p>
+              <p>
+                <span className="management-group-dot" aria-hidden="true" />
+                {group}
+              </p>
               {items.map((link) => (
                 <a
                   key={link.href}
@@ -144,22 +192,29 @@ export function ManagementHome({
       <h1>স্কুল কার্যক্রম</h1>
       <p>আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।</p>
       <div className="management-priority-actions" aria-label="দ্রুত কাজ">
-        {allowed.filter(link => /\/(students|cashier|attendance|exams)$/.test(link.href)).map(link => <a key={link.href} href={link.href}><span aria-hidden="true">+</span>{link.label}</a>)}
+        {allowed
+          .filter((link) => /\/(students|cashier|attendance|exams)$/.test(link.href))
+          .map((link) => (
+            <a key={link.href} href={link.href}>
+              <span aria-hidden="true">+</span>
+              {link.label}
+            </a>
+          ))}
       </div>
-      {capabilities.some(
-        (permission) =>
-          ['sis.office.register', 'billing.payment.verify'].includes(permission) ||
-          (assurance === 'aal2' &&
-            [
-              'attendance.daily.approve',
-              'academics.marks.approve',
-              'billing.refund.approve',
-            ].includes(permission)),
-      ) ? (
+      {canReadCampusSummary(capabilities, assurance) ? (
         <ManagementCampusSnapshot links={allowed} />
       ) : null}
-      {home === '/admin' && capabilities.includes('school.basic.setup') && allowed.some(link=>link.href==='/admin/settings') ? <SchoolSetupChecklist allowed={allowed.map(link=>link.href)} /> : null}
-      {finance ? <ManagementFinanceSnapshot href={finance.href} setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href} /> : null}
+      {home === '/admin' &&
+      capabilities.includes('school.basic.setup') &&
+      allowed.some((link) => link.href === '/admin/settings') ? (
+        <SchoolSetupChecklist allowed={allowed.map((link) => link.href)} />
+      ) : null}
+      {finance ? (
+        <ManagementFinanceSnapshot
+          href={finance.href}
+          setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href}
+        />
+      ) : null}
       {allowed.length ? (
         groupOrder.map((group) => {
           const items = allowed.filter((link) => link.group === group);

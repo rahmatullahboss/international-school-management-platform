@@ -1,10 +1,12 @@
-import { StrictMode, useEffect, useState, type ReactElement } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import './pilot.css';
 import './styles.css';
 import './school-login.css';
-import { NativeSchoolAccount } from './native-school-account.js';
+const NativeSchoolAccount = lazy(() =>
+  import('./native-school-account.js').then((module) => ({ default: module.NativeSchoolAccount })),
+);
 
 export const PRODUCTION_WEB_HOST = 'school.ozzyl.com';
 const LEGACY_PRODUCTION_WEB_HOST =
@@ -88,7 +90,11 @@ export async function resolveProductionWorkspace(): Promise<
 type LoginReadiness = 'checking' | 'ready' | 'native' | 'unavailable';
 async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness> {
   try {
-    const native = await fetch('/auth/v1/native/readiness', { cache: 'no-store', credentials: 'include', signal });
+    const native = await fetch('/auth/v1/native/readiness', {
+      cache: 'no-store',
+      credentials: 'include',
+      signal,
+    });
     if (native.ok) {
       const value: unknown = await native.json();
       if (isRecord(value) && value.schemaVersion === 1 && value.ready === true) return 'native';
@@ -179,7 +185,13 @@ function ProductionGate(props: {
             {denied
               ? 'This account cannot open that workspace'
               : anonymous
-                ? props.reset ? 'Reset school account password' : props.invite ? 'Accept staff invitation' : props.signup ? 'Create school account' : 'Sign in to continue'
+                ? props.reset
+                  ? 'Reset school account password'
+                  : props.invite
+                    ? 'Accept staff invitation'
+                    : props.signup
+                      ? 'Create school account'
+                      : 'Sign in to continue'
                 : 'Production sign-in is not configured yet'}
           </h1>
           <p>
@@ -190,7 +202,20 @@ function ProductionGate(props: {
                 : 'Sign-in remains fail-closed until the identity provider is configured. Please try again later.'}
           </p>
           {anonymous && readiness === 'native' ? (
-            <NativeSchoolAccount signup={props.signup === true} invite={props.invite === true} reset={props.reset === true} {...(props.token === undefined ? {} : { token: props.token })} />
+            <Suspense
+              fallback={
+                <p className="school-login-status" role="status">
+                  লগইন ফর্ম লোড হচ্ছে…
+                </p>
+              }
+            >
+              <NativeSchoolAccount
+                signup={props.signup === true}
+                invite={props.invite === true}
+                reset={props.reset === true}
+                {...(props.token === undefined ? {} : { token: props.token })}
+              />
+            </Suspense>
           ) : null}
           {anonymous && readiness === 'ready' && !props.signup && !props.invite && !props.reset ? (
             <a className="school-login-primary" href="/auth/v1/login?returnTo=%2Fapp">
@@ -241,11 +266,26 @@ export function mountProductionGate(
   const signup = typeof window !== 'undefined' && window.location.pathname === '/signup';
   const invite = typeof window !== 'undefined' && window.location.pathname === '/invite';
   const reset = typeof window !== 'undefined' && window.location.pathname === '/reset-password';
-  const token = signup || invite || reset ? new URLSearchParams(window.location.hash.slice(1)).get('token') ?? undefined : undefined;
-  if (token !== undefined) window.history.replaceState(null, '', reset ? '/reset-password' : invite ? '/invite' : '/signup');
+  const token =
+    signup || invite || reset
+      ? (new URLSearchParams(window.location.hash.slice(1)).get('token') ?? undefined)
+      : undefined;
+  if (token !== undefined)
+    window.history.replaceState(
+      null,
+      '',
+      reset ? '/reset-password' : invite ? '/invite' : '/signup',
+    );
   createRoot(root).render(
     <StrictMode>
-      <ProductionGate state={state} signup={signup} invite={invite} reset={reset} {...(token === undefined ? {} : { token })} {...(workspace === undefined ? {} : { workspace })} />
+      <ProductionGate
+        state={state}
+        signup={signup}
+        invite={invite}
+        reset={reset}
+        {...(token === undefined ? {} : { token })}
+        {...(workspace === undefined ? {} : { workspace })}
+      />
     </StrictMode>,
   );
 }

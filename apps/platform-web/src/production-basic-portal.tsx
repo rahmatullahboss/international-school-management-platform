@@ -1,6 +1,8 @@
-import { StrictMode, Suspense, lazy, useMemo, type ComponentType, type ReactElement } from 'react';
+import { StrictMode, Suspense, lazy, useMemo, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
+import { WorkspaceQueries } from './workspace-query';
+import { canReadCampusSummary } from './management-reads';
 import { useProductionNavigation, useWorkspaceExpired } from './production-navigation';
 import {
   ManagementShell,
@@ -9,57 +11,81 @@ import {
   specialistManagementLinks,
 } from './management-shell';
 const preloaders = new Map<string, () => Promise<unknown>>();
-function lazyTask<P extends object>(key: string, load: () => Promise<{ default: ComponentType<P> }>) {
+function lazyTask<P extends object>(
+  key: string,
+  load: () => Promise<{ default: (props: P) => ReactElement }>,
+) {
   let pending: ReturnType<typeof load> | undefined;
-  const prepare = () => pending ??= load().catch((error: unknown) => { pending = undefined; throw error; });
+  const prepare = () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined;
+      throw error;
+    }));
   preloaders.set(key, prepare);
   return lazy(prepare);
 }
 function preloadTask(path: string) {
   const key = path.split('/').pop();
-  if (key) void preloaders.get(key === 'refunds' ? 'cashier' : key)?.().catch(() => undefined);
+  if (key)
+    void preloaders
+      .get(key === 'refunds' ? 'cashier' : key)?.()
+      .catch(() => undefined);
 }
-const BasicDailyAttendance = lazyTask('attendance', () =>
+const BasicDailyAttendance = lazyTask<object>('attendance', () =>
   import('./basic-daily-attendance').then((module) => ({ default: module.BasicDailyAttendance })),
 );
-const BasicExams = lazyTask('exams', () =>
+const BasicExams = lazyTask<object>('exams', () =>
   import('./basic-exams').then((module) => ({ default: module.BasicExams })),
 );
-const BasicSchoolSetup = lazyTask('settings', () =>
+const BasicSchoolSetup = lazyTask<object>('settings', () =>
   import('./basic-school-setup').then((module) => ({ default: module.BasicSchoolSetup })),
 );
-const BasicFinanceSetup = lazyTask('finance-setup', () =>
+const BasicFinanceSetup = lazyTask<object>('finance-setup', () =>
   import('./basic-finance-setup').then((module) => ({ default: module.BasicFinanceSetup })),
 );
-const SchoolStaffInvitations = lazyTask('invitations', () => import('./school-staff-invitations').then(module => ({ default: module.SchoolStaffInvitations })));
-const BasicStaff = lazyTask('staff', () =>
+const SchoolStaffInvitations = lazyTask<object>('invitations', () =>
+  import('./school-staff-invitations').then((module) => ({
+    default: module.SchoolStaffInvitations,
+  })),
+);
+const BasicStaff = lazyTask<{ assurance?: 'aal1' | 'aal2' }>('staff', () =>
   import('./basic-staff').then((module) => ({ default: module.BasicStaff })),
 );
-const BasicExamMarks = lazyTask('marks', () =>
+const BasicExamMarks = lazyTask<object>('marks', () =>
   import('./basic-exam-marks').then((module) => ({ default: module.BasicExamMarks })),
 );
-const BasicTimetable = lazyTask('timetable', () =>
+const BasicTimetable = lazyTask<object>('timetable', () =>
   import('./basic-timetable').then((module) => ({ default: module.BasicTimetable })),
 );
-const BasicStudentLifecycle = lazyTask('student-lifecycle', () =>
+const BasicStudentLifecycle = lazyTask<object>('student-lifecycle', () =>
   import('./basic-student-lifecycle').then((module) => ({ default: module.BasicStudentLifecycle })),
 );
-const BasicExpenses = lazyTask('expenses', () =>
+const BasicExpenses = lazyTask<object>('expenses', () =>
   import('./basic-expenses').then((module) => ({ default: module.BasicExpenses })),
 );
-const BasicStaffAttendance = lazyTask('staff-attendance', () =>
+const BasicStaffAttendance = lazyTask<object>('staff-attendance', () =>
   import('./basic-staff-attendance').then((module) => ({ default: module.BasicStaffAttendance })),
 );
-const BasicFeeDemands = lazyTask('fees', () =>
-  import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
+const BasicFeeDemands = lazyTask<{ capabilities: readonly string[]; assurance: 'aal1' | 'aal2' }>(
+  'fees',
+  () => import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
 );
-const BasicCashCounter = lazyTask('cashier', () =>
-  import('./basic-cash-counter').then((module) => ({ default: module.BasicCashCounter })),
+const BasicCashCounter = lazyTask<{ capabilities: readonly string[]; assurance: 'aal1' | 'aal2' }>(
+  'cashier',
+  () => import('./basic-cash-counter').then((module) => ({ default: module.BasicCashCounter })),
 );
-const BasicOfficeStudents = lazyTask('students', () =>
+const BasicOfficeStudents = lazyTask<object>('students', () =>
   import('./basic-office-students').then((module) => ({ default: module.BasicOfficeStudents })),
 );
-const SpecialistTask = lazyTask('specialist', () => import('./production-operator-portal').then(module => ({ default: module.ProductionOperatorPortal })));
+const SpecialistTask = lazyTask<{
+  workspace: ProductionWorkspace;
+  pathname: string;
+  embedded?: boolean;
+}>('specialist', () =>
+  import('./production-operator-portal').then((module) => ({
+    default: module.ProductionOperatorPortal,
+  })),
+);
 const routes = [
   {
     path: '/admissions/staff-attendance',
@@ -118,7 +144,11 @@ const routes = [
   { path: '/admin/marks', label: 'ফলাফল ও মার্কশিট', permissions: ['academics.marks.approve'] },
   { path: '/teacher/marks', label: 'পরীক্ষার নম্বর', permissions: ['academics.marks.write'] },
 
-  { path: '/admin/invitations', label: 'অ্যাকাউন্ট ও আমন্ত্রণ', permissions: ['school.basic.setup'] },
+  {
+    path: '/admin/invitations',
+    label: 'অ্যাকাউন্ট ও আমন্ত্রণ',
+    permissions: ['school.basic.setup'],
+  },
   { path: '/admin/staff', label: 'শিক্ষক ও কর্মচারী', permissions: ['school.basic.setup'] },
 
   {
@@ -188,7 +218,12 @@ export function isBasicProductionPath(workspace: ProductionWorkspace, path: stri
 export function canUseManagementShell(workspace: ProductionWorkspace, path: string): boolean {
   if (isBasicProductionPath(workspace, path)) return true;
   if (workspace.role !== 'admissions' && workspace.role !== 'finance') return false;
-  return path === workspace.path || specialistManagementLinks(workspace.role, workspace.capabilities).some(link => link.href === path);
+  return (
+    path === workspace.path ||
+    specialistManagementLinks(workspace.role, workspace.capabilities).some(
+      (link) => link.href === path,
+    )
+  );
 }
 export function ProductionBasicPortal({
   workspace,
@@ -203,9 +238,12 @@ export function ProductionBasicPortal({
       r.permissions.some((p) => workspace.capabilities.includes(p)),
   );
   const active = permitted.find((r) => r.path === path);
-  const specialistLinks = workspace.role === 'admissions' || workspace.role === 'finance'
-    ? specialistManagementLinks(workspace.role, workspace.capabilities) : [];
-  const specialistTask = !isBasicProductionPath(workspace, path) && specialistLinks.some(link => link.href === path);
+  const specialistLinks =
+    workspace.role === 'admissions' || workspace.role === 'finance'
+      ? specialistManagementLinks(workspace.role, workspace.capabilities)
+      : [];
+  const specialistTask =
+    !isBasicProductionPath(workspace, path) && specialistLinks.some((link) => link.href === path);
   const access = { capabilities: workspace.capabilities, assurance: workspace.assurance };
   const panel = active ? (
     path.endsWith('/staff-attendance') ? (
@@ -237,7 +275,9 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/students') ? (
       <BasicOfficeStudents />
     ) : null
-  ) : specialistTask ? <SpecialistTask workspace={workspace} pathname={path} embedded /> : null;
+  ) : specialistTask ? (
+    <SpecialistTask workspace={workspace} pathname={path} embedded />
+  ) : null;
   const links =
     workspace.role === 'admissions' || workspace.role === 'finance'
       ? specialistLinks
@@ -251,6 +291,7 @@ export function ProductionBasicPortal({
           ? 'হিসাব অফিস'
           : 'স্কুল অফিস';
   const signOut = () => {
+    window.dispatchEvent(new Event('school-session-ending'));
     void fetch('/auth/v1/logout', {
       method: 'POST',
       credentials: 'include',
@@ -260,41 +301,92 @@ export function ProductionBasicPortal({
     }).finally(() => window.location.assign('/'));
   };
   return (
-    <ManagementShell home={workspace.path} path={path} role={role} links={links} signOut={signOut}>
-      <Suspense key={path} fallback={<div className="management-task-loading" role="status">কাজের পৃষ্ঠা লোড হচ্ছে…<span aria-hidden="true" /></div>}>
+    <ManagementShell
+      home={workspace.path}
+      path={path}
+      role={role}
+      links={links}
+      signOut={signOut}
+      prefetchSummary={canReadCampusSummary(workspace.capabilities, workspace.assurance)}
+    >
+      <Suspense
+        key={path}
+        fallback={
+          <div className="management-task-loading" role="status">
+            কাজের পৃষ্ঠা লোড হচ্ছে…
+            <span aria-hidden="true" />
+          </div>
+        }
+      >
         <div key={path} className="management-task-region">
-        {panel ??
-          (path === workspace.path ? (
-            <ManagementHome
-              home={workspace.path}
-              links={links}
-              capabilities={workspace.capabilities}
-              assurance={workspace.assurance}
-            />
-          ) : (
-            <p role="alert">এই কাজের অনুমতি নেই।</p>
-          ))}
+          {panel ??
+            (path === workspace.path ? (
+              <ManagementHome
+                home={workspace.path}
+                links={links}
+                capabilities={workspace.capabilities}
+                assurance={workspace.assurance}
+              />
+            ) : (
+              <p role="alert">এই কাজের অনুমতি নেই।</p>
+            ))}
         </div>
       </Suspense>
     </ManagementShell>
   );
 }
 
-function MountedProductionBasicPortal({ workspace, initialPath }: { workspace: ProductionWorkspace; initialPath: string }) {
-  const allowed = useMemo(() => new Set([
-    workspace.path,
-    ...(workspace.role === 'admissions' || workspace.role === 'finance' ? specialistManagementLinks(workspace.role, workspace.capabilities).map(link => link.href) : []),
-    ...routes.filter((route) => route.path.startsWith(workspace.path + '/') &&
-      route.permissions.some((permission) => workspace.capabilities.includes(permission))).map(route => route.path),
-  ]), [workspace]);
-  const preload = useMemo(() => (target: string) => {
-    if (isBasicProductionPath(workspace, target)) preloadTask(target);
-    else if (target !== workspace.path) void preloaders.get('specialist')?.().catch(() => undefined);
-  }, [workspace]);
+function MountedProductionBasicPortal({
+  workspace,
+  initialPath,
+}: {
+  workspace: ProductionWorkspace;
+  initialPath: string;
+}) {
+  const allowed = useMemo(
+    () =>
+      new Set([
+        workspace.path,
+        ...(workspace.role === 'admissions' || workspace.role === 'finance'
+          ? specialistManagementLinks(workspace.role, workspace.capabilities).map(
+              (link) => link.href,
+            )
+          : []),
+        ...routes
+          .filter(
+            (route) =>
+              route.path.startsWith(workspace.path + '/') &&
+              route.permissions.some((permission) => workspace.capabilities.includes(permission)),
+          )
+          .map((route) => route.path),
+      ]),
+    [workspace],
+  );
+  const preload = useMemo(
+    () => (target: string) => {
+      if (isBasicProductionPath(workspace, target)) preloadTask(target);
+      else if (target !== workspace.path)
+        void preloaders
+          .get('specialist')?.()
+          .catch(() => undefined);
+    },
+    [workspace],
+  );
   const path = useProductionNavigation(initialPath, allowed, workspace.expiresAt, preload);
   const expired = useWorkspaceExpired(workspace.expiresAt);
-  if (expired) return <main lang="bn" className="school-login-card"><h1>সেশনের মেয়াদ শেষ</h1><p>কাজ চালিয়ে যেতে পুনরায় লগইন করুন।</p><a href="/login">লগইন</a></main>;
-  return <ProductionBasicPortal workspace={workspace} path={path} />;
+  if (expired)
+    return (
+      <main lang="bn" className="school-login-card">
+        <h1>সেশনের মেয়াদ শেষ</h1>
+        <p>কাজ চালিয়ে যেতে পুনরায় লগইন করুন।</p>
+        <a href="/login">লগইন</a>
+      </main>
+    );
+  return (
+    <WorkspaceQueries workspace={workspace}>
+      <ProductionBasicPortal workspace={workspace} path={path} />
+    </WorkspaceQueries>
+  );
 }
 
 export function mountProductionBasicPortal(workspace: ProductionWorkspace, path: string): void {

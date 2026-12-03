@@ -15,14 +15,17 @@ export function internalWorkspaceTarget(
     target.hash ||
     target.search ||
     !allowed.has(target.pathname)
-  ) return;
+  )
+    return;
   return target;
 }
 
 /** A suspended task must not retain authenticated content after the workspace expires. */
 export function useWorkspaceExpired(expiresAt: string): boolean {
   const deadline = Date.parse(expiresAt);
-  const [expired, setExpired] = useState(() => !Number.isFinite(deadline) || Date.now() >= deadline);
+  const [expired, setExpired] = useState(
+    () => !Number.isFinite(deadline) || Date.now() >= deadline,
+  );
   useEffect(() => {
     let timer: number | undefined;
     const check = () => {
@@ -57,14 +60,21 @@ export function useProductionNavigation(
   const previousPath = useRef(initialPath);
   useEffect(() => {
     const initialUrl = window.location.href;
-    const expired = () => !Number.isFinite(Date.parse(expiresAt)) || Date.now() >= Date.parse(expiresAt);
+    const expired = () =>
+      !Number.isFinite(Date.parse(expiresAt)) || Date.now() >= Date.parse(expiresAt);
     const anchorFor = (target: EventTarget | null) =>
       target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
     const handleClick = (event: MouseEvent) => {
       if (
-        event.defaultPrevented || event.button !== 0 || event.ctrlKey ||
-        event.metaKey || event.altKey || event.shiftKey || expired()
-      ) return;
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        expired()
+      )
+        return;
       const anchor = anchorFor(event.target);
       if (!anchor) return;
       const target = internalWorkspaceTarget(anchor, new URL(window.location.href), allowed);
@@ -79,11 +89,14 @@ export function useProductionNavigation(
     };
     const handleIntent = (event: Event) => {
       if (
-        expired() || !navigator.onLine ||
+        expired() ||
+        !navigator.onLine ||
         (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-      ) return;
+      )
+        return;
       const anchor = anchorFor(event.target);
-      const target = anchor && internalWorkspaceTarget(anchor, new URL(window.location.href), allowed);
+      const target =
+        anchor && internalWorkspaceTarget(anchor, new URL(window.location.href), allowed);
       if (target) preload(target.pathname);
     };
     const handlePop = () => {

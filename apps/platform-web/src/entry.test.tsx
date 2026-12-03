@@ -238,7 +238,10 @@ describe('production entry bootstrap', () => {
 
   it('mounts a permitted specialist route through the persistent management shell', async () => {
     const workspace: ProductionWorkspaceFixture = {
-      ...adminWorkspace, role: 'finance', path: '/finance', capabilities: ['finance.invoice.read'],
+      ...adminWorkspace,
+      role: 'finance',
+      path: '/finance',
+      capabilities: ['finance.invoice.read'],
     };
     installBrowser('/finance/invoices');
     gatewayMocks.isProductionWebHost.mockReturnValue(true);

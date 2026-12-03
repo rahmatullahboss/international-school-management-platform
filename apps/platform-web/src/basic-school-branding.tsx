@@ -1,6 +1,8 @@
 import { readBasicJson } from './basic-json';
+import { useQuery } from '@tanstack/react-query';
+import { useScopedQueryClient } from './workspace-query';
 import {
-  useEffect,
+  useCallback,
   useState,
   useRef,
   type ReactElement,
@@ -32,31 +34,41 @@ export function brandLogo(brand?: PrintBrand): string | undefined {
     : undefined;
 }
 export function usePrintBrand() {
-  const [brand, setBrand] = useState<PrintBrand>();
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const c = new AbortController();
-    setBrand(undefined);
-    setError('');
-    void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
-      .then(async (r) => {
-        const v = await readBasicJson<PrintBrand>(r);
-        if (!r.ok || !v.ok) throw new Error('স্কুলের প্রিন্ট সেটিংস পাওয়া যায়নি।');
-        const src = brandLogo(v);
+  const { client, epoch, enabled, shared } = useScopedQueryClient();
+  const key = ['school-branding', epoch] as const;
+  const query = useQuery(
+    {
+      queryKey: key,
+      enabled,
+      staleTime: shared ? 30_000 : 0,
+      gcTime: shared ? 30_000 : 0,
+      queryFn: async ({ signal }): Promise<PrintBrand> => {
+        const response = await fetch(endpoint, {
+          credentials: 'include',
+          cache: 'no-store',
+          signal,
+        });
+        const brand = await readBasicJson<PrintBrand>(response);
+        if (!response.ok || !brand.ok) throw new Error('স্কুলের প্রিন্ট সেটিংস পাওয়া যায়নি।');
+        const src = brandLogo(brand);
         if (src) {
           const image = new Image();
           image.src = src;
           await image.decode();
         }
-        if (!c.signal.aborted) setBrand(v);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) setError('স্কুলের প্রিন্ট সেটিংস বা লোগো লোড হয়নি।');
-      });
-    return () => c.abort();
-  }, [revision]);
-  return { brand, error, refresh: () => setRevision((v) => v + 1) };
+        return brand;
+      },
+    },
+    client,
+  );
+  const refresh = useCallback(() => {
+    void client.invalidateQueries({ queryKey: ['school-branding', epoch] });
+  }, [client, epoch]);
+  return {
+    brand: enabled && !query.isError ? query.data : undefined,
+    error: query.isError ? 'স্কুলের প্রিন্ট সেটিংস বা লোগো লোড হয়নি।' : '',
+    refresh,
+  };
 }
 const colors = { navy: '#17365d', green: '#185a43', maroon: '#792c42', slate: '#384657' };
 export function brandStyle(brand?: PrintBrand): CSSProperties {
