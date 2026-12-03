@@ -49,7 +49,9 @@ describe('school transactional mail', () => {
 
   it('rejects recipient injection before contacting Resend', async () => {
     const transport = vi.fn<typeof fetch>();
-    expect(await sendSchoolMail(bindings, { ...message, to: 'a@b.com,c@d.com' }, transport)).toEqual({
+    expect(
+      await sendSchoolMail(bindings, { ...message, to: 'a@b.com,c@d.com' }, transport),
+    ).toEqual({
       ok: false,
       code: 'invalid-message',
     });
@@ -69,3 +71,4 @@ describe('school transactional mail', () => {
     }
   });
 });
+
