@@ -94,12 +94,12 @@ export function SchoolStaffInvitations():ReactElement {
         <label>ইমেইল<input name="email" type="email" required maxLength={254}/></label>
         <label>যোগদানের তারিখ<input name="joinedOn" type="date" key={snapshot.date??'date'} defaultValue={snapshot.date??''} max={snapshot.date} required/></label></>:<label>কর্মী<select name="staffId" required value={selected} onChange={event=>setSelected(event.target.value)}><option value="">কর্মী নির্বাচন করুন</option>{snapshot.staff.map(staff=><option key={staff.id} value={staff.id}>{staff.name} — {staff.email}</option>)}</select></label>}
       <label>ভূমিকা<select name="role" required value={role} onChange={event=>setRole(event.target.value)}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></label>
-      <p className="school-role-preview">{roles.find(item=>item.key===role)?.description}</p>
+      <p className="school-role-preview">ডিফল্ট ভূমিকা: {roles.find(item=>item.key===role)?.description} বিদ্যমান অনুমতি স্কুল সেটিংস অনুযায়ী প্রযোজ্য।</p>
       <button type="submit" disabled={busy||!!pendingCreate.current||(mode==='existing'&&!selected)}>{mode==='new'?'কর্মচারী যোগ করুন ও আমন্ত্রণ পাঠান':'আমন্ত্রণ পাঠান'}</button>
     </form>
     {pendingCreate.current&&<button type="button" disabled={busy} onClick={()=>{if(pendingCreate.current)void createAndInvite(pendingCreate.current);}}>আগের নিবন্ধন পুনরায় যাচাই করুন</button>}
     {status&&<p role="status">{status}</p>}
-    <div className="operator-register__table"><table><thead><tr><th>ইমেইল</th><th>ভূমিকা</th><th>অবস্থা</th><th>ইমেইল</th><th>কার্যক্রম</th></tr></thead><tbody>
+    <div className="operator-register__table"><table><thead><tr><th>ইমেইল</th><th>ভূমিকা</th><th>অবস্থা</th><th>ডেলিভারি</th><th>কার্যক্রম</th></tr></thead><tbody>
     {snapshot.invitations.map(invite=><tr key={invite.id}><td>{invite.email}</td><td>{roleLabels[invite.role]??invite.role}</td><td>{statusLabels[invite.status]??invite.status}</td><td>{statusLabels[invite.delivery]??invite.delivery}</td><td>
       {['pending','expired','revoked'].includes(invite.status)&&snapshot.staff.some(staff=>staff.id===invite.staffId)&&<button type="button" disabled={busy} onClick={()=>void change({action:'issue',staffId:invite.staffId,role:invite.role})}>আবার পাঠান</button>}
       {invite.status==='pending'&&<button type="button" disabled={busy} onClick={()=>void change({action:'revoke',invitationId:invite.id})}>বাতিল</button>}
