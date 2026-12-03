@@ -30,6 +30,8 @@ interface CredentialRow extends Record<string, unknown> {
   mfa_envelope: string;
   email_verified: boolean;
   disabled: boolean;
+  last_mfa_counter: string | number;
+  schools: unknown;
 }
 
 function json(payload: unknown, status = 200, headers?: HeadersInit): Response {
@@ -175,20 +177,27 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
     }
     if(path==='/auth/v1/native/login') {
       const auth=new DurableAuthStore(db);
-      const result=await authenticateSchoolPassword({email:field(input,'email'),password:field(input,'password'),mfaCode:field(input,'code'),sessionSecret:env.AUTH_SESSION_SECRET!},{
+      let schools: unknown;
+      const tenantId=field(input,'tenantId');
+      const campusId=field(input,'campusId');
+      const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+      if((tenantId&&!uuid.test(tenantId))||(campusId&&!uuid.test(campusId))) return error('invalid-request',400);
+      const result=await authenticateSchoolPassword({email:field(input,'email'),password:field(input,'password'),mfaCode:field(input,'code'),sessionSecret:env.AUTH_SESSION_SECRET!,selection:{...(tenantId?{tenantId}:{}),...(campusId?{campusId}:{})}},{
         findCredential:async email=>{
           const rows=await db.query<CredentialRow>('SELECT * FROM iam.school_native_lookup($1::text)',[email]);
           const row=rows.length===1?rows[0]:undefined;
-          return row?{subject:row.subject,passwordHash:row.password_hash,mfaEnvelope:row.mfa_envelope,emailVerified:row.email_verified,disabled:row.disabled}:undefined;
+          schools=row?.schools;
+          return row?{subject:row.subject,passwordHash:row.password_hash,mfaEnvelope:row.mfa_envelope,lastMfaCounter:Number(row.last_mfa_counter),emailVerified:row.email_verified,disabled:row.disabled}:undefined;
         },
-        verifyMfa:async (credential,email,code,now)=>{
+        verifyMfa:async (credential,email,code,now,consume)=>{
           if(!credential.mfaEnvelope) return false;
           const counter=matchSchoolMfaCounter(openSchoolMfa(credential.mfaEnvelope,mfaKey,email),code,now);
-          return counter!==undefined&&bool(db,'SELECT iam.school_native_consume_mfa($1,$2) AS value',[credential.subject,counter]);
+          return counter!==undefined&&Number.isSafeInteger(credential.lastMfaCounter)&&counter>credential.lastMfaCounter!&&(!consume||await bool(db,'SELECT iam.school_native_consume_mfa($1,$2) AS value',[credential.subject,counter]));
         },
         resolveMembership:(identity,selection)=>auth.resolveMembership(identity,selection),
         registerSession:claims=>auth.registerSession(claims),
       });
+      if(!result.ok&&result.code==='selection-required') return json({selectionRequired:true,schools:Array.isArray(schools)?schools.filter((item:unknown)=>typeof item==='object'&&item!==null&&'tenantId' in item&&result.options.some(option=>option.tenantId===item.tenantId)):[]});
       return result.ok?json({authenticated:true},200,{'set-cookie':result.setCookie}):error(result.code,result.code==='unavailable'?503:401);
     }
     return error('not-found',404);
