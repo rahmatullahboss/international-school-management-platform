@@ -26,6 +26,15 @@ vi.mock('react', async (importOriginal) => {
   };
 });
 
+// Isolate the command panel's mocked hook sequence from layout/branding hooks.
+vi.mock('./management-shell', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./management-shell')>();
+  return {
+    ...actual,
+    ManagementShell: ({ children }: { children: ReactTypes.ReactNode }) => children,
+  };
+});
+
 const financeWorkspace: ProductionWorkspace = {
   role: 'finance',
   path: '/finance/reconciliation',

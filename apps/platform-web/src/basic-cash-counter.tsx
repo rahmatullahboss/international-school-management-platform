@@ -121,7 +121,19 @@ export function BasicCashCounter({
   const [confirmedRefund, setConfirmedRefund] = useState('');
   const inFlight = useRef(false);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
+  const [view, setView] = useState<'collect' | 'receipts' | 'refunds' | 'session'>(() =>
+    capabilities.includes('billing.allocation.write')
+      ? 'collect'
+      : capabilities.includes('billing.refund.approve')
+        ? 'refunds'
+        : 'receipts',
+  );
+  const searchRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
   const canCollect = capabilities.includes('billing.allocation.write');
+  useEffect(() => {
+    if (view === 'collect' && selected) amountRef.current?.focus();
+  }, [view, selected]);
   useEffect(() => {
     const controller = new AbortController();
     void fetch(endpoint + '?' + new URLSearchParams({ search: query }), {
@@ -267,6 +279,42 @@ export function BasicCashCounter({
       aria-label="নগদ ফি কাউন্টার"
     >
       <h2>নগদ ফি আদায়</h2>
+      <nav className="management-work-tabs" aria-label="কাউন্টারের কাজ">
+        {(
+          [
+            ['collect', 'ফি আদায়'],
+            ['receipts', 'রশিদ'],
+            ['refunds', 'সংশোধন ও অনুমোদন'],
+            ['session', 'কাউন্টার হিসাব'],
+          ] as const
+        )
+          .filter(([key]) =>
+            key === 'collect'
+              ? canCollect
+              : key === 'refunds'
+                ? [
+                    'billing.refund.request',
+                    'billing.refund.approve',
+                    'billing.refund.settle',
+                  ].some((c) => capabilities.includes(c))
+                : key === 'session'
+                  ? ['cashier.session.open', 'cashier.session.close'].some((c) =>
+                      capabilities.includes(c),
+                    )
+                  : true,
+          )
+          .map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              disabled={pending}
+              onClick={() => setView(key)}
+            >
+              {label}
+            </button>
+          ))}
+      </nav>
       {data?.cashierSession ? (
         <p>কাউন্টার খোলা · প্রত্যাশিত নগদ ৳{money(data.cashierSession.expectedMinor)}</p>
       ) : data ? (
@@ -283,100 +331,131 @@ export function BasicCashCounter({
           <button disabled={pending}>কাউন্টার খুলুন</button>
         </form>
       ) : null}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setQuery(search.trim());
-          setRevision((x) => x + 1);
-        }}
-      >
-        <label>
-          শিক্ষার্থী নাম, নম্বর বা ইনভয়েস
-          <input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={120} />
-        </label>
-        <button type="submit">খুঁজুন / রিফ্রেশ</button>
-      </form>
-      {data ? (
-        <ReportCsv
-          name={'dues-' + data.date}
-          rows={[
-            ['Student', 'Invoice', 'Due date', 'Total minor BDT', 'Balance minor BDT'],
-            ...data.invoices.map((i) => [
-              i.studentName,
-              i.invoiceNumber,
-              i.dueDate,
-              i.totalMinor,
-              i.balanceMinor,
-            ]),
-          ]}
-        />
-      ) : null}
-      <div className="operator-register__table">
-        <table>
-          <thead>
-            <tr>
-              <th>শিক্ষার্থী</th>
-              <th>ইনভয়েস</th>
-              <th>তারিখ</th>
-              <th>দাবি</th>
-              <th>অবশিষ্ট</th>
-              <th>আদায়</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.invoices.map((i) => (
-              <tr key={i.invoiceId}>
-                <td>{i.studentName}</td>
-                <td>{i.invoiceNumber}</td>
-                <td>{i.dueDate}</td>
-                <td>৳{money(i.totalMinor)}</td>
-                <td>৳{money(i.balanceMinor)}</td>
-                <td>
-                  <button
-                    type="button"
-                    disabled={pending || !data.cashierSession || !canCollect}
-                    onClick={() => {
-                      if (retry.current) {
-                        setMessage('আগের অনুরোধ আগে পুনরায় যাচাই করুন।');
-                        return;
-                      }
-                      setSelected(i.invoiceId);
-                      setAmount('');
-                    }}
-                  >
-                    নগদ
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {invoice && data?.cashierSession && canCollect ? (
+      <div className="management-work-panel" hidden={view !== 'collect'}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void submit('collect', amount);
+            setQuery(search.trim());
+            setRevision((x) => x + 1);
           }}
         >
-          <p>
-            {invoice.studentName} · {invoice.invoiceNumber} · বাকি ৳{money(invoice.balanceMinor)}
-          </p>
           <label>
-            জমা (টাকা)
+            শিক্ষার্থী নাম, নম্বর বা ইনভয়েস
             <input
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              inputMode="decimal"
-              required
-              disabled={pending}
+              ref={searchRef}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              maxLength={120}
             />
           </label>
-          <button disabled={pending} type="submit">
-            জমা গ্রহণ ও রশিদ
-          </button>
+          <button type="submit">খুঁজুন / রিফ্রেশ</button>
         </form>
-      ) : null}
+        {data ? (
+          <ReportCsv
+            name={'dues-' + data.date}
+            rows={[
+              ['Student', 'Invoice', 'Due date', 'Total minor BDT', 'Balance minor BDT'],
+              ...data.invoices.map((i) => [
+                i.studentName,
+                i.invoiceNumber,
+                i.dueDate,
+                i.totalMinor,
+                i.balanceMinor,
+              ]),
+            ]}
+          />
+        ) : null}
+        <div className="management-cash-workspace">
+          <div className="operator-register__table">
+            <table>
+              <thead>
+                <tr>
+                  <th>শিক্ষার্থী</th>
+                  <th>ইনভয়েস</th>
+                  <th>তারিখ</th>
+                  <th>দাবি</th>
+                  <th>অবশিষ্ট</th>
+                  <th>আদায়</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data?.invoices.map((i) => (
+                  <tr key={i.invoiceId}>
+                    <td>{i.studentName}</td>
+                    <td>{i.invoiceNumber}</td>
+                    <td>{i.dueDate}</td>
+                    <td>৳{money(i.totalMinor)}</td>
+                    <td>৳{money(i.balanceMinor)}</td>
+                    <td>
+                      <button
+                        type="button"
+                        disabled={pending || !data.cashierSession || !canCollect}
+                        onClick={() => {
+                          if (retry.current) {
+                            setMessage('আগের অনুরোধ আগে পুনরায় যাচাই করুন।');
+                            return;
+                          }
+                          setSelected(i.invoiceId);
+                          setAmount('');
+                        }}
+                      >
+                        নগদ
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {invoice && data?.cashierSession && canCollect ? (
+            <form
+              className="management-payment-panel"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit('collect', amount);
+              }}
+            >
+              <p>
+                <strong>{invoice.studentName}</strong>
+                <br />
+                {invoice.invoiceNumber}
+                <br />
+                বাকি ৳{money(invoice.balanceMinor)}
+              </p>
+              <label>
+                জমা (টাকা)
+                <input
+                  ref={amountRef}
+                  autoComplete="off"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  inputMode="decimal"
+                  required
+                  disabled={pending}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  const minor = BigInt(invoice.balanceMinor);
+                  setAmount(
+                    (minor / 100n).toString() + '.' + (minor % 100n).toString().padStart(2, '0'),
+                  );
+                  amountRef.current?.focus();
+                }}
+              >
+                সম্পূর্ণ বকেয়া
+              </button>
+              <button disabled={pending} type="submit">
+                জমা গ্রহণ ও রশিদ
+              </button>
+            </form>
+          ) : (
+            <p className="management-payment-panel">আদায়ের জন্য অনুমোদিত ইনভয়েস নির্বাচন করুন।</p>
+          )}
+        </div>
+      </div>
       <p role="status">{message}</p>
       {retry.current && !pending ? (
         <button
@@ -399,187 +478,193 @@ export function BasicCashCounter({
           আগের অনুরোধ পুনরায় যাচাই করুন
         </button>
       ) : null}
-      {data?.cashierSession && capabilities.includes('cashier.session.close') ? (
-        <details>
-          <summary>দিনের হিসাব বন্ধ করুন</summary>
-          <form onSubmit={(e) => sessionForm(e, 'close')}>
-            <label>
-              গণনাকৃত নগদ (টাকা)
-              <input name="cash" inputMode="decimal" required />
-            </label>
-            <button type="submit" disabled={pending}>
-              কাউন্টার বন্ধ করুন
-            </button>
-          </form>
-        </details>
-      ) : null}
-      <h3>রশিদ পুনর্মুদ্রণ</h3>
-      <div className="operator-register__table">
-        <table>
-          <thead>
-            <tr>
-              <th>রশিদ</th>
-              <th>পরিমাণ</th>
-              <th>অবস্থা</th>
-              <th>প্রিন্ট</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.receipts.map((r) => (
-              <tr key={r.paymentId}>
-                <td>{r.receiptNumber}</td>
-                <td>৳{money(r.amountMinor)}</td>
-                <td>{r.status === 'settled' ? 'আদায় হয়েছে' : r.status}</td>
-                <td>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => void loadReceipt(r.paymentId)}
-                  >
-                    রশিদ দেখুন
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="management-work-panel" hidden={view !== 'session'}>
+        {data?.cashierSession && capabilities.includes('cashier.session.close') ? (
+          <details>
+            <summary>দিনের হিসাব বন্ধ করুন</summary>
+            <form onSubmit={(e) => sessionForm(e, 'close')}>
+              <label>
+                গণনাকৃত নগদ (টাকা)
+                <input name="cash" inputMode="decimal" required />
+              </label>
+              <button type="submit" disabled={pending}>
+                কাউন্টার বন্ধ করুন
+              </button>
+            </form>
+          </details>
+        ) : null}
       </div>
-      {capabilities.includes('billing.refund.request') && data?.cashierSession ? (
-        <details>
-          <summary>ভুল আদায় সংশোধনের আবেদন</summary>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (reversePayment)
-                void execute(
-                  'reverse-request',
-                  JSON.stringify({
-                    action: 'reverse-request',
-                    paymentId: reversePayment.paymentId,
-                    reason: reverseReason,
-                  }),
-                );
-            }}
-          >
-            <label>
-              রশিদ
-              <select
-                value={reversePayment?.paymentId ?? ''}
-                onChange={(event) =>
-                  setReversePayment(
-                    data.receipts.find((item) => item.paymentId === event.target.value),
-                  )
-                }
-                required
-                disabled={pending}
-              >
-                <option value="">নির্বাচন করুন</option>
-                {data.receipts
-                  .filter(
-                    (item) =>
-                      item.status === 'settled' &&
-                      !data.refunds.some(
-                        (f) => f.paymentId === item.paymentId && f.status !== 'rejected',
-                      ),
-                  )
-                  .map((item) => (
-                    <option key={item.paymentId} value={item.paymentId}>
-                      {item.receiptNumber} · ৳{money(item.amountMinor)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              সংশোধনের কারণ
-              <textarea
-                value={reverseReason}
-                onChange={(e) => setReverseReason(e.target.value)}
-                minLength={8}
-                maxLength={500}
-                required
-                disabled={pending}
-              />
-            </label>
-            <button type="submit" disabled={pending || !reversePayment}>
-              অনুমোদনের অনুরোধ
-            </button>
-          </form>
-        </details>
-      ) : null}
-      <h3>সংশোধন ও অনুমোদন</h3>
-      <div className="operator-register__table">
-        <table>
-          <thead>
-            <tr>
-              <th>রশিদ</th>
-              <th>পরিমাণ</th>
-              <th>কারণ</th>
-              <th>অবস্থা</th>
-              <th>কাজ</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.refunds.map((f) => (
-              <tr key={f.refundId}>
-                <td>{f.receiptNumber}</td>
-                <td>৳{money(f.amountMinor)}</td>
-                <td>{f.reason}</td>
-                <td>{f.status}</td>
-                <td>
-                  {!f.own &&
-                  f.status === 'pending-approval' &&
-                  assurance === 'aal2' &&
-                  capabilities.includes('billing.refund.approve') ? (
+      <div className="management-work-panel" hidden={view !== 'receipts'}>
+        <h3>রশিদ পুনর্মুদ্রণ</h3>
+        <div className="operator-register__table">
+          <table>
+            <thead>
+              <tr>
+                <th>রশিদ</th>
+                <th>পরিমাণ</th>
+                <th>অবস্থা</th>
+                <th>প্রিন্ট</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.receipts.map((r) => (
+                <tr key={r.paymentId}>
+                  <td>{r.receiptNumber}</td>
+                  <td>৳{money(r.amountMinor)}</td>
+                  <td>{r.status === 'settled' ? 'আদায় হয়েছে' : r.status}</td>
+                  <td>
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() =>
-                        void execute(
-                          'reverse-approve',
-                          JSON.stringify({ action: 'reverse-approve', refundId: f.refundId }),
-                        )
-                      }
+                      onClick={() => void loadReceipt(r.paymentId)}
                     >
-                      অনুমোদন
+                      রশিদ দেখুন
                     </button>
-                  ) : null}
-                  {f.own &&
-                  f.status === 'approved' &&
-                  data.cashierSession &&
-                  capabilities.includes('billing.refund.settle') ? (
-                    <>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={confirmedRefund === f.refundId}
-                          onChange={(e) => setConfirmedRefund(e.target.checked ? f.refundId : '')}
-                          disabled={pending}
-                        />{' '}
-                        নগদ ফেরত দিয়েছি
-                      </label>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div className="management-work-panel" hidden={view !== 'refunds'}>
+        {capabilities.includes('billing.refund.request') && data?.cashierSession ? (
+          <details>
+            <summary>ভুল আদায় সংশোধনের আবেদন</summary>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (reversePayment)
+                  void execute(
+                    'reverse-request',
+                    JSON.stringify({
+                      action: 'reverse-request',
+                      paymentId: reversePayment.paymentId,
+                      reason: reverseReason,
+                    }),
+                  );
+              }}
+            >
+              <label>
+                রশিদ
+                <select
+                  value={reversePayment?.paymentId ?? ''}
+                  onChange={(event) =>
+                    setReversePayment(
+                      data.receipts.find((item) => item.paymentId === event.target.value),
+                    )
+                  }
+                  required
+                  disabled={pending}
+                >
+                  <option value="">নির্বাচন করুন</option>
+                  {data.receipts
+                    .filter(
+                      (item) =>
+                        item.status === 'settled' &&
+                        !data.refunds.some(
+                          (f) => f.paymentId === item.paymentId && f.status !== 'rejected',
+                        ),
+                    )
+                    .map((item) => (
+                      <option key={item.paymentId} value={item.paymentId}>
+                        {item.receiptNumber} · ৳{money(item.amountMinor)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                সংশোধনের কারণ
+                <textarea
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  minLength={8}
+                  maxLength={500}
+                  required
+                  disabled={pending}
+                />
+              </label>
+              <button type="submit" disabled={pending || !reversePayment}>
+                অনুমোদনের অনুরোধ
+              </button>
+            </form>
+          </details>
+        ) : null}
+        <h3>সংশোধন ও অনুমোদন</h3>
+        <div className="operator-register__table">
+          <table>
+            <thead>
+              <tr>
+                <th>রশিদ</th>
+                <th>পরিমাণ</th>
+                <th>কারণ</th>
+                <th>অবস্থা</th>
+                <th>কাজ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.refunds.map((f) => (
+                <tr key={f.refundId}>
+                  <td>{f.receiptNumber}</td>
+                  <td>৳{money(f.amountMinor)}</td>
+                  <td>{f.reason}</td>
+                  <td>{f.status}</td>
+                  <td>
+                    {!f.own &&
+                    f.status === 'pending-approval' &&
+                    assurance === 'aal2' &&
+                    capabilities.includes('billing.refund.approve') ? (
                       <button
                         type="button"
-                        disabled={pending || confirmedRefund !== f.refundId}
+                        disabled={pending}
                         onClick={() =>
                           void execute(
-                            'reverse-settle',
-                            JSON.stringify({
-                              action: 'reverse-settle',
-                              refundId: f.refundId,
-                              confirmedCashReturn: true,
-                            }),
+                            'reverse-approve',
+                            JSON.stringify({ action: 'reverse-approve', refundId: f.refundId }),
                           )
                         }
                       >
-                        ফেরত সম্পন্ন করুন
+                        অনুমোদন
                       </button>
-                    </>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    ) : null}
+                    {f.own &&
+                    f.status === 'approved' &&
+                    data.cashierSession &&
+                    capabilities.includes('billing.refund.settle') ? (
+                      <>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={confirmedRefund === f.refundId}
+                            onChange={(e) => setConfirmedRefund(e.target.checked ? f.refundId : '')}
+                            disabled={pending}
+                          />{' '}
+                          নগদ ফেরত দিয়েছি
+                        </label>
+                        <button
+                          type="button"
+                          disabled={pending || confirmedRefund !== f.refundId}
+                          onClick={() =>
+                            void execute(
+                              'reverse-settle',
+                              JSON.stringify({
+                                action: 'reverse-settle',
+                                refundId: f.refundId,
+                                confirmedCashReturn: true,
+                              }),
+                            )
+                          }
+                        >
+                          ফেরত সম্পন্ন করুন
+                        </button>
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {receipt ? (
         <section
@@ -594,7 +679,13 @@ export function BasicCashCounter({
             <button type="button" disabled={!brand} onClick={() => window.print()}>
               প্রিন্ট / PDF
             </button>
-            <button type="button" onClick={() => setReceipt(undefined)}>
+            <button
+              type="button"
+              onClick={() => {
+                setReceipt(undefined);
+                if (view === 'collect') searchRef.current?.focus();
+              }}
+            >
               বন্ধ
             </button>
           </div>

@@ -1,6 +1,7 @@
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { BasicStudentCards } from './basic-student-cards';
+import { ManagementStudentHistory } from './management-reads';
 import {
   parseOfficeStudentCsv,
   officeStudentCsvHeader,
@@ -60,7 +61,14 @@ export function BasicOfficeStudents(): ReactElement {
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const inFlight = useRef(false);
   const [selected, setSelected] = useState<Student>();
+  const [profileId, setProfileId] = useState<string>();
+  const profileRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (profileId) profileRef.current?.focus();
+  }, [profileId]);
   const [showCards, setShowCards] = useState(false);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [sectionFilter, setSectionFilter] = useState('');
   const correctionRetry = useRef<{ body: string; key: string } | undefined>(undefined);
   const [importSection, setImportSection] = useState('');
   const [importRows, setImportRows] = useState<OfficeStudentCsvRow[]>([]);
@@ -239,67 +247,88 @@ export function BasicOfficeStudents(): ReactElement {
       setRevision((x) => x + 1);
     }
   }
+  const profile = list?.students.find((s) => s.rosterId === profileId);
+  const visibleStudents = (list?.students ?? []).filter(
+    (s) => !sectionFilter || s.section === sectionFilter,
+  );
   return (
     <section className="operator-register" aria-label="শিক্ষার্থী নিবন্ধন" lang="bn">
-      <h2>শিক্ষার্থী নিবন্ধন</h2>
-      <button type="button" onClick={() => setShowCards((v) => !v)} aria-expanded={showCards}>
-        {showCards ? 'আইডি কার্ড বন্ধ করুন' : 'আইডি কার্ড ও ছবি'}
-      </button>
-      {showCards && list ? <BasicStudentCards sections={list.sections} /> : null}
-      <form onSubmit={(event) => void register(event)}>
-        <fieldset disabled={pending || !list || list.sections.length === 0}>
-          <legend>নতুন শিক্ষার্থী</legend>
-          <label>
-            শিক্ষার্থী নম্বর
-            <input
-              name="studentNumber"
-              pattern={'[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}'}
-              maxLength={40}
-              required
-            />
-          </label>
-          <label>
-            নাম
-            <input name="givenName" maxLength={120} required />
-          </label>
-          <label>
-            পদবি (ঐচ্ছিক)
-            <input name="familyName" maxLength={120} />
-          </label>
-          <label>
-            অভিভাবকের নাম
-            <input name="guardianName" maxLength={180} required />
-          </label>
-          <label>
-            অভিভাবকের ফোন
-            <input name="phone" type="tel" maxLength={17} required />
-          </label>
-          <label>
-            শ্রেণি-শাখা
-            <select name="sectionId" required defaultValue="">
-              <option value="">নির্বাচন করুন</option>
-              {list?.sections.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label} — {s.year}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            রোল
-            <input name="roll" type="number" min={1} max={2147483647} step={1} required />
-          </label>
-          <label>
-            ভর্তির তারিখ
-            <input name="admissionDate" type="date" defaultValue={today()} max={today()} required />
-          </label>
-          <label>
-            জন্মতারিখ (ঐচ্ছিক)
-            <input name="birthDate" type="date" max={today()} />
-          </label>
-          <button type="submit">{pending ? 'সংরক্ষণ হচ্ছে…' : 'নিবন্ধন করুন'}</button>
-        </fieldset>
-      </form>
+      <h2>শিক্ষার্থী তালিকা</h2>
+      <div className="management-student-actions">
+        <button
+          type="button"
+          aria-expanded={showRegistration}
+          onClick={() => setShowRegistration((v) => !v)}
+        >
+          + নতুন শিক্ষার্থী
+        </button>
+        <button type="button" onClick={() => setShowCards((v) => !v)} aria-expanded={showCards}>
+          {showCards ? 'আইডি কার্ড বন্ধ করুন' : 'আইডি কার্ড ও ছবি'}
+        </button>
+      </div>
+      <p role="status">{message || loadError}</p>
+      <div hidden={!showRegistration}>
+        <form onSubmit={(event) => void register(event)}>
+          <fieldset disabled={pending || !list || list.sections.length === 0}>
+            <legend>নতুন শিক্ষার্থী</legend>
+            <label>
+              শিক্ষার্থী নম্বর
+              <input
+                name="studentNumber"
+                pattern={'[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}'}
+                maxLength={40}
+                required
+              />
+            </label>
+            <label>
+              নাম
+              <input name="givenName" maxLength={120} required />
+            </label>
+            <label>
+              পদবি (ঐচ্ছিক)
+              <input name="familyName" maxLength={120} />
+            </label>
+            <label>
+              অভিভাবকের নাম
+              <input name="guardianName" maxLength={180} required />
+            </label>
+            <label>
+              অভিভাবকের ফোন
+              <input name="phone" type="tel" maxLength={17} required />
+            </label>
+            <label>
+              শ্রেণি-শাখা
+              <select name="sectionId" required defaultValue="">
+                <option value="">নির্বাচন করুন</option>
+                {list?.sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label} — {s.year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              রোল
+              <input name="roll" type="number" min={1} max={2147483647} step={1} required />
+            </label>
+            <label>
+              ভর্তির তারিখ
+              <input
+                name="admissionDate"
+                type="date"
+                defaultValue={today()}
+                max={today()}
+                required
+              />
+            </label>
+            <label>
+              জন্মতারিখ (ঐচ্ছিক)
+              <input name="birthDate" type="date" max={today()} />
+            </label>
+            <button type="submit">{pending ? 'সংরক্ষণ হচ্ছে…' : 'নিবন্ধন করুন'}</button>
+          </fieldset>
+        </form>
+      </div>
       {list?.sections.length === 0 ? <p>প্রথমে অনুমোদিত শ্রেণি-শাখা সেটআপ করুন।</p> : null}
       <details>
         <summary>CSV দিয়ে শিক্ষার্থী আমদানি</summary>
@@ -365,6 +394,8 @@ export function BasicOfficeStudents(): ReactElement {
           ) : null}
         </fieldset>
       </details>
+
+      {showCards && list ? <BasicStudentCards sections={list.sections} /> : null}
       {selected ? (
         <form key={selected.id + selected.version} onSubmit={(event) => void correct(event)}>
           <fieldset disabled={pending}>
@@ -433,8 +464,7 @@ export function BasicOfficeStudents(): ReactElement {
           </fieldset>
         </form>
       ) : null}
-      <p role="status">{message || loadError}</p>
-      <h2>শিক্ষার্থী তালিকা</h2>
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -447,13 +477,22 @@ export function BasicOfficeStudents(): ReactElement {
           <input value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} />
         </label>
         <button type="submit">খুঁজুন / রিফ্রেশ</button>
+        <label>
+          লোড করা তালিকার শ্রেণি
+          <select value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)}>
+            <option value="">সব</option>
+            {[...new Set(list?.students.map((s) => s.section) ?? [])].sort().map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
       </form>
       {list ? (
         <ReportCsv
           name="students"
           rows={[
             ['Student number', 'Name', 'Section', 'Roll', 'Admission date'],
-            ...list.students.map((s) => [
+            ...visibleStudents.map((s) => [
               s.studentNumber,
               [s.givenName, s.familyName].filter(Boolean).join(' '),
               s.section,
@@ -463,27 +502,98 @@ export function BasicOfficeStudents(): ReactElement {
           ]}
         />
       ) : null}
-      <div className="operator-register__table" tabIndex={0}>
+      {!list && !loadError ? <p role="status">তালিকা লোড হচ্ছে…</p> : null}
+      {list && visibleStudents.length === 0 ? (
+        <p role="status">কোনো শিক্ষার্থী পাওয়া যায়নি।</p>
+      ) : null}
+      {profile ? (
+        <section
+          className="management-profile"
+          ref={profileRef}
+          tabIndex={-1}
+          aria-label="শিক্ষার্থীর প্রোফাইল"
+        >
+          <header>
+            <div>
+              <h3>
+                {profile.givenName} {profile.familyName}
+              </h3>
+              <p>
+                {profile.studentNumber ?? 'নম্বর নেই'} · {profile.section} · রোল{' '}
+                {profile.roll ?? '—'}
+              </p>
+            </div>
+            <button type="button" onClick={() => setProfileId(undefined)}>
+              বন্ধ করুন
+            </button>
+          </header>
+          <dl>
+            <div>
+              <dt>অভিভাবক</dt>
+              <dd>{profile.guardianName || '—'}</dd>
+            </div>
+            <div>
+              <dt>ফোন</dt>
+              <dd>{profile.phone || '—'}</dd>
+            </div>
+            <div>
+              <dt>জন্মতারিখ</dt>
+              <dd>{profile.birthDate ?? '—'}</dd>
+            </div>
+            <div>
+              <dt>ভর্তির তারিখ</dt>
+              <dd>{profile.admissionDate}</dd>
+            </div>
+          </dl>
+          {profile.editable ? (
+            <button
+              type="button"
+              disabled={pending || !!selected}
+              onClick={() => {
+                setSelected(profile);
+                setProfileId(undefined);
+              }}
+            >
+              তথ্য সংশোধন
+            </button>
+          ) : null}
+          <ManagementStudentHistory key={profile.id} studentId={profile.id} />
+        </section>
+      ) : null}
+      {list ? (
+        <p className="management-list-count">
+          লোড করা রেকর্ড: {list.students.length} · প্রদর্শিত: {visibleStudents.length}
+          {list.students.length >= 100
+            ? ' · সর্বোচ্চ ১০০ রেকর্ড, নির্দিষ্ট শিক্ষার্থী খুঁজুন।'
+            : ''}
+        </p>
+      ) : null}
+      <div className="operator-register__table management-student-list" tabIndex={0}>
         <table>
           <thead>
             <tr>
               {['নম্বর', 'নাম', 'শ্রেণি-শাখা', 'রোল', 'অভিভাবক', 'ফোন', 'সংশোধন'].map((h) => (
-                <th key={h}>{h}</th>
+                <th key={h} scope="col">
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {list?.students.map((s) => (
+            {visibleStudents.map((s) => (
               <tr key={s.rosterId}>
-                <td>{s.studentNumber}</td>
-                <td>
+                <td data-field="নম্বর">{s.studentNumber}</td>
+                <td data-field="নাম">
                   {s.givenName} {s.familyName}
                 </td>
-                <td>{s.section}</td>
-                <td>{s.roll}</td>
-                <td>{s.guardianName}</td>
-                <td>{s.phone}</td>
+                <td data-field="শ্রেণি-শাখা">{s.section}</td>
+                <td data-field="রোল">{s.roll}</td>
+                <td data-field="অভিভাবক">{s.guardianName}</td>
+                <td data-field="ফোন">{s.phone}</td>
                 <td>
+                  <button type="button" onClick={() => setProfileId(s.rosterId)}>
+                    প্রোফাইল
+                  </button>
                   <button
                     type="button"
                     disabled={pending || !!selected || !s.editable}

@@ -60,3 +60,20 @@ describe('Production Basic V1 role navigation', () => {
     expect(html).toContain('পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র');
   });
 });
+
+describe('specialist navigation across Basic and operator routes', () => {
+  it('keeps cashier and fee navigation reachable from finance expense and staff attendance', () => {
+    const w = workspace('finance', [
+      'billing.payment.verify',
+      'billing.expense.write',
+      'hr.attendance.manage',
+    ]);
+    for (const path of ['/finance/expenses', '/finance/staff-attendance']) {
+      const html = renderToStaticMarkup(<ProductionBasicPortal workspace={w} path={path} />);
+      expect(html).toContain('/finance/cashier');
+      expect(html).toContain('/finance/expenses');
+      expect(html).toContain('/finance/staff-attendance');
+      expect(html).not.toContain('/finance/reconciliation');
+    }
+  });
+});

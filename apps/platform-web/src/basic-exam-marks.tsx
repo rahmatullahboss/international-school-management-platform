@@ -460,79 +460,106 @@ export function BasicExamMarks(): ReactElement {
                       ]}
                     />
                   ) : null}
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>রোল</th>
-                        <th>নাম</th>
-                        <th>নম্বর (পূর্ণমান {current.maxMarks})</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {current.rows.map((r) => (
-                        <tr key={r.studentId}>
-                          <td>{r.roll}</td>
-                          <td>{r.name}</td>
-                          <td>
-                            {current.canWrite && !detail.final ? (
-                              <>
-                                <input
-                                  aria-label={r.name + ' নম্বর'}
-                                  inputMode="decimal"
-                                  value={
-                                    values[r.studentId] === 'absent'
-                                      ? ''
-                                      : (values[r.studentId] ?? '')
-                                  }
-                                  disabled={
-                                    busy || !!retry.current || values[r.studentId] === 'absent'
-                                  }
-                                  onChange={(e) =>
-                                    setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
-                                  }
-                                />
-                                <label>
+                  <p className="management-marks-progress" role="status">
+                    মোট {current.rows.length} ·{' '}
+                    {detail.final || !current.canWrite ? 'সংরক্ষিত' : 'পূরণ হয়েছে'}{' '}
+                    {
+                      current.rows.filter((r) =>
+                        detail.final || !current.canWrite
+                          ? r.state !== null
+                          : (values[r.studentId] ?? '') !== '',
+                      ).length
+                    }
+                  </p>
+                  <div className="operator-register__table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>রোল</th>
+                          <th>নাম</th>
+                          <th>নম্বর (পূর্ণমান {current.maxMarks})</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {current.rows.map((r) => (
+                          <tr key={r.studentId}>
+                            <td>{r.roll}</td>
+                            <td>{r.name}</td>
+                            <td>
+                              {current.canWrite && !detail.final ? (
+                                <>
                                   <input
-                                    type="checkbox"
-                                    checked={values[r.studentId] === 'absent'}
-                                    disabled={busy || !!retry.current}
+                                    aria-label={r.name + ' নম্বর'}
+                                    data-mark-input="true"
+                                    onKeyDown={(e) => {
+                                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                                      e.preventDefault();
+                                      const inputs = Array.from(
+                                        e.currentTarget
+                                          .closest('table')
+                                          ?.querySelectorAll<HTMLInputElement>(
+                                            'input[data-mark-input]:not(:disabled)',
+                                          ) ?? [],
+                                      );
+                                      const index = inputs.indexOf(e.currentTarget);
+                                      inputs[index + 1]?.focus();
+                                    }}
+                                    inputMode="decimal"
+                                    value={
+                                      values[r.studentId] === 'absent'
+                                        ? ''
+                                        : (values[r.studentId] ?? '')
+                                    }
+                                    disabled={
+                                      busy || !!retry.current || values[r.studentId] === 'absent'
+                                    }
                                     onChange={(e) =>
-                                      setValues((v) => ({
-                                        ...v,
-                                        [r.studentId]: e.target.checked ? 'absent' : '',
-                                      }))
+                                      setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
                                     }
                                   />
-                                  অনুপস্থিত
-                                </label>
-                              </>
-                            ) : r.state === 'missing' ? (
-                              'অনুপস্থিত'
-                            ) : (
-                              (r.score ?? 'বাকি')
-                            )}
-                            {detail.final &&
-                            current.canWrite &&
-                            r.resultVersion &&
-                            !detail.corrections?.some(
-                              (c) =>
-                                c.subjectId === current.id &&
-                                c.studentId === r.studentId &&
-                                c.status === 'pending',
-                            ) ? (
-                              <button
-                                type="button"
-                                disabled={busy || !!retry.current}
-                                onClick={() => setCorrection(r)}
-                              >
-                                সংশোধন অনুরোধ
-                              </button>
-                            ) : null}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={values[r.studentId] === 'absent'}
+                                      disabled={busy || !!retry.current}
+                                      onChange={(e) =>
+                                        setValues((v) => ({
+                                          ...v,
+                                          [r.studentId]: e.target.checked ? 'absent' : '',
+                                        }))
+                                      }
+                                    />
+                                    অনুপস্থিত
+                                  </label>
+                                </>
+                              ) : r.state === 'missing' ? (
+                                'অনুপস্থিত'
+                              ) : (
+                                (r.score ?? 'বাকি')
+                              )}
+                              {detail.final &&
+                              current.canWrite &&
+                              r.resultVersion &&
+                              !detail.corrections?.some(
+                                (c) =>
+                                  c.subjectId === current.id &&
+                                  c.studentId === r.studentId &&
+                                  c.status === 'pending',
+                              ) ? (
+                                <button
+                                  type="button"
+                                  disabled={busy || !!retry.current}
+                                  onClick={() => setCorrection(r)}
+                                >
+                                  সংশোধন অনুরোধ
+                                </button>
+                              ) : null}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   {current.canWrite && !detail.final ? (
                     <button type="button" disabled={busy || !!retry.current} onClick={save}>
                       নম্বর সংরক্ষণ

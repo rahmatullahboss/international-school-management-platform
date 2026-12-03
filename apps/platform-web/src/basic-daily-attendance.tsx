@@ -340,23 +340,37 @@ export function BasicDailyAttendance(): ReactElement {
                     <td>{s.name}</td>
                     <td>
                       {editable ? (
-                        <select
+                        <div
+                          className="management-attendance-options"
+                          role="group"
                           aria-label={s.name + ' হাজিরা'}
-                          disabled={pending}
-                          value={marks[s.studentId] ?? ''}
-                          onChange={(e) => {
-                            const value = e.target.value as Mark | '';
-                            setMarks((m) => ({ ...m, [s.studentId]: value || undefined }));
-                            setDirty(true);
-                          }}
                         >
-                          <option value="">চিহ্নিত হয়নি</option>
                           {Object.entries(labels).map(([value, label]) => (
-                            <option key={value} value={value}>
+                            <button
+                              key={value}
+                              type="button"
+                              disabled={pending}
+                              aria-pressed={marks[s.studentId] === value}
+                              onClick={() => {
+                                setMarks((m) => ({ ...m, [s.studentId]: value as Mark }));
+                                setDirty(true);
+                              }}
+                            >
                               {label}
-                            </option>
+                            </button>
                           ))}
-                        </select>
+                          <button
+                            type="button"
+                            disabled={pending}
+                            aria-pressed={!marks[s.studentId]}
+                            onClick={() => {
+                              setMarks((m) => ({ ...m, [s.studentId]: undefined }));
+                              setDirty(true);
+                            }}
+                          >
+                            চিহ্নিত হয়নি
+                          </button>
+                        </div>
                       ) : s.mark ? (
                         labels[s.mark]
                       ) : (

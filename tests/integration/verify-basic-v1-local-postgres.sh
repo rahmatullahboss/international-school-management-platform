@@ -130,6 +130,8 @@ case "${1:-all}" in
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-device-adapter.sql
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020023_BASIC-23_fiscal_period.sql
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-fiscal-period.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020024_BASIC-24_management_reads.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-management-reads.sql
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
                   bash tests/integration/verify-basic-v1-populated-recovery.sh

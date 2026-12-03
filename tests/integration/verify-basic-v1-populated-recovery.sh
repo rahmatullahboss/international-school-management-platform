@@ -44,7 +44,7 @@ restore_once(){
  [[ "$restored_sha" == "$source_sha" ]] || { echo "Recovery fingerprint differs: source=$source_sha restored=$restored_sha" >&2;exit 1; }
  target_psql -d basic_v1_restored <<'SQL' >/dev/null
 DO $contract$ BEGIN
- IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%')<>23 THEN RAISE EXCEPTION 'BASIC migration receipts'; END IF;
+ IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%')<>24 THEN RAISE EXCEPTION 'BASIC migration receipts'; END IF;
  IF (SELECT count(*) FROM integration_core.basic_private_image)<>2 OR (SELECT count(*) FROM academics.basic_exam_candidate)<>3 OR (SELECT count(*) FROM academics.basic_exam_question WHERE finalized_by IS NOT NULL)<>1 THEN RAISE EXCEPTION 'Populated print/photo recovery'; END IF;
  IF (SELECT count(*) FROM attendance.attendance_amendment)<>1 THEN RAISE EXCEPTION 'Attendance correction recovery'; END IF;
  IF has_table_privilege('app_production_runtime','integration_core.basic_private_image','SELECT') OR has_table_privilege('app_production_runtime','academics.basic_exam_question','SELECT') THEN RAISE EXCEPTION 'Private ACL recovery'; END IF;

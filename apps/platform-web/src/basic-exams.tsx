@@ -200,6 +200,7 @@ export function BasicExams(): ReactElement {
   const { brand, error: brandError } = usePrintBrand();
   const [list, setList] = useState<ExamList>();
   const [examId, setExamId] = useState('');
+  const [stage, setStage] = useState<'routine' | 'candidates' | 'questions'>('routine');
   const [detail, setDetail] = useState<ExamDetail>();
   const [subjectId, setSubjectId] = useState('');
   const [paper, setPaper] = useState<Paper>();
@@ -214,6 +215,16 @@ export function BasicExams(): ReactElement {
   const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
   const subject = detail?.subjects.find((s) => s.id === subjectId);
   const dirty = paper !== undefined && body !== paper.body;
+  const stages = [
+    { key: 'routine', label: '১. বিষয় ও রুটিন', allowed: true },
+    {
+      key: 'candidates',
+      label: '২. পরীক্ষার্থী ও প্রবেশপত্র',
+      allowed: detail?.state === 'draft' ? list?.canApprove : list?.canManage || list?.canApprove,
+    },
+    { key: 'questions', label: '৩. প্রশ্নপত্র', allowed: list?.canApprove || list?.canWrite },
+  ] as const;
+  const visibleStage = stages.some((s) => s.key === stage && s.allowed) ? stage : 'routine';
   useEffect(() => {
     const ctrl = new AbortController();
     void read<ExamList>({ view: 'list' }, ctrl.signal)
@@ -388,6 +399,7 @@ export function BasicExams(): ReactElement {
             const v = e.target.value;
             navigate(() => {
               setSubjectId('');
+              setStage('routine');
               setExamId(v);
             });
           }}
@@ -415,265 +427,298 @@ export function BasicExams(): ReactElement {
           <p>
             {detail.state === 'published' ? 'অনুমোদিত' : 'খসড়া'} · সংস্করণ {detail.version}
           </p>
-          {list?.canManage && detail.state === 'draft' ? (
-            <details>
-              <summary>বিষয় ও রুটিন নির্ধারণ</summary>
-              <form onSubmit={addSubject}>
-                <label>
-                  বিষয়
-                  <select name="courseId" required>
-                    <option value="">নির্বাচন করুন</option>
-                    {detail.courses.map((c) => (
-                      <option value={c.id} key={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  বরাদ্দপ্রাপ্ত শিক্ষক
-                  <select name="teacherId" required>
-                    <option value="">নির্বাচন করুন</option>
-                    {detail.teachers.map((t) => (
-                      <option value={t.id} key={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  তারিখ
-                  <input type="date" name="date" defaultValue={list.date} required />
-                </label>
-                <label>
-                  শুরু
-                  <input type="time" name="startsAt" required />
-                </label>
-                <label>
-                  শেষ
-                  <input type="time" name="endsAt" required />
-                </label>
-                <label>
-                  পূর্ণমান
-                  <input
-                    type="number"
-                    name="maxMarks"
-                    min={1}
-                    max={1000}
-                    defaultValue={100}
-                    required
-                  />
-                </label>
-                <button disabled={pending || dirty}>বিষয় সংরক্ষণ</button>
-              </form>
-            </details>
-          ) : null}
-          <div className="operator-register__table">
-            <ExamRoutine subjects={detail.subjects} />
-          </div>
-          {detail.state === 'published' && (list?.canManage || list?.canApprove) ? (
-            <button type="button" disabled={pending} onClick={() => print('routine')}>
-              রুটিন প্রিন্ট / PDF
-            </button>
-          ) : null}
-          {detail.state === 'draft' && list?.canApprove ? (
-            <section>
-              <h3>পরীক্ষার্থী অনুমোদন</h3>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() =>
-                  setCandidateIds(
-                    detail.roster
-                      .filter((c) => c.studentNumber && c.name && c.roll !== null)
-                      .map((c) => c.studentId),
-                  )
-                }
-              >
-                সম্পূর্ণ তথ্যসহ সবাই নির্বাচন
-              </button>
-              <div className="operator-register__table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>নির্বাচন</th>
-                      <th>রোল</th>
-                      <th>নাম</th>
-                      <th>আইডি</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.roster.map((c) => (
-                      <tr key={c.studentId}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={candidateIds.includes(c.studentId)}
-                            aria-label={c.name + ' নির্বাচন'}
-                            disabled={pending || !c.studentNumber || !c.name || c.roll === null}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setCandidateIds((v) =>
-                                checked
-                                  ? [...v, c.studentId]
-                                  : v.filter((id) => id !== c.studentId),
-                              );
-                            }}
-                          />
-                        </td>
-                        <td>{c.roll ?? '—'}</td>
-                        <td>{c.name}</td>
-                        <td>{c.studentNumber ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>নির্বাচিত {candidateIds.length} জন। প্রকাশের পর এই তালিকা ও রুটিন স্থির থাকবে।</p>
-              <button
-                type="button"
-                disabled={
-                  pending || dirty || candidateIds.length === 0 || detail.subjects.length === 0
-                }
-                onClick={() => {
-                  if (window.confirm('এই পরীক্ষার্থী তালিকা ও রুটিন অনুমোদন করবেন?'))
-                    send('publish', { examId, version: detail.version, studentIds: candidateIds });
-                }}
-              >
-                অনুমোদন ও রুটিন প্রকাশ
-              </button>
-            </section>
-          ) : null}
-          {detail.state === 'published' && (list?.canManage || list?.canApprove) ? (
-            <section>
-              <h3>অনুমোদিত প্রবেশপত্র</h3>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => setPrintIds(detail.candidates.map((c) => c.studentId))}
-              >
-                সবাই নির্বাচন
-              </button>
-              <div className="operator-register__table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>প্রিন্ট</th>
-                      <th>রোল</th>
-                      <th>নাম</th>
-                      <th>আইডি</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detail.candidates.map((c) => (
-                      <tr key={c.studentId}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={printIds.includes(c.studentId)}
-                            aria-label={c.name + ' প্রবেশপত্র'}
-                            onChange={(e) => {
-                              const checked = e.target.checked;
-                              setPrintIds((v) =>
-                                checked
-                                  ? [...v, c.studentId]
-                                  : v.filter((id) => id !== c.studentId),
-                              );
-                            }}
-                          />
-                        </td>
-                        <td>{c.roll}</td>
-                        <td>{c.name}</td>
-                        <td>{c.studentNumber}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <button
-                type="button"
-                disabled={pending || printIds.length === 0}
-                onClick={() => print('admit')}
-              >
-                নির্বাচিত প্রবেশপত্র প্রিন্ট / PDF ({printIds.length})
-              </button>
-            </section>
-          ) : null}
-          {list?.canApprove || list?.canWrite ? (
-            <section className="basic-question-editor">
-              <h3>প্রশ্নপত্র</h3>
-              <label>
-                বিষয়
-                <select
-                  value={subjectId}
+          <nav className="management-work-tabs" aria-label="পরীক্ষার ধাপ">
+            {stages
+              .filter((s) => s.allowed)
+              .map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  aria-pressed={visibleStage === s.key}
                   disabled={pending}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    navigate(() => setSubjectId(v));
-                  }}
+                  onClick={() => setStage(s.key)}
                 >
-                  <option value="">নির্বাচন করুন</option>
-                  {detail.subjects
-                    .filter((s) => list.canApprove || s.canWrite)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ·{' '}
-                        {s.questionFinal ? 'চূড়ান্ত' : s.questionVersion ? 'খসড়া' : 'শুরু হয়নি'}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {paper && subject && paper.subjectId === subject.id ? (
-                <>
-                  <p>
-                    সংস্করণ {paper.version} · {paper.final ? 'চূড়ান্ত' : 'খসড়া'}
-                  </p>
+                  {s.label}
+                </button>
+              ))}
+          </nav>
+          <div className="management-work-panel" hidden={visibleStage !== 'routine'}>
+            {list?.canManage && detail.state === 'draft' ? (
+              <details>
+                <summary>বিষয় ও রুটিন নির্ধারণ</summary>
+                <form onSubmit={addSubject}>
                   <label>
-                    প্রশ্নের লেখা
-                    <textarea
-                      value={body}
-                      onChange={(e) => setBody(e.target.value)}
-                      rows={14}
-                      maxLength={24000}
-                      readOnly={paper.final || !subject.canWrite || pending}
+                    বিষয়
+                    <select name="courseId" required>
+                      <option value="">নির্বাচন করুন</option>
+                      {detail.courses.map((c) => (
+                        <option value={c.id} key={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    বরাদ্দপ্রাপ্ত শিক্ষক
+                    <select name="teacherId" required>
+                      <option value="">নির্বাচন করুন</option>
+                      {detail.teachers.map((t) => (
+                        <option value={t.id} key={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    তারিখ
+                    <input type="date" name="date" defaultValue={list.date} required />
+                  </label>
+                  <label>
+                    শুরু
+                    <input type="time" name="startsAt" required />
+                  </label>
+                  <label>
+                    শেষ
+                    <input type="time" name="endsAt" required />
+                  </label>
+                  <label>
+                    পূর্ণমান
+                    <input
+                      type="number"
+                      name="maxMarks"
+                      min={1}
+                      max={1000}
+                      defaultValue={100}
+                      required
                     />
                   </label>
-                  {subject.canWrite && !paper.final ? (
-                    <button
-                      type="button"
-                      disabled={pending || !dirty || !body.trim()}
-                      onClick={() =>
-                        send('question-save', { examId, subjectId, version: paper.version, body })
-                      }
-                    >
-                      খসড়া সংরক্ষণ
-                    </button>
-                  ) : null}
-                  {list.canApprove &&
-                  !paper.own &&
-                  !paper.final &&
-                  paper.version > 0 &&
-                  detail.state === 'published' ? (
-                    <button
-                      type="button"
-                      disabled={pending || dirty}
-                      onClick={() => {
-                        if (window.confirm('এই সংস্করণ চূড়ান্ত করবেন? এরপর পরিবর্তন করা যাবে না।'))
-                          send('question-finalize', { examId, subjectId, version: paper.version });
-                      }}
-                    >
-                      চূড়ান্ত অনুমোদন
-                    </button>
-                  ) : null}
-                  {paper.final ? (
-                    <button type="button" disabled={pending} onClick={() => print('question')}>
-                      চূড়ান্ত প্রশ্নপত্র প্রিন্ট / PDF
-                    </button>
-                  ) : null}
-                </>
-              ) : null}
-            </section>
-          ) : null}
+                  <button disabled={pending || dirty}>বিষয় সংরক্ষণ</button>
+                </form>
+              </details>
+            ) : null}
+            <div className="operator-register__table">
+              <ExamRoutine subjects={detail.subjects} />
+            </div>
+            {detail.state === 'published' && (list?.canManage || list?.canApprove) ? (
+              <button type="button" disabled={pending} onClick={() => print('routine')}>
+                রুটিন প্রিন্ট / PDF
+              </button>
+            ) : null}
+          </div>
+          <div className="management-work-panel" hidden={visibleStage !== 'candidates'}>
+            {detail.state === 'draft' && list?.canApprove ? (
+              <section>
+                <h3>পরীক্ষার্থী অনুমোদন</h3>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    setCandidateIds(
+                      detail.roster
+                        .filter((c) => c.studentNumber && c.name && c.roll !== null)
+                        .map((c) => c.studentId),
+                    )
+                  }
+                >
+                  সম্পূর্ণ তথ্যসহ সবাই নির্বাচন
+                </button>
+                <div className="operator-register__table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>নির্বাচন</th>
+                        <th>রোল</th>
+                        <th>নাম</th>
+                        <th>আইডি</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.roster.map((c) => (
+                        <tr key={c.studentId}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={candidateIds.includes(c.studentId)}
+                              aria-label={c.name + ' নির্বাচন'}
+                              disabled={pending || !c.studentNumber || !c.name || c.roll === null}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setCandidateIds((v) =>
+                                  checked
+                                    ? [...v, c.studentId]
+                                    : v.filter((id) => id !== c.studentId),
+                                );
+                              }}
+                            />
+                          </td>
+                          <td>{c.roll ?? '—'}</td>
+                          <td>{c.name}</td>
+                          <td>{c.studentNumber ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p>
+                  নির্বাচিত {candidateIds.length} জন। প্রকাশের পর এই তালিকা ও রুটিন স্থির থাকবে।
+                </p>
+                <button
+                  type="button"
+                  disabled={
+                    pending || dirty || candidateIds.length === 0 || detail.subjects.length === 0
+                  }
+                  onClick={() => {
+                    if (window.confirm('এই পরীক্ষার্থী তালিকা ও রুটিন অনুমোদন করবেন?'))
+                      send('publish', {
+                        examId,
+                        version: detail.version,
+                        studentIds: candidateIds,
+                      });
+                  }}
+                >
+                  অনুমোদন ও রুটিন প্রকাশ
+                </button>
+              </section>
+            ) : null}
+            {detail.state === 'published' && (list?.canManage || list?.canApprove) ? (
+              <section>
+                <h3>অনুমোদিত প্রবেশপত্র</h3>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setPrintIds(detail.candidates.map((c) => c.studentId))}
+                >
+                  সবাই নির্বাচন
+                </button>
+                <div className="operator-register__table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>প্রিন্ট</th>
+                        <th>রোল</th>
+                        <th>নাম</th>
+                        <th>আইডি</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.candidates.map((c) => (
+                        <tr key={c.studentId}>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={printIds.includes(c.studentId)}
+                              aria-label={c.name + ' প্রবেশপত্র'}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setPrintIds((v) =>
+                                  checked
+                                    ? [...v, c.studentId]
+                                    : v.filter((id) => id !== c.studentId),
+                                );
+                              }}
+                            />
+                          </td>
+                          <td>{c.roll}</td>
+                          <td>{c.name}</td>
+                          <td>{c.studentNumber}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <button
+                  type="button"
+                  disabled={pending || printIds.length === 0}
+                  onClick={() => print('admit')}
+                >
+                  নির্বাচিত প্রবেশপত্র প্রিন্ট / PDF ({printIds.length})
+                </button>
+              </section>
+            ) : null}
+          </div>
+          <div className="management-work-panel" hidden={visibleStage !== 'questions'}>
+            {list?.canApprove || list?.canWrite ? (
+              <section className="basic-question-editor">
+                <h3>প্রশ্নপত্র</h3>
+                <label>
+                  বিষয়
+                  <select
+                    value={subjectId}
+                    disabled={pending}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      navigate(() => setSubjectId(v));
+                    }}
+                  >
+                    <option value="">নির্বাচন করুন</option>
+                    {detail.subjects
+                      .filter((s) => list.canApprove || s.canWrite)
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ·{' '}
+                          {s.questionFinal ? 'চূড়ান্ত' : s.questionVersion ? 'খসড়া' : 'শুরু হয়নি'}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                {paper && subject && paper.subjectId === subject.id ? (
+                  <>
+                    <p>
+                      সংস্করণ {paper.version} · {paper.final ? 'চূড়ান্ত' : 'খসড়া'}
+                    </p>
+                    <label>
+                      প্রশ্নের লেখা
+                      <textarea
+                        value={body}
+                        onChange={(e) => setBody(e.target.value)}
+                        rows={14}
+                        maxLength={24000}
+                        readOnly={paper.final || !subject.canWrite || pending}
+                      />
+                    </label>
+                    {subject.canWrite && !paper.final ? (
+                      <button
+                        type="button"
+                        disabled={pending || !dirty || !body.trim()}
+                        onClick={() =>
+                          send('question-save', { examId, subjectId, version: paper.version, body })
+                        }
+                      >
+                        খসড়া সংরক্ষণ
+                      </button>
+                    ) : null}
+                    {list.canApprove &&
+                    !paper.own &&
+                    !paper.final &&
+                    paper.version > 0 &&
+                    detail.state === 'published' ? (
+                      <button
+                        type="button"
+                        disabled={pending || dirty}
+                        onClick={() => {
+                          if (
+                            window.confirm('এই সংস্করণ চূড়ান্ত করবেন? এরপর পরিবর্তন করা যাবে না।')
+                          )
+                            send('question-finalize', {
+                              examId,
+                              subjectId,
+                              version: paper.version,
+                            });
+                        }}
+                      >
+                        চূড়ান্ত অনুমোদন
+                      </button>
+                    ) : null}
+                    {paper.final ? (
+                      <button type="button" disabled={pending} onClick={() => print('question')}>
+                        চূড়ান্ত প্রশ্নপত্র প্রিন্ট / PDF
+                      </button>
+                    ) : null}
+                  </>
+                ) : null}
+              </section>
+            ) : null}
+          </div>
         </>
       ) : null}
       <p role="status">{message}</p>

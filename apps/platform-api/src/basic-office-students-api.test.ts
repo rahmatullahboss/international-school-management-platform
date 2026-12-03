@@ -47,8 +47,7 @@ describe('office registration HTTP contract', () => {
   });
   it('refuses absent database configuration', async () => {
     expect(
-      (await handleBasicOfficeStudents(request(payload), { ...env, DATABASE_URL: '' }))
-        ?.status,
+      (await handleBasicOfficeStudents(request(payload), { ...env, DATABASE_URL: '' }))?.status,
     ).toBe(503);
   });
   it('rejects cross-origin mutation', async () => {
@@ -77,5 +76,36 @@ describe('office registration HTTP contract', () => {
     expect(
       await handleBasicOfficeStudents(request(payload), { ...env, APP_ENV: 'staging' }),
     ).toBeUndefined();
+  });
+});
+
+describe('management read HTTP boundary', () => {
+  const endpoint = 'https://web.example.test/auth/v1/school/management-read';
+  it('requires authenticated database scope', async () => {
+    expect((await handleBasicOfficeStudents(new Request(endpoint), env))?.status).toBe(401);
+    expect(
+      (
+        await handleBasicOfficeStudents(
+          new Request(endpoint + '?studentId=' + payload.sectionId),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (await handleBasicOfficeStudents(new Request(endpoint), { ...env, DATABASE_URL: '' }))
+        ?.status,
+    ).toBe(503);
+  });
+  it('rejects all mutations and caller supplied scopes', async () => {
+    expect(
+      (await handleBasicOfficeStudents(new Request(endpoint, { method: 'POST' }), env))?.status,
+    ).toBe(405);
+    for (const q of [
+      '?tenantId=' + payload.sectionId,
+      '?campusId=' + payload.sectionId,
+      '?studentId=bad',
+      '?studentId=' + payload.sectionId + '&studentId=' + payload.sectionId,
+    ])
+      expect((await handleBasicOfficeStudents(new Request(endpoint + q), env))?.status).toBe(400);
   });
 });

@@ -477,18 +477,43 @@ describe('Signed browser requests through production Worker guards and isolated 
       expenseMinor: '15000',
     });
     expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('25000');
-    const salaryAccount = await good(a, 'finance/expenses', {action:'account', code:'QA-SALARY',name:'QA Salary'});
-    const salaryReq = {action:'salary-request',accountId:salaryAccount.id,staffId:'99300000-0000-4000-8000-000000000019',month,amountMinor:'10000',description:'QA monthly pay'};
-    const salary = await good(f,'finance/expenses',salaryReq);
-    expect((await request(f,'finance/expenses',salaryReq)).status).toBe(409);
-    await good(a,'finance/expenses',{action:'review',expenseId:salary.id,decision:'approve',reason:'Verified agreed pay'});
-    await good(f,'finance/expenses',{...payout,expenseId:salary.id});
-    expect((await good(f,'finance/expenses')).cashierSession.expectedMinor).toBe('15000');
-    await good(f,'finance/expenses',{action:'reverse-request',expenseId:expense.id,reason:'Supplier returned cash'});
-    await good(a,'finance/expenses',{action:'reverse-approve',expenseId:expense.id});
-    await good(f,'finance/expenses',{action:'reverse-settle',expenseId:expense.id,cashierSessionId:opened.cashierSessionId,confirmedCashReturned:true});
-    expect((await good(f,'finance/expenses')).cashierSession.expectedMinor).toBe('30000');
-    expect((await good(a,'finance/expenses')).totals.expenseMinor).toBe('10000');
+    const salaryAccount = await good(a, 'finance/expenses', {
+      action: 'account',
+      code: 'QA-SALARY',
+      name: 'QA Salary',
+    });
+    const salaryReq = {
+      action: 'salary-request',
+      accountId: salaryAccount.id,
+      staffId: '99300000-0000-4000-8000-000000000019',
+      month,
+      amountMinor: '10000',
+      description: 'QA monthly pay',
+    };
+    const salary = await good(f, 'finance/expenses', salaryReq);
+    expect((await request(f, 'finance/expenses', salaryReq)).status).toBe(409);
+    await good(a, 'finance/expenses', {
+      action: 'review',
+      expenseId: salary.id,
+      decision: 'approve',
+      reason: 'Verified agreed pay',
+    });
+    await good(f, 'finance/expenses', { ...payout, expenseId: salary.id });
+    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('15000');
+    await good(f, 'finance/expenses', {
+      action: 'reverse-request',
+      expenseId: expense.id,
+      reason: 'Supplier returned cash',
+    });
+    await good(a, 'finance/expenses', { action: 'reverse-approve', expenseId: expense.id });
+    await good(f, 'finance/expenses', {
+      action: 'reverse-settle',
+      expenseId: expense.id,
+      cashierSessionId: opened.cashierSessionId,
+      confirmedCashReturned: true,
+    });
+    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('30000');
+    expect((await good(a, 'finance/expenses')).totals.expenseMinor).toBe('10000');
     const staffRegister = await good(o, 'school/staff-attendance');
     const staffRow = staffRegister.rows.find((r: any) => r.number === 'QA-TEACHER');
     expect(staffRow.version).toBe('0');
@@ -642,28 +667,97 @@ describe('Signed browser requests through production Worker guards and isolated 
     expect(final.final).toBe(true);
     expect(Number(final.subjects[0].rows[0].score)).toBe(75.5);
     expect((await request(o, marksPath)).status).toBe(403);
-    const markCorrection = await good(t,'academics/marks',{action:'correct-request',examId:exam.examId,subjectId:subject.subjectId,studentId:student,version:final.subjects[0].rows[0].resultVersion,state:'scored',score:'80.25',reason:'Verified corrected mark'});
-    await good(a,'academics/marks',{action:'correct-decide',examId:exam.examId,requestId:markCorrection.requestId,decision:'approved',reason:'Checked original answer sheet'});
-    const correctedFinal = await good(a,marksPath);
+    const markCorrection = await good(t, 'academics/marks', {
+      action: 'correct-request',
+      examId: exam.examId,
+      subjectId: subject.subjectId,
+      studentId: student,
+      version: final.subjects[0].rows[0].resultVersion,
+      state: 'scored',
+      score: '80.25',
+      reason: 'Verified corrected mark',
+    });
+    await good(a, 'academics/marks', {
+      action: 'correct-decide',
+      examId: exam.examId,
+      requestId: markCorrection.requestId,
+      decision: 'approved',
+      reason: 'Checked original answer sheet',
+    });
+    const correctedFinal = await good(a, marksPath);
     expect(correctedFinal.final).toBe(true);
     expect(Number(correctedFinal.subjects[0].rows[0].score)).toBe(80.25);
+    // Preserve the earlier approval-only denial checks; grant the additional read
+    // permissions only for the combined management-profile scenario.
+    sql(
+      'INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES ' +
+        ['sis.office.register', 'billing.payment.verify']
+          .map((p) => '(' + [tenant, admin.role, p].map(quote).join(',') + ')')
+          .join(',') +
+        ' ON CONFLICT DO NOTHING;',
+    );
+    const snapshot = await good(a, 'school/management-read');
+    expect(snapshot.activeStudents).toBeGreaterThanOrEqual(1);
+    expect(BigInt(snapshot.dueMinor)).toBeGreaterThanOrEqual(60000n);
+    expect(snapshot.attendance.recorded).toBeGreaterThanOrEqual(1);
+    expect(snapshot.marksReview).toBe(0);
+    const history = await good(a, 'school/management-read?studentId=' + student);
+    expect(history.studentId).toBe(student);
+    expect(history.fees.some((v: any) => v.balance === '60000')).toBe(true);
+    expect(history.attendanceHistory.length).toBeGreaterThanOrEqual(1);
+    expect(history.results.some((v: any) => Number(v.score) === 80.25)).toBe(true);
+    expect(history.history.length).toBeGreaterThanOrEqual(1);
+    const officeHistory = await good(o, 'school/management-read?studentId=' + student);
+    expect(officeHistory.fees).toBeUndefined();
+    expect(officeHistory.results).toBeUndefined();
+    expect((await request(t, 'school/management-read')).status).toBe(403);
+    expect((await request(anon, 'school/management-read')).status).toBe(401);
+
     const routines = await good(t, 'academics/timetable');
     expect(routines.versions.length).toBeGreaterThanOrEqual(1);
     const routine = await good(t, 'academics/timetable?versionId=' + routines.versions[0].id);
     expect(routine.rows.length).toBeGreaterThanOrEqual(2);
     expect((await request(o, 'academics/timetable')).status).toBe(403);
-    const previousRoutine = (await good(a,'academics/timetable')).versions.find((v:any)=>v.id===routines.versions[0].id);
+    const previousRoutine = (await good(a, 'academics/timetable')).versions.find(
+      (v: any) => v.id === routines.versions[0].id,
+    );
     const nextDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+1;");
     const routineLine = routine.rows[0];
-    const newRoutine = await good(a,'academics/timetable',{action:'replace',termId:previousRoutine.termId,name:'HTTP future routine',startsOn:nextDay,endsOn:previousRoutine.endsOn,replaceId:previousRoutine.id,version:previousRoutine.version,reason:'Verified future timetable',lines:[{sectionId:routineLine.sectionId,courseId:routineLine.courseId,teacherId:routineLine.teacherId,weekday:new Date(nextDay+'T00:00:00Z').getUTCDay(),startsAt:'11:00',endsAt:'12:00'}]});
-    const updatedRoutines = await good(t,'academics/timetable');
-    expect(updatedRoutines.versions.find((v:any)=>v.id===previousRoutine.id).endsOn).toBe(day);
-    expect(updatedRoutines.versions.find((v:any)=>v.id===newRoutine.id).startsOn).toBe(nextDay);
-    const financeSetup = await good(a,'school/finance-setup');
-    const nextEnd = new Date(financeSetup.lastPeriod.endsOn+'T00:00:00Z');
-    nextEnd.setUTCDate(nextEnd.getUTCDate()+365);
-    const extended = await good(a,'school/finance-setup',{action:'extend-period',expectedLastPeriodId:financeSetup.lastPeriod.id,endsOn:nextEnd.toISOString().slice(0,10),reason:'Approved next fiscal period'});
-    expect((await good(a,'school/finance-setup')).lastPeriod.id).toBe(extended.id);
+    const newRoutine = await good(a, 'academics/timetable', {
+      action: 'replace',
+      termId: previousRoutine.termId,
+      name: 'HTTP future routine',
+      startsOn: nextDay,
+      endsOn: previousRoutine.endsOn,
+      replaceId: previousRoutine.id,
+      version: previousRoutine.version,
+      reason: 'Verified future timetable',
+      lines: [
+        {
+          sectionId: routineLine.sectionId,
+          courseId: routineLine.courseId,
+          teacherId: routineLine.teacherId,
+          weekday: new Date(nextDay + 'T00:00:00Z').getUTCDay(),
+          startsAt: '11:00',
+          endsAt: '12:00',
+        },
+      ],
+    });
+    const updatedRoutines = await good(t, 'academics/timetable');
+    expect(updatedRoutines.versions.find((v: any) => v.id === previousRoutine.id).endsOn).toBe(day);
+    expect(updatedRoutines.versions.find((v: any) => v.id === newRoutine.id).startsOn).toBe(
+      nextDay,
+    );
+    const financeSetup = await good(a, 'school/finance-setup');
+    const nextEnd = new Date(financeSetup.lastPeriod.endsOn + 'T00:00:00Z');
+    nextEnd.setUTCDate(nextEnd.getUTCDate() + 365);
+    const extended = await good(a, 'school/finance-setup', {
+      action: 'extend-period',
+      expectedLastPeriodId: financeSetup.lastPeriod.id,
+      endsOn: nextEnd.toISOString().slice(0, 10),
+      reason: 'Approved next fiscal period',
+    });
+    expect((await good(a, 'school/finance-setup')).lastPeriod.id).toBe(extended.id);
     await o.reload();
     expect((await good(o, 'office/students?search=HTTP-001')).students).toHaveLength(1);
     expect((await request(anon, question)).status).toBe(401);

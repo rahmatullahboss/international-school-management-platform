@@ -48,8 +48,8 @@ describe('ProductionOperatorPortal', () => {
       <ProductionOperatorPortal workspace={workspace} pathname={path} />,
     );
 
-    expect(markup).toContain('operator-entry');
-    expect(markup).toContain('Production workspace');
+    expect(markup).toContain(role === 'finance' ? 'management-shell' : 'operator-entry');
+    expect(markup).not.toContain('Ozzyl International Demo School');
     expect(markup).toContain(`<h1>${heading}</h1>`);
     expect(markup).toContain(command);
     expect(markup).toContain('Authority and data source');

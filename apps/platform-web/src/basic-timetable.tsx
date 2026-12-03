@@ -88,6 +88,73 @@ export function TimetableDocument({
     </section>
   );
 }
+export function TimetableWeek({ rows }: { rows: Row[] }): ReactElement {
+  const [section, setSection] = useState('');
+  const [teacher, setTeacher] = useState('');
+  const [day, setDay] = useState(new Date().getDay());
+  const sections = [...new Set(rows.map((r) => r.section))].sort();
+  const teachers = [...new Set(rows.map((r) => r.teacher))].sort();
+  const filtered = rows.filter(
+    (r) => (!section || r.section === section) && (!teacher || r.teacher === teacher),
+  );
+  return (
+    <section className="management-week" aria-label="সাপ্তাহিক রুটিন">
+      <h3>সাপ্তাহিক রুটিন</h3>
+      <div className="management-student-actions">
+        <label>
+          শ্রেণি ও শাখা
+          <select value={section} onChange={(e) => setSection(e.target.value)}>
+            <option value="">সব শ্রেণি</option>
+            {sections.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          শিক্ষক
+          <select value={teacher} onChange={(e) => setTeacher(e.target.value)}>
+            <option value="">সব শিক্ষক</option>
+            {teachers.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+        <label className="management-week-day">
+          দিন
+          <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
+            {weekdays.map((v, i) => (
+              <option key={v} value={i}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="management-week-grid">
+        {weekdays.map((name, i) => (
+          <section key={name} className={day === i ? 'is-selected' : ''}>
+            <h4>{name}</h4>
+            {filtered
+              .filter((r) => r.weekday === i)
+              .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+              .map((r, j) => (
+                <div className="management-week-period" key={j}>
+                  <small>
+                    {r.startsAt}–{r.endsAt}
+                  </small>
+                  <strong>{r.course}</strong>
+                  <span>
+                    {r.section} · {r.teacher}
+                  </span>
+                </div>
+              ))}
+            {!filtered.some((r) => r.weekday === i) ? <p>ক্লাস নেই</p> : null}
+          </section>
+        ))}
+      </div>
+    </section>
+  );
+}
 export function BasicTimetable(): ReactElement {
   const [data, setData] = useState<Listing>();
   const [term, setTerm] = useState('');
@@ -398,7 +465,7 @@ export function BasicTimetable(): ReactElement {
                     <input
                       name="endsOn"
                       type="date"
-                      defaultValue={replacement?.endsOn ?? ""}
+                      defaultValue={replacement?.endsOn ?? ''}
                       readOnly={!!replacement}
                       min={data.date > selectedTerm.startsOn ? data.date : selectedTerm.startsOn}
                       max={selectedTerm.endsOn}
@@ -469,6 +536,7 @@ export function BasicTimetable(): ReactElement {
           ]}
         />
       ) : null}
+      {rows ? <TimetableWeek key={selected} rows={rows} /> : null}
       {rows ? (
         <TimetableDocument
           rows={rows}
