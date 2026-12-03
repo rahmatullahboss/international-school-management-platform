@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './pilot.css';
 import './styles.css';
 import './school-login.css';
+import { NativeSchoolAccount } from './native-school-account.js';
 
 export const PRODUCTION_WEB_HOST = 'school.ozzyl.com';
 const LEGACY_PRODUCTION_WEB_HOST =
@@ -84,9 +85,14 @@ export async function resolveProductionWorkspace(): Promise<
   }
 }
 
-type LoginReadiness = 'checking' | 'ready' | 'unavailable';
+type LoginReadiness = 'checking' | 'ready' | 'native' | 'unavailable';
 async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness> {
   try {
+    const native = await fetch('/auth/v1/native/readiness', { cache: 'no-store', credentials: 'include', signal });
+    if (native.ok) {
+      const value: unknown = await native.json();
+      if (isRecord(value) && value.schemaVersion === 1 && value.ready === true) return 'native';
+    }
     const response = await fetch('/auth/v1/readiness', {
       cache: 'no-store',
       credentials: 'include',
@@ -110,6 +116,8 @@ async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness>
 function ProductionGate(props: {
   readonly state: 'anonymous' | 'unavailable' | 'denied';
   readonly workspace?: ProductionWorkspace;
+  readonly signup?: boolean;
+  readonly token?: string;
 }): ReactElement {
   const denied = props.state === 'denied';
   const anonymous = props.state === 'anonymous';
@@ -157,7 +165,7 @@ function ProductionGate(props: {
             {denied
               ? 'This account cannot open that workspace'
               : anonymous
-                ? 'Sign in to continue'
+                ? props.signup ? 'Create school account' : 'Sign in to continue'
                 : 'Production sign-in is not configured yet'}
           </h1>
           <p>
@@ -167,7 +175,10 @@ function ProductionGate(props: {
                 ? 'আপনার স্কুলের অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
                 : 'Sign-in remains fail-closed until the identity provider is configured. Please try again later.'}
           </p>
-          {anonymous && readiness === 'ready' ? (
+          {anonymous && readiness === 'native' ? (
+            <NativeSchoolAccount signup={props.signup === true} {...(props.token === undefined ? {} : { token: props.token })} />
+          ) : null}
+          {anonymous && readiness === 'ready' && !props.signup ? (
             <a className="school-login-primary" href="/auth/v1/login?returnTo=%2Fapp">
               Sign in with school account <span aria-hidden="true">→</span>
             </a>
@@ -213,9 +224,12 @@ export function mountProductionGate(
 ): void {
   const root = document.getElementById('root');
   if (root === null) throw new Error('Root element not found');
+  const signup = typeof window !== 'undefined' && window.location.pathname === '/signup';
+  const token = signup ? new URLSearchParams(window.location.hash.slice(1)).get('token') ?? undefined : undefined;
+  if (token !== undefined) window.history.replaceState(null, '', '/signup');
   createRoot(root).render(
     <StrictMode>
-      <ProductionGate state={state} {...(workspace === undefined ? {} : { workspace })} />
+      <ProductionGate state={state} signup={signup} {...(token === undefined ? {} : { token })} {...(workspace === undefined ? {} : { workspace })} />
     </StrictMode>,
   );
 }
