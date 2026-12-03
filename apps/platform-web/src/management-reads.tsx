@@ -40,12 +40,15 @@ const money = (minor: string) => {
   return '৳' + (n / 100n).toLocaleString('bn-BD') + '.' + (n % 100n).toString().padStart(2, '0');
 };
 function useManagementRead<T extends { ok: true }>(studentId?: string) {
-  const [data, setData] = useState<T>();
+  const [record, setRecord] = useState<{ key: string; data: T }>();
+  const key = studentId ?? 'dashboard';
+  const data = record?.key === key ? record.data : undefined;
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const c = new AbortController();
-    setData(undefined);
+    setRefreshing(true);
     setError('');
     void fetch(
       '/auth/v1/school/management-read' +
@@ -55,21 +58,24 @@ function useManagementRead<T extends { ok: true }>(studentId?: string) {
       .then(async (r) => {
         const v = await readBasicJson<T>(r);
         if (!r.ok || v.ok !== true) throw new Error();
-        if (!c.signal.aborted) setData(v);
+        if (!c.signal.aborted) setRecord({ key, data: v });
       })
       .catch(() => {
-        if (!c.signal.aborted) setError('তথ্য পাওয়া যায়নি অথবা দেখার অনুমতি নেই।');
-      });
+        if (!c.signal.aborted) {
+          setRecord(undefined);
+          setError('তথ্য পাওয়া যায়নি অথবা দেখার অনুমতি নেই।');
+        }
+      }).finally(() => { if (!c.signal.aborted) setRefreshing(false); });
     return () => c.abort();
-  }, [studentId, revision]);
-  return { data, error, retry: () => setRevision((v) => v + 1) };
+  }, [key, studentId, revision]);
+  return { data, error, refreshing, retry: () => setRevision((v) => v + 1) };
 }
 export function ManagementCampusSnapshot({
   links,
 }: {
   links: readonly ManagementLink[];
 }): ReactElement {
-  const { data, error, retry } = useManagementRead<Dashboard>();
+  const { data, error, refreshing, retry } = useManagementRead<Dashboard>();
   const link = (suffix: string) => links.find((v) => v.href.endsWith('/' + suffix))?.href;
   const items: { label: string; value: string | number; href?: string | undefined }[] = [];
   if (data?.activeStudents !== undefined)
@@ -104,8 +110,8 @@ export function ManagementCampusSnapshot({
           <h2>স্কুলের বর্তমান সারাংশ</h2>
           {data && <time dateTime={data.date}>{data.date}</time>}
         </div>
-        <button className="management-summary-action" type="button" onClick={retry}>
-          রিফ্রেশ
+        <button className="management-summary-action" type="button" onClick={retry} disabled={refreshing}>
+          {refreshing && data ? 'আপডেট হচ্ছে…' : 'রিফ্রেশ'}
         </button>
       </header>
       {items.length ? (
