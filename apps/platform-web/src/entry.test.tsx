@@ -88,6 +88,7 @@ function renderedHtml(): string {
 
 async function importEntry(): Promise<void> {
   await import('./entry.js');
+  await vi.dynamicImportSettled();
 }
 
 beforeEach(() => {
@@ -237,8 +238,35 @@ describe('production entry bootstrap', () => {
     await vi.waitFor(() =>
       expect(gatewayMocks.pathBelongsToWorkspace).toHaveBeenCalledWith('/admin/sis', '/admin'),
     );
-    expect(browser.addEventListener).toHaveBeenCalledWith('click', expect.any(Function), true);
+    await vi.waitFor(() =>
+      expect(browser.addEventListener).toHaveBeenCalledWith('click', expect.any(Function), true),
+    );
     expect(gatewayMocks.mountProductionGate).not.toHaveBeenCalled();
     expect(operatorMocks.mountProductionOperatorPortal).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['finance', '/finance/expenses', 'billing.expense.write', 'স্কুল আয়-ব্যয়'],
+    ['finance', '/finance/staff-attendance', 'hr.attendance.manage', 'কর্মচারীর হাজিরা'],
+    ['admissions', '/admissions/staff-attendance', 'hr.attendance.manage', 'কর্মচারীর হাজিরা'],
+    ['teacher', '/teacher/attendance', 'attendance.take', 'দৈনিক হাজিরা'],
+  ] as const)(
+    'mounts the Basic V1 %s route %s through the signed workspace',
+    async (role, path, permission, heading) => {
+      const workspace: ProductionWorkspaceFixture = {
+        ...adminWorkspace,
+        role,
+        path: '/' + role,
+        capabilities: [permission],
+      };
+      installBrowser(path);
+      gatewayMocks.isProductionWebHost.mockReturnValue(true);
+      gatewayMocks.resolveProductionWorkspace.mockResolvedValue({ state: 'current', workspace });
+      await importEntry();
+      await vi.waitFor(() => expect(rootMocks.render).toHaveBeenCalledOnce());
+      expect(renderedHtml()).toContain(heading);
+      expect(operatorMocks.mountProductionOperatorPortal).not.toHaveBeenCalled();
+      expect(gatewayMocks.mountProductionGate).not.toHaveBeenCalled();
+    },
+  );
 });

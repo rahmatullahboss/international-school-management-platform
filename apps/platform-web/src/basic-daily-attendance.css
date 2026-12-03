@@ -1,0 +1,75 @@
+.basic-daily-attendance {
+  min-width: 0;
+}
+.daily-attendance-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+.daily-attendance-monthly {
+  margin-block-start: 1.5rem;
+}
+
+@page daily-attendance-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@media print {
+  body:has(.daily-attendance-monthly)
+    *:not(.daily-attendance-monthly):not(.daily-attendance-monthly *):not(
+      :has(.daily-attendance-monthly)
+    ) {
+    display: none !important;
+  }
+  body:has(.daily-attendance-monthly),
+  body:has(.daily-attendance-monthly) :has(.daily-attendance-monthly),
+  body:has(.daily-attendance-monthly) .daily-attendance-monthly {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+  }
+  body:has(.daily-attendance-monthly) .daily-attendance-monthly[data-ready='no'] {
+    display: none !important;
+  }
+  .daily-attendance-monthly button,
+  .daily-attendance-monthly label,
+  .daily-attendance-monthly [role='status'] {
+    display: none !important;
+  }
+  .daily-attendance-monthly {
+    page: daily-attendance-a4;
+  }
+  .daily-attendance-print-table {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .daily-attendance-print-table table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10pt;
+  }
+  .daily-attendance-print-table th,
+  .daily-attendance-print-table td {
+    padding: 2mm;
+    border: 1px solid #777;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .daily-attendance-print-table thead {
+    display: table-header-group;
+  }
+  .daily-attendance-print-table tr {
+    break-inside: avoid;
+  }
+}

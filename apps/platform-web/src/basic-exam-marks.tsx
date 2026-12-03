@@ -1,0 +1,594 @@
+import { ReportCsv } from './basic-report-csv';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
+import './basic-exam-marks.css';
+const endpoint = '/auth/v1/academics/marks';
+type Row = {
+  studentId: string;
+  name: string;
+  roll: number;
+  number: string;
+  score: number | null;
+  state: 'scored' | 'missing' | null;
+  resultVersion?: number | null;
+};
+type Subject = {
+  id: string;
+  name: string;
+  maxMarks: number;
+  version: number;
+  canWrite: boolean;
+  rows: Row[];
+};
+type Detail = {
+  ok: true;
+  examId: string;
+  title: string;
+  section: string;
+  prepared: boolean;
+  version: number;
+  final: boolean;
+  canApprove: boolean;
+  subjects: Subject[];
+  corrections?: {
+    id: string;
+    subjectId: string;
+    studentId: string;
+    student: string;
+    subject: string;
+    state: string;
+    score: number | null;
+    reason: string;
+    status: string;
+    own: boolean;
+  }[];
+};
+type Listing = {
+  ok: true;
+  canApprove: boolean;
+  exams: { id: string; title: string; section: string; prepared: boolean }[];
+};
+export function ExamMarksheet({
+  detail,
+  student,
+  brand,
+}: {
+  detail: Detail;
+  student: string;
+  brand: PrintBrand;
+}): ReactElement | null {
+  const candidate = detail?.subjects[0]?.rows.find((r) => r.studentId === student);
+  const resultRows =
+    detail?.subjects.map((s) => ({
+      name: s.name,
+      max: s.maxMarks,
+      row: s.rows.find((r) => r.studentId === student),
+    })) ?? [];
+  const complete = resultRows.every((r) => r.row?.state === 'scored');
+  const max = resultRows.reduce((a, r) => a + r.max, 0);
+  const total = resultRows.reduce((a, r) => a + (r.row?.score ?? 0), 0);
+
+  if (!candidate || !detail.final || !detail.canApprove || !resultRows.length) return null;
+  return (
+    <section className="basic-marksheet" data-ready="yes">
+      <SchoolPrintHeader school={brand.school} campus={brand.campus} brand={brand} />
+      <h3>মার্কশিট — {detail.title}</h3>
+      <p>
+        {detail.section} · {candidate.name} · রোল {candidate.roll} · {candidate.number}
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>বিষয়</th>
+            <th>পূর্ণমান</th>
+            <th>প্রাপ্ত নম্বর</th>
+          </tr>
+        </thead>
+        <tbody>
+          {resultRows.map((r) => (
+            <tr key={r.name}>
+              <td>{r.name}</td>
+              <td>{r.max}</td>
+              <td>{r.row?.state === 'missing' ? 'অনুপস্থিত' : (r.row?.score ?? '—')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        {complete
+          ? 'মোট: ' +
+            total.toFixed(2) +
+            ' / ' +
+            max +
+            ' · ' +
+            ((100 * total) / max).toFixed(2) +
+            '%'
+          : 'অনুপস্থিত বিষয় রয়েছে; মোট ও শতাংশ প্রদর্শিত হয়নি।'}
+      </p>
+      <p>অনুমোদিত স্বাক্ষর: __________________</p>
+      <button type="button" onClick={() => window.print()}>
+        মার্কশিট প্রিন্ট
+      </button>
+    </section>
+  );
+}
+export function BasicExamMarks(): ReactElement {
+  const [list, setList] = useState<Listing>();
+  const [exam, setExam] = useState('');
+  const [detail, setDetail] = useState<Detail>();
+  const [subject, setSubject] = useState('');
+  const [student, setStudent] = useState('');
+  const [correction, setCorrection] = useState<Row>();
+  const [decision, setDecision] = useState<string>();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const retry = useRef<{ body: string; key: string } | undefined>(undefined);
+  const running = useRef(false);
+  const { brand, error: brandError } = usePrintBrand();
+  useEffect(() => {
+    const c = new AbortController();
+    void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
+      .then(async (r) => {
+        const v = (await r.json()) as Listing;
+        if (!r.ok || !v.ok) throw Error();
+        if (!c.signal.aborted) setList(v);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setMessage('পরীক্ষার তালিকা পাওয়া যায়নি।');
+      });
+    return () => c.abort();
+  }, [revision]);
+  useEffect(() => {
+    setDetail(undefined);
+    setValues({});
+    if (!exam) return;
+    const c = new AbortController();
+    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }), {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: c.signal,
+    })
+      .then(async (r) => {
+        const v = (await r.json()) as Detail;
+        if (!r.ok || !v.ok) throw Error();
+        if (!c.signal.aborted) setDetail(v);
+      })
+      .catch(() => {
+        if (!c.signal.aborted) setMessage('নম্বরের তথ্য পাওয়া যায়নি।');
+      });
+    return () => c.abort();
+  }, [exam, revision]);
+  const current = detail?.subjects.find((s) => s.id === subject);
+  useEffect(() => {
+    setValues(
+      Object.fromEntries(
+        (current?.rows ?? []).map((r) => [
+          r.studentId,
+          r.state === 'missing' ? 'absent' : r.score === null ? '' : String(r.score),
+        ]),
+      ),
+    );
+  }, [current]);
+  async function send(body: string) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    const key = retry.current?.key ?? 'marks:' + crypto.randomUUID();
+    retry.current = { body, key };
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'idempotency-key': key },
+        body,
+      });
+      const v = (await r.json()) as { ok: boolean; reason?: string };
+      if (r.ok && v.ok) {
+        retry.current = undefined;
+        setRevision((x) => x + 1);
+        setCorrection(undefined);
+        setDecision(undefined);
+        setMessage('সংরক্ষণ সফল।');
+      } else {
+        if (r.status >= 400 && r.status < 500) retry.current = undefined;
+        setMessage(
+          v.reason === 'incomplete'
+            ? 'সকল বিষয়ে সকল পরীক্ষার্থীর নম্বর বা অনুপস্থিতি চিহ্নিত করুন।'
+            : v.reason === 'revision-conflict'
+              ? 'তথ্য পরিবর্তিত হয়েছে। রিফ্রেশ করুন।'
+              : 'অনুরোধ সম্পন্ন হয়নি। অনুমতি ও নম্বর যাচাই করুন।',
+        );
+      }
+    } catch {
+      setMessage('আগের অনুরোধ পুনরায় যাচাই করুন।');
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  const act = (payload: object) => {
+    if (!retry.current) void send(JSON.stringify(payload));
+  };
+  function save() {
+    if (!current || !detail || detail.final) return;
+    const lines = current.rows.flatMap((r) => {
+      const v = values[r.studentId] ?? '';
+      return v === ''
+        ? []
+        : [
+            {
+              studentId: r.studentId,
+              state: v === 'absent' ? 'absent' : 'scored',
+              score: v === 'absent' ? null : v,
+            },
+          ];
+    });
+    if (
+      !lines.length ||
+      lines.some(
+        (l) =>
+          l.score !== null &&
+          (!/^\d{1,4}(\.\d{1,2})?$/.test(l.score) || Number(l.score) > current.maxMarks),
+      )
+    ) {
+      setMessage('সঠিক নম্বর লিখুন।');
+      return;
+    }
+    act({ action: 'save', examId: exam, subjectId: current.id, version: current.version, lines });
+  }
+  const candidate = detail?.subjects[0]?.rows.find((r) => r.studentId === student);
+  return (
+    <section className="operator-register">
+      <h2>পরীক্ষার নম্বর ও মার্কশিট</h2>
+      <p>নম্বর না দেওয়া ও অনুপস্থিতি আলাদা। অনুমোদিত চূড়ান্ত ফলের পর মার্কশিট প্রিন্ট করুন।</p>
+      <button
+        type="button"
+        disabled={busy || !!retry.current}
+        onClick={() => setRevision((x) => x + 1)}
+      >
+        রিফ্রেশ
+      </button>
+      <label>
+        পরীক্ষা
+        <select
+          value={exam}
+          disabled={busy || !!retry.current}
+          onChange={(e) => {
+            setExam(e.target.value);
+            setSubject('');
+            setStudent('');
+            setCorrection(undefined);
+            setDecision(undefined);
+          }}
+        >
+          <option value="">নির্বাচন করুন</option>
+          {list?.exams.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.title} · {e.section}
+            </option>
+          ))}
+        </select>
+      </label>
+      {detail ? (
+        <>
+          <h3>
+            {detail.title} · {detail.section}
+          </h3>
+          {!detail.prepared && detail.canApprove ? (
+            <button
+              disabled={busy || !!retry.current}
+              onClick={() => act({ action: 'prepare', examId: exam })}
+            >
+              নম্বর এন্ট্রি প্রস্তুত করুন
+            </button>
+          ) : null}
+          {detail.final && detail.corrections?.length ? (
+            <section>
+              <h3>ফলাফল সংশোধন</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>শিক্ষার্থী</th>
+                    <th>বিষয়</th>
+                    <th>প্রস্তাবিত ফল</th>
+                    <th>কারণ</th>
+                    <th>অবস্থা</th>
+                    <th>সিদ্ধান্ত</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.corrections.map((c) => (
+                    <tr key={c.id}>
+                      <td>{c.student}</td>
+                      <td>{c.subject}</td>
+                      <td>{c.state === 'missing' ? 'অনুপস্থিত' : c.score}</td>
+                      <td>{c.reason}</td>
+                      <td>{c.status}</td>
+                      <td>
+                        {detail.canApprove && !c.own && c.status === 'pending' ? (
+                          <button
+                            type="button"
+                            disabled={busy || !!retry.current}
+                            onClick={() => setDecision(c.id)}
+                          >
+                            পর্যালোচনা
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ) : null}
+          {detail.final && decision ? (
+            <form
+              key={decision}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = Object.fromEntries(new FormData(e.currentTarget));
+                act({ action: 'correct-decide', examId: exam, requestId: decision, ...v });
+              }}
+            >
+              <fieldset disabled={busy || !!retry.current}>
+                <legend>ফলাফল সংশোধনের সিদ্ধান্ত</legend>
+                <label>
+                  সিদ্ধান্ত
+                  <select name="decision">
+                    <option value="approved">অনুমোদন</option>
+                    <option value="rejected">প্রত্যাখ্যান</option>
+                  </select>
+                </label>
+                <label>
+                  কারণ
+                  <input name="reason" required minLength={8} maxLength={500} />
+                </label>
+                <button type="submit">সিদ্ধান্ত সংরক্ষণ</button>
+                <button type="button" onClick={() => setDecision(undefined)}>
+                  বন্ধ করুন
+                </button>
+              </fieldset>
+            </form>
+          ) : null}
+          {detail.final && current && correction ? (
+            <form
+              key={correction.studentId}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = Object.fromEntries(new FormData(e.currentTarget));
+                const absent = v.state === 'absent';
+                const score = absent ? null : String(v.score);
+                if (
+                  !absent &&
+                  (!/^\d{1,4}(\.\d{1,2})?$/.test(score ?? '') || Number(score) > current.maxMarks)
+                ) {
+                  setMessage('সঠিক নম্বর লিখুন।');
+                  return;
+                }
+                act({
+                  action: 'correct-request',
+                  examId: exam,
+                  subjectId: current.id,
+                  studentId: correction.studentId,
+                  version: correction.resultVersion,
+                  state: v.state,
+                  score,
+                  reason: v.reason,
+                });
+              }}
+            >
+              <fieldset disabled={busy || !!retry.current}>
+                <legend>
+                  {correction.name} · {current.name} সংশোধন
+                </legend>
+                <label>
+                  অবস্থা
+                  <select
+                    name="state"
+                    defaultValue={correction.state === 'missing' ? 'absent' : 'scored'}
+                  >
+                    <option value="scored">নম্বর</option>
+                    <option value="absent">অনুপস্থিত</option>
+                  </select>
+                </label>
+                <label>
+                  নতুন নম্বর
+                  <input name="score" inputMode="decimal" defaultValue={correction.score ?? ''} />
+                </label>
+                <label>
+                  কারণ
+                  <input name="reason" required minLength={8} maxLength={500} />
+                </label>
+                <button type="submit">অনুমোদনের জন্য পাঠান</button>
+                <button type="button" onClick={() => setCorrection(undefined)}>
+                  বন্ধ করুন
+                </button>
+              </fieldset>
+            </form>
+          ) : null}
+          {detail.prepared ? (
+            <>
+              <label>
+                বিষয়
+                <select
+                  value={subject}
+                  disabled={busy || !!retry.current}
+                  onChange={(e) => {
+                    setSubject(e.target.value);
+                    setCorrection(undefined);
+                  }}
+                >
+                  <option value="">নির্বাচন করুন</option>
+                  {detail.subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} · {s.maxMarks}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {current ? (
+                <>
+                  {detail.final ? (
+                    <ReportCsv
+                      name="exam-marks"
+                      rows={[
+                        [
+                          'Exam',
+                          'Section',
+                          'Subject',
+                          'Student number',
+                          'Name',
+                          'Roll',
+                          'Maximum',
+                          'State',
+                          'Score',
+                        ],
+                        ...current.rows.map((r) => [
+                          detail.title,
+                          detail.section,
+                          current.name,
+                          r.number,
+                          r.name,
+                          r.roll,
+                          current.maxMarks,
+                          r.state,
+                          r.score,
+                        ]),
+                      ]}
+                    />
+                  ) : null}
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>রোল</th>
+                        <th>নাম</th>
+                        <th>নম্বর (পূর্ণমান {current.maxMarks})</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {current.rows.map((r) => (
+                        <tr key={r.studentId}>
+                          <td>{r.roll}</td>
+                          <td>{r.name}</td>
+                          <td>
+                            {current.canWrite && !detail.final ? (
+                              <>
+                                <input
+                                  aria-label={r.name + ' নম্বর'}
+                                  inputMode="decimal"
+                                  value={
+                                    values[r.studentId] === 'absent'
+                                      ? ''
+                                      : (values[r.studentId] ?? '')
+                                  }
+                                  disabled={
+                                    busy || !!retry.current || values[r.studentId] === 'absent'
+                                  }
+                                  onChange={(e) =>
+                                    setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
+                                  }
+                                />
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    checked={values[r.studentId] === 'absent'}
+                                    disabled={busy || !!retry.current}
+                                    onChange={(e) =>
+                                      setValues((v) => ({
+                                        ...v,
+                                        [r.studentId]: e.target.checked ? 'absent' : '',
+                                      }))
+                                    }
+                                  />
+                                  অনুপস্থিত
+                                </label>
+                              </>
+                            ) : r.state === 'missing' ? (
+                              'অনুপস্থিত'
+                            ) : (
+                              (r.score ?? 'বাকি')
+                            )}
+                            {detail.final &&
+                            current.canWrite &&
+                            r.resultVersion &&
+                            !detail.corrections?.some(
+                              (c) =>
+                                c.subjectId === current.id &&
+                                c.studentId === r.studentId &&
+                                c.status === 'pending',
+                            ) ? (
+                              <button
+                                type="button"
+                                disabled={busy || !!retry.current}
+                                onClick={() => setCorrection(r)}
+                              >
+                                সংশোধন অনুরোধ
+                              </button>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {current.canWrite && !detail.final ? (
+                    <button type="button" disabled={busy || !!retry.current} onClick={save}>
+                      নম্বর সংরক্ষণ
+                    </button>
+                  ) : null}
+                </>
+              ) : null}
+              {detail.canApprove && !detail.final ? (
+                <button
+                  type="button"
+                  disabled={busy || !!retry.current}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'সমস্ত নম্বর যাচাই করে চূড়ান্ত করবেন? এরপর নম্বর পরিবর্তন বন্ধ থাকবে।',
+                      )
+                    )
+                      act({ action: 'finalize', examId: exam, version: detail.version });
+                  }}
+                >
+                  ফল চূড়ান্ত করুন
+                </button>
+              ) : null}
+              {detail.final && detail.canApprove ? (
+                <>
+                  <label>
+                    মার্কশিট শিক্ষার্থী
+                    <select value={student} onChange={(e) => setStudent(e.target.value)}>
+                      <option value="">নির্বাচন করুন</option>
+                      {detail.subjects[0]?.rows.map((r) => (
+                        <option key={r.studentId} value={r.studentId}>
+                          {r.roll} · {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {candidate && brand ? (
+                    <ExamMarksheet detail={detail} student={student} brand={brand} />
+                  ) : null}
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : null}
+      <p role="status">{message || brandError}</p>
+      {retry.current && !busy ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (retry.current) void send(retry.current.body);
+          }}
+        >
+          আগের অনুরোধ যাচাই
+        </button>
+      ) : null}
+    </section>
+  );
+}

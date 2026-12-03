@@ -17,12 +17,13 @@ if (manifest.baseManifest !== 'infra/database/post-integration-migration-manifes
   throw new Error('production manifest must extend the reviewed post-integration manifest');
 }
 const migrations = manifest.migrations ?? [];
-if (migrations.length !== 4) {
-  throw new Error(`expected four production migrations, got ${migrations.length}`);
+const expectedStreams = ['PROD-01', 'PROD-02', 'PROD-03', 'PROD-04', 'PROD-10'];
+if (migrations.length !== expectedStreams.length) {
+  throw new Error(`expected ${expectedStreams.length} production migrations, got ${migrations.length}`);
 }
 for (const [index, migration] of migrations.entries()) {
   if (migration.order !== index + 1) throw new Error('production migration orders are not contiguous');
-  const expectedStream = `PROD-${String(index + 1).padStart(2, '0')}`;
+  const expectedStream = expectedStreams[index];
   if (migration.stream !== expectedStream) throw new Error(`unexpected stream: ${migration.stream}`);
   if (!existsSync(migration.path)) throw new Error(`missing migration: ${migration.path}`);
   console.log(migration.path);
@@ -37,14 +38,28 @@ done
 "${PSQL[@]}" <<'SQL'
 DO $verification$
 BEGIN
-  IF (SELECT count(*) FROM platform.schema_migration) <> 60 THEN
-    RAISE EXCEPTION 'expected 60 total migration ledger rows after production hardening';
+  IF (SELECT count(*) FROM platform.schema_migration) <> 72 THEN
+    RAISE EXCEPTION 'expected 72 total migration ledger rows after production hardening';
   END IF;
   IF to_regprocedure('iam.resolve_browser_workspace(uuid)') IS NULL THEN
     RAISE EXCEPTION 'browser workspace resolver is missing';
   END IF;
   IF to_regprocedure('platform.resolve_operator_work_queue(uuid)') IS NULL THEN
     RAISE EXCEPTION 'operator work queue resolver is missing';
+  END IF;
+  IF to_regprocedure('platform.resolve_operator_route_read(uuid,text)') IS NULL THEN
+    RAISE EXCEPTION 'operator route read resolver is missing';
+  END IF;
+  IF NOT has_function_privilege(
+    'app_production_runtime',
+    'platform.resolve_operator_route_read(uuid,text)',
+    'EXECUTE'
+  ) OR has_function_privilege(
+    'app_runtime',
+    'platform.resolve_operator_route_read(uuid,text)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'operator route read resolver grants are not least-privilege';
   END IF;
   IF to_regprocedure('platform.production_runtime_credential_ready()') IS NULL THEN
     RAISE EXCEPTION 'production runtime credential readiness function is missing';
@@ -96,7 +111,7 @@ BEGIN
     WHERE function.prosecdef
       AND namespace.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'public')
       AND has_function_privilege('app_production_runtime', function.oid, 'EXECUTE')
-  ) <> 19 THEN
+  ) <> 20 THEN
     RAISE EXCEPTION 'production runtime SECURITY DEFINER allowlist is not exact';
   END IF;
   IF has_function_privilege('app_production_runtime', 'billing.allocate_document_number(uuid,text,text)', 'EXECUTE')

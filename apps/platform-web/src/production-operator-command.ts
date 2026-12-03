@@ -146,11 +146,32 @@ export async function submitProductionOperatorCommand(
 }
 
 export function newOperatorIdempotencyKey(
-  command: ProductionOperatorCommandBody['command'],
+  command:
+    | ProductionOperatorCommandBody['command']
+    | 'finance.cash.collect'
+    | 'finance.cash.open'
+    | 'finance.cash.close'
+    | 'finance.cash.reverse.request'
+    | 'finance.cash.reverse.approve'
+    | 'finance.cash.reverse.settle'
+    | 'finance.fee.item'
+    | 'finance.fee.schedule'
+    | 'finance.fee.generate'
+    | 'finance.fee.post'
+    | 'finance.fee.opening'
+    | 'attendance.daily.save'
+    | 'attendance.daily.submit'
+    | 'attendance.daily.correct.request'
+    | 'attendance.daily.correct.approve'
+    | 'academics.exam.create'
+    | 'academics.exam.subject'
+    | 'academics.exam.publish'
+    | 'academics.exam.question.save'
+    | 'academics.exam.question.finalize',
 ): string {
   const prefix = command.startsWith('admissions.')
     ? 'admissions'
-    : command === 'finance.bank-line.reconcile'
+    : command.startsWith('finance.')
       ? 'finance'
       : 'support';
   return `${prefix}:${crypto.randomUUID()}`;

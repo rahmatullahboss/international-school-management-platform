@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Only invoked by the network-isolated PG18 harness after all seven BASIC migrations.
+set -euo pipefail
+umask 077
+: "${SCHOOL_V1_PG_CONTAINER:?run through isolated Basic V1 harness}"
+: "${SCHOOL_V1_PG_ROOT:?run through isolated Basic V1 harness}"
+: "${TMPDIR:?run through isolated Basic V1 harness}"
+case "$SCHOOL_V1_PG_CONTAINER" in school-v1-pg18-*) ;; *) echo 'Unsafe source' >&2; exit 1;; esac
+source_container="$SCHOOL_V1_PG_CONTAINER"
+target_container="$source_container-restore"
+dump="$TMPDIR/basic-v1-populated.dump"
+roles="$TMPDIR/basic-v1-roles.sql"
+started=0
+cleanup(){ if [[ "$started" == 1 ]]; then docker stop "$target_container" >/dev/null; fi; }
+trap cleanup EXIT
+# The source is synthetic and disposable. Preserve roles and ACLs but never passwords.
+pg_dump --format=custom --file="$dump" --dbname=postgres
+test -s "$dump"
+dump_sha="$(sha256sum "$dump" | awk '{print $1}')"
+docker exec "$source_container" pg_dumpall -U postgres --roles-only --no-role-passwords | sed '/^CREATE ROLE postgres;$/d' > "$roles"
+test -s "$roles"
+docker run --pull never --rm --detach --name "$target_container" --network none \
+ --tmpfs /var/lib/postgresql --mount "type=bind,source=$SCHOOL_V1_PG_ROOT,target=$SCHOOL_V1_PG_ROOT,readonly" \
+ --mount "type=bind,source=$TMPDIR,target=$TMPDIR" \
+ --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 >/dev/null
+started=1
+for attempt in {1..60}; do
+ if docker exec "$target_container" pg_isready -U postgres -h 127.0.0.1 -d postgres >/dev/null 2>&1; then break; fi
+ if [[ "$attempt" == 60 ]]; then echo 'Isolated restore target not ready' >&2;exit 1;fi
+ sleep 1
+done
+target_psql(){ docker exec -i --workdir "$SCHOOL_V1_PG_ROOT" "$target_container" psql -U postgres -X -v ON_ERROR_STOP=1 "$@"; }
+target_psql -d postgres -f "$roles" >/dev/null
+fingerprint(){
+ local instance="$1" database="$2"
+ docker exec -i --workdir "$SCHOOL_V1_PG_ROOT" "$instance" psql -U postgres -X -qAt -v ON_ERROR_STOP=1 -d "$database" -f tests/integration/basic-v1-recovery-fingerprint.sql | sha256sum | awk '{print $1}'
+}
+source_sha="$(fingerprint "$source_container" postgres)"
+restore_once(){
+ target_psql -d postgres -c 'CREATE DATABASE basic_v1_restored;' >/dev/null
+ docker exec -i "$target_container" pg_restore -U postgres --exit-on-error --dbname=basic_v1_restored "$dump" >/dev/null
+ local restored_sha
+ restored_sha="$(fingerprint "$target_container" basic_v1_restored)"
+ [[ "$restored_sha" == "$source_sha" ]] || { echo "Recovery fingerprint differs: source=$source_sha restored=$restored_sha" >&2;exit 1; }
+ target_psql -d basic_v1_restored <<'SQL' >/dev/null
+DO $contract$ BEGIN
+ IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%')<>23 THEN RAISE EXCEPTION 'BASIC migration receipts'; END IF;
+ IF (SELECT count(*) FROM integration_core.basic_private_image)<>2 OR (SELECT count(*) FROM academics.basic_exam_candidate)<>3 OR (SELECT count(*) FROM academics.basic_exam_question WHERE finalized_by IS NOT NULL)<>1 THEN RAISE EXCEPTION 'Populated print/photo recovery'; END IF;
+ IF (SELECT count(*) FROM attendance.attendance_amendment)<>1 THEN RAISE EXCEPTION 'Attendance correction recovery'; END IF;
+ IF has_table_privilege('app_production_runtime','integration_core.basic_private_image','SELECT') OR has_table_privilege('app_production_runtime','academics.basic_exam_question','SELECT') THEN RAISE EXCEPTION 'Private ACL recovery'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE (n.nspname,c.relname) IN(('integration_core','basic_private_image'),('academics','basic_exam'),('academics','basic_exam_subject'),('academics','basic_exam_candidate'),('academics','basic_exam_question'),('student_lifecycle','basic_section_placement')) AND NOT(c.relrowsecurity AND c.relforcerowsecurity)) THEN RAISE EXCEPTION 'RLS recovery'; END IF;
+END $contract$;
+SQL
+ SCHOOL_V1_PG_CONTAINER="$target_container" PGDATABASE=basic_v1_restored bash tests/integration/verify-production-runtime-credential.sh >/dev/null
+}
+restore_once
+target_psql -d basic_v1_restored -c "UPDATE platform.tenant SET display_name='RESTORE-ONLY-DRIFT' WHERE tenant_id='99300000-0000-4000-8000-000000000001';" >/dev/null
+[[ "$(fingerprint "$target_container" basic_v1_restored)" != "$source_sha" ]] || { echo 'Restore-only drift undetected' >&2;exit 1; }
+[[ "$(fingerprint "$source_container" postgres)" == "$source_sha" ]] || { echo 'Source changed during drift' >&2;exit 1; }
+target_psql -d postgres -c 'DROP DATABASE basic_v1_restored;' >/dev/null
+restore_once
+[[ "$(fingerprint "$source_container" postgres)" == "$source_sha" ]]
+echo "Populated Basic V1 PG18 separate-instance cold restore, all-table/ACL/RLS/role parity and second restore rollback PASS. dump_sha256=$dump_sha fingerprint=$source_sha"

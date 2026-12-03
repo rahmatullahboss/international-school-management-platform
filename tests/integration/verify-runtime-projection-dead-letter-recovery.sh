@@ -35,9 +35,9 @@ for (const [index, migration] of migrations.entries()) {
 NODE
 )
 
-base_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration WHERE stream_id IN ('PROD-01','PROD-02','PROD-03','PROD-04');")"
-if [[ "$base_count" != "4" ]]; then
-  echo "Production runtime manifest must be applied before projection recovery; found $base_count/4 base production migrations." >&2
+base_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration WHERE stream_id IN ('PROD-01','PROD-02','PROD-03','PROD-04','PROD-10');")"
+if [[ "$base_count" != "5" ]]; then
+  echo "Production runtime manifest must be applied before projection recovery; found $base_count/5 base production migrations." >&2
   exit 1
 fi
 

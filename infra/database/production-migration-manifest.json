@@ -27,6 +27,12 @@
       "id": "202608020004_PROD-04_runtime_credential_readiness",
       "stream": "PROD-04",
       "path": "infra/database/post-integration-migrations/202608020004_PROD-04_runtime_credential_readiness.sql"
+    },
+    {
+      "order": 5,
+      "id": "202610060001_PROD-10_operator_route_reads",
+      "stream": "PROD-10",
+      "path": "infra/database/post-integration-migrations/202610060001_PROD-10_operator_route_reads.sql"
     }
   ]
 }

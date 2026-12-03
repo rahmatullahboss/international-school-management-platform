@@ -47,10 +47,12 @@ export class SecureCsvCodec {
     let row: string[] = [];
     let cell = '';
     let quoted = false;
+    let closedQuote = false;
 
     const pushCell = () => {
       row.push(cell);
       cell = '';
+      closedQuote = false;
       if (row.length > this.#maxColumns) throw new Error('CSV column limit exceeded');
     };
     const pushRow = () => {
@@ -69,11 +71,15 @@ export class SecureCsvCodec {
             index += 1;
           } else {
             quoted = false;
+            closedQuote = true;
           }
         } else {
           cell += character;
         }
         continue;
+      }
+      if (closedQuote && character !== ',' && character !== '\n' && character !== '\r') {
+        throw new Error('Unexpected character after CSV quoted cell');
       }
       if (character === '"') {
         if (cell.length > 0) throw new Error('CSV quote must start at the beginning of a cell');
@@ -90,7 +96,7 @@ export class SecureCsvCodec {
       }
     }
     if (quoted) throw new Error('CSV contains an unterminated quoted cell');
-    if (cell.length > 0 || row.length > 0) pushRow();
+    if (cell.length > 0 || row.length > 0 || closedQuote) pushRow();
     return cloneAndFreeze(rows);
   }
 

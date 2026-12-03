@@ -1,0 +1,1059 @@
+import { decodeCardJpeg } from './basic-office-students-api.js';
+import { createHttpDatabase } from '@school/database';
+import { resolveAuthenticatedBrowserSessionContext, type AuthBindings } from './auth-boundary.js';
+import { DurableAuthStore } from './auth-durable-store.js';
+import { isAllowedAuthMutationOrigin } from './auth-logout.js';
+import { readBoundedUtf8RequestBody } from './bounded-request-body.js';
+
+interface Bindings extends AuthBindings {
+  readonly APP_ENV: string;
+  readonly DATABASE_URL?: string;
+}
+const path = '/auth/v1/finance/cash-counter';
+const feePath = '/auth/v1/finance/fee-demands';
+const attendancePath = '/auth/v1/attendance/daily';
+const examPath = '/auth/v1/academics/exams';
+const setupPath = '/auth/v1/school/setup';
+const brandingPath = '/auth/v1/school/branding';
+const financeSetupPath = '/auth/v1/school/finance-setup';
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const uuid = (value: unknown): value is string =>
+  typeof value === 'string' && uuidPattern.test(value);
+function reply(value: unknown, status: number): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+function fail(reason: string, status: number): Response {
+  return reply({ ok: false, reason }, status);
+}
+export function parseCashCounterMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...payload } = value as Record<string, unknown>;
+  if (action === 'reverse-request') {
+    return Object.keys(payload).length === 2 &&
+      uuid(payload.paymentId) &&
+      typeof payload.reason === 'string' &&
+      payload.reason.trim().length >= 8 &&
+      payload.reason.length <= 500
+      ? { action, payload }
+      : undefined;
+  }
+  if (action === 'reverse-approve') {
+    return Object.keys(payload).length === 1 && uuid(payload.refundId)
+      ? { action, payload }
+      : undefined;
+  }
+  if (action === 'reverse-settle') {
+    return Object.keys(payload).length === 2 &&
+      uuid(payload.refundId) &&
+      payload.confirmedCashReturn === true
+      ? { action, payload }
+      : undefined;
+  }
+  if (action !== 'open' && action !== 'close' && action !== 'collect') return undefined;
+  const fields =
+    action === 'open'
+      ? ['amountMinor']
+      : action === 'close'
+        ? ['amountMinor', 'cashierSessionId']
+        : ['amountMinor', 'cashierSessionId', 'invoiceId'];
+  if (
+    Object.keys(payload).length !== fields.length ||
+    fields.some((k) => !Object.hasOwn(payload, k))
+  )
+    return undefined;
+  if (typeof payload.amountMinor !== 'string' || !/^\d{1,12}$/u.test(payload.amountMinor))
+    return undefined;
+  if (action !== 'open' && !uuid(payload.cashierSessionId)) return undefined;
+  if (action === 'collect' && (!uuid(payload.invoiceId) || Number(payload.amountMinor) <= 0))
+    return undefined;
+  return { action, payload };
+}
+export function parseFeeDemandMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...payload } = value as Record<string, unknown>;
+  const keys = Object.keys(payload);
+  const exact = (...fields: string[]) =>
+    keys.length === fields.length && fields.every((k) => Object.hasOwn(payload, k));
+  const text = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+  const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
+  if (action === 'fee-item') {
+    if (
+      !exact('code', 'name', 'amountMinor', 'incomeAccountId') ||
+      typeof payload.code !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u.test(payload.code) ||
+      !text(payload.name, 120) ||
+      typeof payload.amountMinor !== 'string' ||
+      !/^\d{1,12}$/u.test(payload.amountMinor) ||
+      Number(payload.amountMinor) <= 0 ||
+      !uuid(payload.incomeAccountId)
+    )
+      return undefined;
+  } else if (action === 'fee-schedule') {
+    if (
+      !exact('feeItemId', 'sectionId', 'frequency', 'startsOn', 'endsOn', 'dueDays') ||
+      !uuid(payload.feeItemId) ||
+      !uuid(payload.sectionId) ||
+      !['monthly', 'one-time'].includes(String(payload.frequency)) ||
+      !date(payload.startsOn) ||
+      (payload.endsOn !== null && !date(payload.endsOn)) ||
+      typeof payload.dueDays !== 'number' ||
+      !Number.isInteger(payload.dueDays) ||
+      payload.dueDays < 0 ||
+      payload.dueDays > 365
+    )
+      return undefined;
+  } else if (action === 'fee-generate') {
+    if (
+      !(exact('scheduleId', 'month') || exact('scheduleId', 'month', 'studentId')) ||
+      !uuid(payload.scheduleId) ||
+      typeof payload.month !== 'string' ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/u.test(payload.month) ||
+      (Object.hasOwn(payload, 'studentId') && !uuid(payload.studentId))
+    )
+      return undefined;
+  } else if (action === 'fee-opening') {
+    if (
+      !exact('scheduleId', 'studentId', 'month', 'originalDueDate', 'reference', 'amountMinor') ||
+      !uuid(payload.scheduleId) ||
+      !uuid(payload.studentId) ||
+      typeof payload.month !== 'string' ||
+      !/^\d{4}-(0[1-9]|1[0-2])$/u.test(payload.month) ||
+      !date(payload.originalDueDate) ||
+      !text(payload.reference, 160) ||
+      String(payload.reference).trim().length < 3 ||
+      typeof payload.amountMinor !== 'string' ||
+      !/^\d{1,12}$/u.test(payload.amountMinor) ||
+      Number(payload.amountMinor) <= 0
+    )
+      return undefined;
+  } else if (action === 'fee-post') {
+    if (!exact('invoiceId') || !uuid(payload.invoiceId)) return undefined;
+  } else return undefined;
+  return { action, payload };
+}
+export function parseDailyAttendanceMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...payload } = value as Record<string, unknown>;
+  const exact = (...fields: string[]) =>
+    Object.keys(payload).length === fields.length && fields.every((k) => Object.hasOwn(payload, k));
+  if (
+    !uuid(payload.sectionId) ||
+    typeof payload.date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/u.test(payload.date)
+  )
+    return undefined;
+  const mark = (v: unknown) => v === 'present' || v === 'absent' || v === 'excused';
+  const version = (v: unknown) =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1e12;
+  if (action === 'save' || action === 'submit') {
+    if (
+      !exact('sectionId', 'date', 'version', 'lines') ||
+      !version(payload.version) ||
+      !Array.isArray(payload.lines) ||
+      payload.lines.length > 500
+    )
+      return undefined;
+    const ids = new Set<string>();
+    for (const line of payload.lines) {
+      if (
+        !line ||
+        typeof line !== 'object' ||
+        Array.isArray(line) ||
+        Object.keys(line).length !== 2 ||
+        !uuid(line.studentId) ||
+        !mark(line.mark) ||
+        ids.has(line.studentId)
+      )
+        return undefined;
+      ids.add(line.studentId);
+    }
+  } else if (action === 'correct-request') {
+    if (
+      !exact('sectionId', 'date', 'version', 'studentId', 'mark', 'reason') ||
+      !uuid(payload.studentId) ||
+      !version(payload.version) ||
+      !mark(payload.mark) ||
+      typeof payload.reason !== 'string' ||
+      payload.reason.trim().length < 3 ||
+      payload.reason.length > 500
+    )
+      return undefined;
+  } else if (action === 'correct-approve') {
+    if (!exact('sectionId', 'date', 'requestId') || !uuid(payload.requestId)) return undefined;
+  } else return undefined;
+  return { action, payload };
+}
+export function parseBasicExamMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const exact = (...fields: string[]) =>
+    Object.keys(p).length === fields.length && fields.every((k) => Object.hasOwn(p, k));
+  const version = (v: unknown) =>
+    typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v < 1e12;
+  const text = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim().length > 0 && v.length <= max && !v.includes('\u0000');
+  if (action === 'create') {
+    if (!exact('sectionId', 'title') || !uuid(p.sectionId) || !text(p.title, 160)) return undefined;
+  } else if (action === 'subject') {
+    if (
+      !exact(
+        'examId',
+        'version',
+        'courseId',
+        'teacherId',
+        'date',
+        'startsAt',
+        'endsAt',
+        'maxMarks',
+      ) ||
+      !uuid(p.examId) ||
+      !version(p.version) ||
+      !uuid(p.courseId) ||
+      !uuid(p.teacherId) ||
+      typeof p.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/u.test(p.date) ||
+      typeof p.startsAt !== 'string' ||
+      typeof p.endsAt !== 'string' ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/u.test(p.startsAt) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/u.test(p.endsAt) ||
+      p.startsAt >= p.endsAt ||
+      typeof p.maxMarks !== 'number' ||
+      !Number.isInteger(p.maxMarks) ||
+      p.maxMarks < 1 ||
+      p.maxMarks > 1000
+    )
+      return undefined;
+  } else if (action === 'publish') {
+    if (
+      !exact('examId', 'version', 'studentIds') ||
+      !uuid(p.examId) ||
+      !version(p.version) ||
+      !Array.isArray(p.studentIds) ||
+      p.studentIds.length < 1 ||
+      p.studentIds.length > 500 ||
+      !p.studentIds.every(uuid) ||
+      new Set(p.studentIds).size !== p.studentIds.length
+    )
+      return undefined;
+  } else if (action === 'question-save') {
+    if (
+      !exact('examId', 'subjectId', 'version', 'body') ||
+      !uuid(p.examId) ||
+      !uuid(p.subjectId) ||
+      !version(p.version) ||
+      !text(p.body, 24000)
+    )
+      return undefined;
+  } else if (action === 'question-finalize') {
+    if (
+      !exact('examId', 'subjectId', 'version') ||
+      !uuid(p.examId) ||
+      !uuid(p.subjectId) ||
+      !version(p.version)
+    )
+      return undefined;
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseBasicSchoolSetupMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const exact = (...fields: string[]) =>
+    Object.keys(p).length === fields.length && fields.every((k) => Object.hasOwn(p, k));
+  const text = (v: unknown, max: number) =>
+    typeof v === 'string' && v.trim().length > 0 && v.length <= max && !v.includes('\u0000');
+  const code = (v: unknown) =>
+    typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u.test(v);
+  const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
+  const int = (v: unknown, min: number, max: number) =>
+    typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+  if (action === 'profile') {
+    if (
+      !exact('name', 'campusName', 'expectedSchool', 'expectedCampus') ||
+      ![p.name, p.campusName, p.expectedSchool, p.expectedCampus].every((v) => text(v, 160))
+    )
+      return undefined;
+  } else if (action === 'year' || action === 'term') {
+    if (
+      !(action === 'year'
+        ? exact('code', 'name', 'startsOn', 'endsOn')
+        : exact('code', 'name', 'startsOn', 'endsOn', 'yearId', 'sequence')) ||
+      !code(p.code) ||
+      !text(p.name, 160) ||
+      !date(p.startsOn) ||
+      !date(p.endsOn) ||
+      String(p.startsOn) > String(p.endsOn) ||
+      (action === 'term' && (!uuid(p.yearId) || !int(p.sequence, 1, 12)))
+    )
+      return undefined;
+  } else if (action === 'curriculum') {
+    if (
+      !exact('code', 'name', 'startsOn') ||
+      !code(p.code) ||
+      !text(p.name, 160) ||
+      !date(p.startsOn)
+    )
+      return undefined;
+  } else if (action === 'program' || action === 'course') {
+    if (
+      !(action === 'program'
+        ? exact('code', 'name', 'curriculumId', 'grades')
+        : exact('code', 'name', 'curriculumId')) ||
+      !code(p.code) ||
+      !text(p.name, 160) ||
+      !uuid(p.curriculumId)
+    )
+      return undefined;
+    if (
+      action === 'program' &&
+      (!Array.isArray(p.grades) ||
+        p.grades.length < 1 ||
+        p.grades.length > 20 ||
+        !p.grades.every((v) => text(v, 40)) ||
+        new Set(p.grades.map((v) => String(v).trim())).size !== p.grades.length)
+    )
+      return undefined;
+  } else if (action === 'section' || action === 'placement') {
+    if (!uuid(p.programId) || !uuid(p.gradeId)) return undefined;
+    if (
+      action === 'section' &&
+      (!exact('code', 'name', 'termId', 'courseId', 'programId', 'gradeId', 'capacity') ||
+        !code(p.code) ||
+        !text(p.name, 160) ||
+        !uuid(p.termId) ||
+        !uuid(p.courseId) ||
+        !int(p.capacity, 1, 500))
+    )
+      return undefined;
+    if (
+      action === 'placement' &&
+      (!exact('sectionId', 'programId', 'gradeId') || !uuid(p.sectionId))
+    )
+      return undefined;
+  } else if (action === 'teacher') {
+    if (
+      !exact('sectionId', 'staffId', 'startsOn', 'role') ||
+      !uuid(p.sectionId) ||
+      !uuid(p.staffId) ||
+      !date(p.startsOn) ||
+      (p.role !== 'teacher' && p.role !== 'co-teacher')
+    )
+      return undefined;
+  } else if (action === 'policy') {
+    if (!exact('code', 'name') || !code(p.code) || !text(p.name, 160)) return undefined;
+  } else if (action === 'policy-select') {
+    if (!exact('policyId') || !uuid(p.policyId)) return undefined;
+  } else if (action === 'permission') {
+    if (
+      !exact('roleId', 'permission', 'enabled', 'expectedEnabled') ||
+      !uuid(p.roleId) ||
+      typeof p.permission !== 'string' ||
+      !/^[a-z][a-z0-9._-]{0,127}$/u.test(p.permission) ||
+      typeof p.enabled !== 'boolean' ||
+      typeof p.expectedEnabled !== 'boolean'
+    )
+      return undefined;
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseSchoolBrandingMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const limits = { address: 240, phone: 40, email: 120, schoolCode: 40, motto: 100 };
+  if (
+    action !== 'save' ||
+    Object.keys(p).length !== 9 ||
+    ![
+      'revision',
+      'address',
+      'phone',
+      'email',
+      'schoolCode',
+      'motto',
+      'palette',
+      'inkSaver',
+      'logo',
+    ].every((k) => Object.hasOwn(p, k))
+  )
+    return undefined;
+  if (
+    typeof p.revision !== 'number' ||
+    !Number.isSafeInteger(p.revision) ||
+    p.revision < 0 ||
+    p.revision >= 1e12 ||
+    typeof p.inkSaver !== 'boolean' ||
+    !['navy', 'green', 'maroon', 'slate'].includes(String(p.palette))
+  )
+    return undefined;
+  for (const [key, max] of Object.entries(limits)) {
+    const x = p[key];
+    if (typeof x !== 'string' || x.length > max || /[\x00-\x1f\x7f]/u.test(x)) return undefined;
+  }
+  if (p.email !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(String(p.email))) return undefined;
+  if (p.logo !== null && p.logo !== 'keep' && !decodeCardJpeg(p.logo)) return undefined;
+  return { action, payload: p };
+}
+export function parseFinanceSetupMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  if(action==='extend-period'){
+    if(Object.keys(p).length!==3||!uuid(p.expectedLastPeriodId)||typeof p.endsOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/u.test(p.endsOn)||typeof p.reason!=='string'||p.reason.trim().length<8||p.reason.length>500)return undefined;
+    return {action,payload:p};
+  }
+  if (
+    action !== 'bootstrap' ||
+    Object.keys(p).length !== 6 ||
+    ![
+      'startsOn',
+      'endsOn',
+      'openingCutover',
+      'invoicePrefix',
+      'receiptPrefix',
+      'refundPrefix',
+    ].every((k) => Object.hasOwn(p, k))
+  )
+    return undefined;
+  const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
+  if (
+    !date(p.startsOn) ||
+    !date(p.endsOn) ||
+    String(p.startsOn) > String(p.endsOn) ||
+    (p.openingCutover !== '' &&
+      (!date(p.openingCutover) || !String(p.openingCutover).endsWith('-01')))
+  )
+    return undefined;
+  const prefixes = [p.invoicePrefix, p.receiptPrefix, p.refundPrefix];
+  if (
+    !prefixes.every((v) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{0,19}$/u.test(v)) ||
+    new Set(prefixes.map((v) => String(v).toLowerCase())).size !== 3
+  )
+    return undefined;
+  return { action, payload: p };
+}
+export function parseBasicStaffMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const exact = (...keys: string[]) =>
+    Object.keys(p).length === keys.length && keys.every((k) => Object.hasOwn(p, k));
+  if (action === 'create') {
+    if (
+      !exact('number', 'name', 'email', 'joinedOn') ||
+      typeof p.number !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/u.test(p.number) ||
+      typeof p.name !== 'string' ||
+      !p.name.trim() ||
+      p.name.length > 180 ||
+      typeof p.email !== 'string' ||
+      p.email.length > 254 ||
+      !/^\S+@[^\s@]+\.[^\s@]+$/u.test(p.email) ||
+      typeof p.joinedOn !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/u.test(p.joinedOn)
+    )
+      return undefined;
+  } else if (action === 'link') {
+    if (!exact('staffId', 'accountId') || !uuid(p.staffId) || !uuid(p.accountId)) return undefined;
+  } else if (action === 'update') {
+    if (
+      !exact('staffId', 'version', 'name', 'email', 'status', 'reason') ||
+      !uuid(p.staffId) ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      typeof p.name !== 'string' ||
+      !p.name.trim() ||
+      p.name.length > 180 ||
+      typeof p.email !== 'string' ||
+      p.email.length > 254 ||
+      !/^\S+@[^\s@]+\.[^\s@]+$/u.test(p.email) ||
+      !['active', 'on-leave', 'suspended', 'ended'].includes(String(p.status)) ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 3 ||
+      p.reason.length > 500
+    )
+      return undefined;
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseExamMarksMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  if (!uuid(p.examId)) return undefined;
+  if (action === 'prepare') {
+    if (Object.keys(p).length !== 1) return undefined;
+  } else if (action === 'finalize') {
+    if (Object.keys(p).length !== 2 || !Number.isSafeInteger(p.version) || Number(p.version) < 1)
+      return undefined;
+  } else if (action === 'correct-request') {
+    if (
+      Object.keys(p).length !== 7 ||
+      !uuid(p.subjectId) ||
+      !uuid(p.studentId) ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 8 ||
+      p.reason.length > 500 ||
+      !(
+        (p.state === 'absent' && p.score === null) ||
+        (p.state === 'scored' &&
+          typeof p.score === 'string' &&
+          /^\d{1,4}(\.\d{1,2})?$/u.test(p.score))
+      )
+    )
+      return undefined;
+  } else if (action === 'correct-decide') {
+    if (
+      Object.keys(p).length !== 4 ||
+      !uuid(p.requestId) ||
+      !['approved', 'rejected'].includes(String(p.decision)) ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 8 ||
+      p.reason.length > 500
+    )
+      return undefined;
+  } else if (action === 'save') {
+    if (
+      Object.keys(p).length !== 4 ||
+      !uuid(p.subjectId) ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      !Array.isArray(p.lines) ||
+      p.lines.length < 1 ||
+      p.lines.length > 500
+    )
+      return undefined;
+    const ids = new Set<string>();
+    for (const l of p.lines) {
+      if (
+        !l ||
+        typeof l !== 'object' ||
+        Object.keys(l).length !== 3 ||
+        !uuid(l.studentId) ||
+        ids.has(l.studentId) ||
+        !(
+          (l.state === 'absent' && l.score === null) ||
+          (l.state === 'scored' &&
+            typeof l.score === 'string' &&
+            /^\d{1,4}(\.\d{1,2})?$/u.test(l.score))
+        )
+      )
+        return undefined;
+      ids.add(l.studentId);
+    }
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseBasicTimetableMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
+  const time = (v: unknown) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/u.test(v);
+  if (
+    !['publish', 'replace'].includes(String(action)) ||
+    (action === 'publish'
+      ? Object.keys(p).length !== 5
+      : Object.keys(p).length !== 8 ||
+        !uuid(p.replaceId) ||
+        !Number.isSafeInteger(p.version) ||
+        Number(p.version) < 1 ||
+        typeof p.reason !== 'string' ||
+        p.reason.trim().length < 8 ||
+        p.reason.length > 500) ||
+    !uuid(p.termId) ||
+    typeof p.name !== 'string' ||
+    !p.name.trim() ||
+    p.name.length > 160 ||
+    !date(p.startsOn) ||
+    !date(p.endsOn) ||
+    String(p.endsOn) < String(p.startsOn) ||
+    !Array.isArray(p.lines) ||
+    p.lines.length < 1 ||
+    p.lines.length > 120
+  )
+    return undefined;
+  for (const l of p.lines) {
+    if (
+      !l ||
+      typeof l !== 'object' ||
+      Object.keys(l).length !== 6 ||
+      !uuid(l.sectionId) ||
+      !uuid(l.courseId) ||
+      !uuid(l.teacherId) ||
+      !Number.isInteger(l.weekday) ||
+      l.weekday < 0 ||
+      l.weekday > 6 ||
+      !time(l.startsAt) ||
+      !time(l.endsAt) ||
+      l.endsAt <= l.startsAt
+    )
+      return undefined;
+  }
+  return { action: String(action), payload: p };
+}
+export function parseStudentLifecycleMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  if (
+    !uuid(p.studentId) ||
+    !uuid(p.rosterId) ||
+    typeof p.version !== 'string' ||
+    !/^\d{1,18}$/u.test(p.version) ||
+    p.version === '0' ||
+    typeof p.reason !== 'string' ||
+    p.reason.trim().length < 3 ||
+    p.reason.length > 500
+  )
+    return undefined;
+  if (action === 'withdraw') {
+    if (Object.keys(p).length !== 4) return undefined;
+  } else if (action === 'move' || action === 'promote') {
+    if (
+      Object.keys(p).length !== 6 ||
+      !uuid(p.targetSectionId) ||
+      !Number.isInteger(p.roll) ||
+      Number(p.roll) < 1 ||
+      Number(p.roll) > 2147483647
+    )
+      return undefined;
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseBasicExpenseMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  const exact = (...keys: string[]) =>
+    Object.keys(p).length === keys.length && keys.every((k) => Object.hasOwn(p, k));
+  const str = (v: unknown, min: number, max: number) =>
+    typeof v === 'string' && v.trim().length >= min && v.length <= max;
+  if (action === 'account') {
+    if (
+      !exact('code', 'name') ||
+      typeof p.code !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/u.test(p.code) ||
+      !str(p.name, 1, 160)
+    )
+      return undefined;
+  } else if (action === 'request' || action === 'salary-request') {
+    if (
+      (action === 'request'
+        ? !exact('accountId', 'amountMinor', 'description')
+        : !exact('accountId', 'amountMinor', 'description', 'staffId', 'month') ||
+          !uuid(p.staffId) ||
+          typeof p.month !== 'string' ||
+          !/^\d{4}-(0[1-9]|1[0-2])$/u.test(p.month)) ||
+      !uuid(p.accountId) ||
+      typeof p.amountMinor !== 'string' ||
+      !/^\d{1,12}$/u.test(p.amountMinor) ||
+      Number(p.amountMinor) <= 0 ||
+      !str(p.description, 3, 500)
+    )
+      return undefined;
+  } else if (action === 'review') {
+    if (
+      !exact('expenseId', 'decision', 'reason') ||
+      !uuid(p.expenseId) ||
+      !['approve', 'reject'].includes(String(p.decision)) ||
+      !str(p.reason, 3, 500)
+    )
+      return undefined;
+  } else if (action === 'cancel' || action === 'reverse-request') {
+    if (!exact('expenseId', 'reason') || !uuid(p.expenseId) || !str(p.reason, 8, 500))
+      return undefined;
+  } else if (action === 'reverse-approve') {
+    if (!exact('expenseId') || !uuid(p.expenseId)) return undefined;
+  } else if (action === 'reverse-settle') {
+    if (
+      !exact('expenseId', 'cashierSessionId', 'confirmedCashReturned') ||
+      !uuid(p.expenseId) ||
+      !uuid(p.cashierSessionId) ||
+      p.confirmedCashReturned !== true
+    )
+      return undefined;
+  } else if (action === 'pay') {
+    if (
+      !exact('expenseId', 'cashierSessionId', 'confirmedCashPaid') ||
+      !uuid(p.expenseId) ||
+      !uuid(p.cashierSessionId) ||
+      p.confirmedCashPaid !== true
+    )
+      return undefined;
+  } else return undefined;
+  return { action, payload: p };
+}
+export function parseStaffAttendanceMutation(
+  value: unknown,
+): { action: string; payload: Record<string, unknown> } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { action, ...p } = value as Record<string, unknown>;
+  if (
+    !['save', 'correct'].includes(String(action)) ||
+    Object.keys(p).length !== 2 ||
+    typeof p.date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/u.test(p.date) ||
+    !Array.isArray(p.lines) ||
+    p.lines.length < 1 ||
+    p.lines.length > 200
+  )
+    return undefined;
+  const seen = new Set<string>();
+  for (const l of p.lines) {
+    if (
+      !l ||
+      typeof l !== 'object' ||
+      Object.keys(l).length !== 5 ||
+      !uuid(l.staffId) ||
+      seen.has(l.staffId) ||
+      !['present', 'late', 'absent', 'leave'].includes(l.status) ||
+      !Number.isInteger(l.minutes) ||
+      l.minutes < 0 ||
+      l.minutes > 1440 ||
+      (['absent', 'leave'].includes(l.status) && l.minutes !== 0) ||
+      typeof l.version !== 'string' ||
+      !/^\d{1,18}$/u.test(l.version) ||
+      typeof l.note !== 'string' ||
+      l.note.length > 500 ||
+      (action === 'correct' && l.note.trim().length < 3)
+    )
+      return undefined;
+    seen.add(l.staffId);
+  }
+  return { action: String(action), payload: p };
+}
+export async function handleBasicCashCounter(
+  request: Request,
+  env: Bindings,
+): Promise<Response | undefined> {
+  const url = new URL(request.url);
+  const fees = url.pathname === feePath;
+  const daily = url.pathname === attendancePath;
+  const exams = url.pathname === examPath;
+  const setup = url.pathname === setupPath;
+  const branding = url.pathname === brandingPath;
+  const financeSetup = url.pathname === financeSetupPath;
+  const staff = url.pathname === '/auth/v1/school/staff';
+  const marks = url.pathname === '/auth/v1/academics/marks';
+  const timetable = url.pathname === '/auth/v1/academics/timetable';
+  const lifecycle = url.pathname === '/auth/v1/school/student-lifecycle';
+  const expenses = url.pathname === '/auth/v1/finance/expenses';
+  const staffAttendance = url.pathname === '/auth/v1/school/staff-attendance';
+  if (
+    (!fees &&
+      !daily &&
+      !exams &&
+      !setup &&
+      !branding &&
+      !financeSetup &&
+      !staff &&
+      !marks &&
+      !timetable &&
+      !lifecycle &&
+      !expenses &&
+      !staffAttendance &&
+      url.pathname !== path) ||
+    env.APP_ENV !== 'production'
+  )
+    return undefined;
+  if (request.method !== 'GET' && request.method !== 'POST') return fail('method-not-allowed', 405);
+  const databaseUrl = env.DATABASE_URL?.trim();
+  if (
+    !databaseUrl ||
+    env.AUTH_SESSION_REGISTRY_SOURCE !== 'database' ||
+    env.AUTH_PERMISSION_SOURCE !== 'database' ||
+    (env.AUTH_SESSION_SECRET?.trim().length ?? 0) < 32 ||
+    (request.method === 'POST' && env.RUNTIME_MUTATION_SOURCE !== 'database')
+  )
+    return fail('unavailable', 503);
+  let action = 'list';
+  let payload: Record<string, unknown>;
+  let key = '';
+  if (request.method === 'POST') {
+    if (
+      !isAllowedAuthMutationOrigin(
+        env.AUTH_ALLOWED_WEB_ORIGINS,
+        request.headers.get('origin') ?? undefined,
+      )
+    )
+      return fail('origin-denied', 403);
+    key = request.headers.get('idempotency-key') ?? '';
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/u.test(key) ||
+      !/^application\/json(?:\s*;.*)?$/iu.test(request.headers.get('content-type') ?? '')
+    )
+      return fail('invalid', 400);
+    try {
+      const body = await readBoundedUtf8RequestBody(
+        request.body,
+        branding
+          ? 280000
+          : exams
+            ? 150000
+            : daily || marks || timetable || staffAttendance
+              ? 65536
+              : setup
+                ? 8192
+                : 4096,
+      );
+      const parsed = (
+        staffAttendance
+          ? parseStaffAttendanceMutation
+          : expenses
+            ? parseBasicExpenseMutation
+            : lifecycle
+              ? parseStudentLifecycleMutation
+              : timetable
+                ? parseBasicTimetableMutation
+                : marks
+                  ? parseExamMarksMutation
+                  : staff
+                    ? parseBasicStaffMutation
+                    : financeSetup
+                      ? parseFinanceSetupMutation
+                      : branding
+                        ? parseSchoolBrandingMutation
+                        : setup
+                          ? parseBasicSchoolSetupMutation
+                          : exams
+                            ? parseBasicExamMutation
+                            : daily
+                              ? parseDailyAttendanceMutation
+                              : fees
+                                ? parseFeeDemandMutation
+                                : parseCashCounterMutation
+      )(JSON.parse(body ?? ''));
+      if (!parsed) return fail('invalid', 400);
+      ({ action, payload } = parsed);
+    } catch {
+      return fail('invalid', 400);
+    }
+  } else if (staffAttendance) {
+    const date = url.searchParams.get('date'),
+      month = url.searchParams.get('month');
+    if (url.searchParams.size === 0) payload = {};
+    else if (url.searchParams.size === 1 && date && /^\d{4}-\d{2}-\d{2}$/u.test(date))
+      payload = { date };
+    else if (url.searchParams.size === 1 && month && /^\d{4}-(0[1-9]|1[0-2])$/u.test(month)) {
+      action = 'monthly';
+      payload = { month };
+    } else return fail('invalid', 400);
+  } else if (expenses) {
+    const date = url.searchParams.get('date');
+    if (url.searchParams.size === 0) payload = {};
+    else if (url.searchParams.size === 1 && date && /^\d{4}-\d{2}-\d{2}$/u.test(date))
+      payload = { date };
+    else return fail('invalid', 400);
+  } else if (lifecycle) {
+    const search = url.searchParams.get('search') ?? '';
+    if (url.searchParams.size > (url.searchParams.has('search') ? 1 : 0) || search.length > 120)
+      return fail('invalid', 400);
+    payload = { search };
+  } else if (timetable) {
+    const versionId = url.searchParams.get('versionId');
+    if (url.searchParams.size === 0) payload = {};
+    else if (url.searchParams.size === 1 && uuid(versionId)) {
+      action = 'detail';
+      payload = { versionId };
+    } else return fail('invalid', 400);
+  } else if (marks) {
+    const examId = url.searchParams.get('examId');
+    if (url.searchParams.size === 0) payload = {};
+    else if (url.searchParams.size === 1 && uuid(examId)) {
+      action = 'detail';
+      payload = { examId };
+    } else return fail('invalid', 400);
+  } else if (setup || branding || financeSetup || staff) {
+    if (url.searchParams.size !== 0) return fail('invalid', 400);
+    payload = {};
+  } else if (exams) {
+    const mode = url.searchParams.get('view') ?? 'list';
+    const examId = url.searchParams.get('examId');
+    const subjectId = url.searchParams.get('subjectId');
+    if (
+      mode === 'list' &&
+      (url.searchParams.size === 0 || (url.searchParams.size === 1 && url.searchParams.has('view')))
+    ) {
+      action = 'list';
+      payload = {};
+    } else if (mode === 'detail' && url.searchParams.size === 2 && uuid(examId)) {
+      action = 'detail';
+      payload = { examId };
+    } else if (
+      mode === 'question' &&
+      url.searchParams.size === 3 &&
+      uuid(examId) &&
+      uuid(subjectId)
+    ) {
+      action = 'question';
+      payload = { examId, subjectId };
+    } else return fail('invalid', 400);
+  } else if (daily) {
+    const mode = url.searchParams.get('view') ?? 'sections';
+    if (
+      mode === 'sections' &&
+      (url.searchParams.size === 0 || (url.searchParams.size === 1 && url.searchParams.has('view')))
+    ) {
+      action = 'sections';
+      payload = {};
+    } else if (mode === 'register' || mode === 'monthly') {
+      const sectionId = url.searchParams.get('sectionId');
+      const field = mode === 'register' ? 'date' : 'month';
+      const when = url.searchParams.get(field);
+      if (
+        url.searchParams.size !== 3 ||
+        !uuid(sectionId) ||
+        !when ||
+        !(mode === 'register' ? /^\d{4}-\d{2}-\d{2}$/u : /^\d{4}-(0[1-9]|1[0-2])$/u).test(when)
+      )
+        return fail('invalid', 400);
+      action = mode;
+      payload = { sectionId, [field]: when };
+    } else return fail('invalid', 400);
+  } else if (fees) {
+    if (url.searchParams.size > 0) return fail('invalid', 400);
+    payload = {};
+  } else {
+    const paymentId = url.searchParams.get('paymentId');
+    if (paymentId !== null) {
+      if (!uuid(paymentId) || url.searchParams.getAll('paymentId').length !== 1)
+        return fail('invalid', 400);
+      action = 'receipt';
+      payload = { paymentId };
+    } else {
+      const search = url.searchParams.get('search') ?? '';
+      if (search.length > 120) return fail('invalid', 400);
+      payload = { search };
+    }
+  }
+  try {
+    const session = await resolveAuthenticatedBrowserSessionContext(
+      env,
+      request.headers.get('cookie') ?? undefined,
+      (id) => new DurableAuthStore(createHttpDatabase(databaseUrl)).isSessionActive(id),
+    );
+    if (!session.ok) return fail(session.code, session.status);
+    const rows = await createHttpDatabase(databaseUrl).query<{ value: unknown }>(
+      staffAttendance
+        ? 'SELECT platform.basic_staff_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+        : expenses
+          ? 'SELECT platform.basic_expenses($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+          : lifecycle
+            ? 'SELECT platform.basic_student_lifecycle($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+            : timetable
+              ? 'SELECT platform.basic_timetable($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+              : marks
+                ? 'SELECT platform.basic_exam_marks($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                : staff
+                  ? 'SELECT platform.basic_staff($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                  : financeSetup
+                    ? 'SELECT platform.basic_finance_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                    : branding
+                      ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                      : setup
+                        ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                        : exams
+                          ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                          : daily
+                            ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : fees
+                              ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+      [session.context.sessionId, action, JSON.stringify(payload), key],
+    );
+    const value = rows[0]?.value;
+    if (rows.length !== 1 || !value || typeof value !== 'object' || !('ok' in value))
+      return fail('unavailable', 503);
+    if (
+      value.ok === true &&
+      branding &&
+      request.method === 'GET' &&
+      'logoJpeg' in value &&
+      value.logoJpeg !== null
+    ) {
+      const bytes =
+        typeof value.logoJpeg === 'string'
+          ? decodeCardJpeg(value.logoJpeg.replace(/\s/g, ''))
+          : undefined;
+      if (!bytes || !('logoSha256' in value) || typeof value.logoSha256 !== 'string')
+        return fail('unavailable', 503);
+      const hash = Array.from(
+        new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.slice().buffer)),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      if (hash !== value.logoSha256) return fail('unavailable', 503);
+    }
+    if (value.ok === true)
+      return reply(
+        value,
+        request.method === 'POST' && 'replayed' in value && value.replayed === false ? 201 : 200,
+      );
+    const reason =
+      'reason' in value && typeof value.reason === 'string' ? value.reason : 'unavailable';
+    return fail(
+      reason,
+      reason === 'session-inactive'
+        ? 401
+        : reason === 'permission-denied'
+          ? 403
+          : reason === 'scope-not-found'
+            ? 404
+            : reason === 'invalid'
+              ? 400
+              : [
+                    'conflict',
+                    'balance-conflict',
+                    'cashier-closed',
+                    'cashier-close-required',
+                    'unsupported-instalments',
+                    'independent-approval-required',
+                    'revision-conflict',
+                    'incomplete',
+                    'schedule-conflict',
+                    'question-exists',
+                    'tenant-admin-required',
+                    'existing-finance-review',
+                    'linked-email-review',
+                    'lifecycle-review-required',
+                    'attendance-exists',
+                    'draft-fees-review',
+                    'expense-date-expired',
+                    'attendance-review-required',
+                    'salary-month-conflict',
+                    'grade-publication-review',
+                    'timetable-review-required',
+                  ].includes(reason) ||
+                  reason.startsWith('basic-fee-') ||
+                  reason === 'unsupported-fee' ||
+                  reason === 'opening-period-required'
+                ? 409
+                : 503,
+    );
+  } catch {
+    return fail('unavailable', 503);
+  }
+}

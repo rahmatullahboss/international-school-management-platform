@@ -73,8 +73,8 @@ DECLARE
   configured_path text;
   index integer;
 BEGIN
-  IF (SELECT count(*) FROM platform.schema_migration) <> 63 THEN
-    RAISE EXCEPTION 'expected exact 63-migration PROD-08 recovery state';
+  IF (SELECT count(*) FROM platform.schema_migration) <> 75 THEN
+    RAISE EXCEPTION 'expected exact 75-migration PROD-08 recovery state';
   END IF;
   IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'PROD-08') <> 1 THEN
     RAISE EXCEPTION 'expected exactly one PROD-08 migration ledger row';

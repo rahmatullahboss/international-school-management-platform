@@ -11,6 +11,7 @@ const boundaryMocks = vi.hoisted(() => ({
   enforceProductionDatabaseCredential: vi.fn(),
   handleAuthLoginRequest: vi.fn(),
   handleProductionOperatorWorkQueueRequest: vi.fn(),
+  handleProductionOperatorRouteReadRequest: vi.fn(),
   handleProductionOperatorCommandRequest: vi.fn(),
   enforceProductionPilotBoundary: vi.fn(),
   handlePilotOperatorRequest: vi.fn(),
@@ -42,6 +43,9 @@ vi.mock('./auth-login-routes', () => ({
 }));
 vi.mock('./production-operator-work-queue-api', () => ({
   handleProductionOperatorWorkQueueRequest: boundaryMocks.handleProductionOperatorWorkQueueRequest,
+}));
+vi.mock('./production-operator-route-read-api', () => ({
+  handleProductionOperatorRouteReadRequest: boundaryMocks.handleProductionOperatorRouteReadRequest,
 }));
 vi.mock('./production-operator-command-api', () => ({
   handleProductionOperatorCommandRequest: boundaryMocks.handleProductionOperatorCommandRequest,

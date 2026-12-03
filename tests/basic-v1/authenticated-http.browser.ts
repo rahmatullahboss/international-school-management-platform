@@ -1,0 +1,680 @@
+// Disposable local SQL transport: actual Worker/auth/RPC, not Neon transport or OIDC login.
+import { execFileSync } from 'node:child_process';
+import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { issueBrowserSession, BROWSER_SESSION_COOKIE_NAME } from '@school/policy';
+const container = process.env.SCHOOL_V1_PG_CONTAINER ?? '';
+const permitted =
+  process.env.SCHOOL_BASIC_V1_HTTP === '1' && /^school-v1-pg18-[a-z0-9]+$/.test(container);
+function sql(statement: string): string {
+  if (!permitted) throw Error('Run only in isolated Basic V1 harness');
+  return execFileSync(
+    'docker',
+    [
+      'exec',
+      '-i',
+      container,
+      'psql',
+      '-X',
+      '-qAt',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+    ],
+    { input: statement, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+  ).trim();
+}
+function quote(v: unknown): string {
+  if (v === null) return 'NULL';
+  return "'" + String(v).replaceAll("'", "''") + "'";
+}
+const adapter = vi.hoisted(() => ({
+  query: undefined as
+    undefined | ((s: string, p?: readonly unknown[]) => Promise<Record<string, unknown>[]>),
+}));
+vi.mock('@school/database', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@school/database')>();
+  return { ...actual, createHttpDatabase: () => ({ query: adapter.query! }) };
+});
+import worker from '../../apps/platform-api/src/entry';
+const base = 'https://school.fixture.test';
+const tenant = '99300000-0000-4000-8000-000000000001',
+  campus = '99300000-0000-4000-8000-000000000003';
+let section: string, course: string;
+const admin = {
+  account: '99300000-0000-4000-8000-000000000004',
+  member: '99300000-0000-4000-8000-000000000006',
+  role: '99300000-0000-4000-8000-000000000005',
+  subject: 'setup-admin',
+  assurance: 'aal2' as const,
+};
+const office = {
+  account: '99400000-0000-4000-8000-000000000004',
+  member: '99400000-0000-4000-8000-000000000006',
+  role: '99400000-0000-4000-8000-000000000005',
+  subject: 'qa-office',
+  assurance: 'aal1' as const,
+};
+const finance = {
+  account: '99400000-0000-4000-8000-000000000014',
+  member: '99400000-0000-4000-8000-000000000016',
+  role: '99400000-0000-4000-8000-000000000015',
+  subject: 'qa-finance',
+  assurance: 'aal1' as const,
+};
+const teacher = {
+  account: '99300000-0000-4000-8000-000000000014',
+  member: '99300000-0000-4000-8000-000000000016',
+  role: '99300000-0000-4000-8000-000000000015',
+  subject: 'basic-teacher',
+  assurance: 'aal1' as const,
+};
+const signingKey = crypto.randomUUID().concat(crypto.randomUUID());
+const env = {
+  APP_ENV: 'production',
+  APP_REGION: 'local',
+  DATABASE_URL: 'postgresql://isolated.invalid/school',
+  ['AUTH_SESSION_' + 'SECRET']: signingKey,
+  AUTH_SESSION_REGISTRY_SOURCE: 'database',
+  AUTH_PERMISSION_SOURCE: 'database',
+  RUNTIME_MUTATION_SOURCE: 'database',
+  AUTH_ALLOWED_WEB_ORIGINS: base,
+};
+let browser: Browser;
+const contexts: BrowserContext[] = [];
+let loginCreated = false;
+beforeAll(async () => {
+  if (!permitted) throw Error('Run only through isolated Basic V1 harness');
+  sql(
+    'CREATE ROLE basic_v1_http_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; GRANT app_production_runtime TO basic_v1_http_login;',
+  );
+  loginCreated = true;
+  adapter.query = async (s, p = []) => {
+    if (
+      !/^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/.test(
+        s,
+      ) ||
+      s.includes(';')
+    )
+      throw Error('Unexpected fixture SQL contract');
+    const statement = s.replace(/\$(\d+)/g, (_, n) => quote(p[Number(n) - 1]));
+    return JSON.parse(
+      sql(
+        "SET SESSION AUTHORIZATION basic_v1_http_login; SET standard_conforming_strings=on; SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" +
+          statement +
+          ') q;',
+      ),
+    );
+  };
+  for (const u of [office, finance]) {
+    const binding = u.account.slice(0, -1) + '7';
+    sql(
+      'INSERT INTO iam.account(account_id,provider,provider_subject,email,assurance_level) VALUES(' +
+        [u.account, 'https://identity.school.test', u.subject, u.subject + '@example.test', 'aal1']
+          .map(quote)
+          .join(',') +
+        ');' +
+        'INSERT INTO iam.membership(tenant_id,membership_id,account_id,campus_id,status) VALUES(' +
+        [tenant, u.member, u.account, campus, 'active'].map(quote).join(',') +
+        ');' +
+        'INSERT INTO iam.role(tenant_id,role_id,role_key,display_name,system_role) VALUES(' +
+        [tenant, u.role, u === office ? 'admissions' : 'finance', u.subject].map(quote).join(',') +
+        ',true);' +
+        'INSERT INTO iam.oidc_membership_binding(binding_id,provider_issuer,provider_subject,account_id,tenant_id,membership_id,campus_id,status) VALUES(' +
+        [
+          binding,
+          'https://identity.school.test',
+          u.subject,
+          u.account,
+          tenant,
+          u.member,
+          campus,
+          'active',
+        ]
+          .map(quote)
+          .join(',') +
+        ');' +
+        'INSERT INTO iam.oidc_membership_role_binding(tenant_id,binding_id,role_id) VALUES(' +
+        [tenant, binding, u.role].map(quote).join(',') +
+        ');',
+    );
+  }
+  for (const [u, perms] of [
+    [office, ['sis.office.register', 'academics.exam.manage', 'hr.attendance.manage']],
+    [
+      finance,
+      [
+        'billing.fee.write',
+        'billing.invoice.write',
+        'billing.account.write',
+        'billing.payment.verify',
+        'billing.allocation.write',
+        'cashier.session.open',
+        'cashier.session.close',
+        'billing.refund.request',
+        'billing.refund.settle',
+        'billing.expense.write',
+        'hr.salary.write',
+      ],
+    ],
+    [
+      admin,
+      [
+        'billing.invoice.post',
+        'billing.refund.approve',
+        'billing.expense.approve',
+        'hr.salary.approve',
+        'attendance.daily.approve',
+        'hr.attendance.correct',
+        'academics.exam.approve',
+        'academics.marks.approve',
+      ],
+    ],
+    [teacher, ['attendance.take', 'academics.exam.question.write', 'academics.marks.write']],
+  ] as const)
+    sql(
+      'INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES ' +
+        perms.map((p) => '(' + [tenant, u.role, p].map(quote).join(',') + ')').join(',') +
+        ' ON CONFLICT DO NOTHING;',
+    );
+  section = sql(
+    'SELECT section_id FROM academics.class_section WHERE tenant_id=' + quote(tenant) + ';',
+  );
+  course = sql(
+    'SELECT course_version_id FROM academics.class_section WHERE tenant_id=' + quote(tenant) + ';',
+  );
+  browser = await chromium.launch({ headless: true });
+});
+afterAll(async () => {
+  for (const c of contexts) await c.close();
+  await browser?.close();
+  if (loginCreated)
+    sql('REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login;');
+});
+async function persona(u?: typeof admin | typeof office | typeof finance | typeof teacher) {
+  const c = await browser.newContext();
+  contexts.push(c);
+  if (u) {
+    const now = Math.floor(Date.now() / 1000);
+    const subject = sql(
+      'SELECT provider_subject FROM iam.account WHERE account_id=' + quote(u.account) + ';',
+    );
+    const issued = await issueBrowserSession({
+      secret: signingKey,
+      identity: {
+        issuer: 'https://identity.school.test',
+        subject,
+        assurance: u.assurance,
+        issuedAt: now,
+        expiresAt: now + 1800,
+      },
+      membership: {
+        principalId: u.account,
+        membershipId: u.member,
+        tenantId: tenant,
+        campusId: campus,
+        roleIds: [u.role],
+      },
+    });
+    if (!issued.ok) throw Error(issued.message);
+    const ok = sql(
+      'SELECT iam.register_browser_session(' +
+        [issued.claims.sessionId, u.account, tenant, u.member, campus, 'http-test-' + u.subject]
+          .map(quote)
+          .join(',') +
+        ',ARRAY[' +
+        quote(u.role) +
+        '::uuid],' +
+        quote(u.assurance) +
+        ",clock_timestamp(),clock_timestamp()+interval '30 minutes');",
+    );
+    expect(ok).toBe('t');
+    await c.addCookies([
+      {
+        name: BROWSER_SESSION_COOKIE_NAME,
+        value: issued.token,
+        url: base,
+        secure: true,
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ]);
+  }
+  await c.route(base + '/**', async (route) => {
+    const req = route.request();
+    if (new URL(req.url()).pathname === '/') {
+      await route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html><body>Isolated Basic V1 HTTP acceptance</body></html>',
+      });
+      return;
+    }
+    const headers = await req.allHeaders();
+    const body = req.postDataBuffer();
+    const response = await worker.fetch(
+      new Request(req.url(), {
+        method: req.method(),
+        headers,
+        ...(body ? { body: new Uint8Array(body) } : {}),
+      }),
+      env,
+      { waitUntil() {}, passThroughOnException() {} } as ExecutionContext,
+    );
+    await route.fulfill({
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      body: Buffer.from(await response.arrayBuffer()),
+    });
+  });
+  const page = await c.newPage();
+  await page.goto(base);
+  return page;
+}
+async function request(page: Page, path: string, payload?: object, key = crypto.randomUUID()) {
+  return page.evaluate(
+    async ({ path, payload, key }) => {
+      const r = await fetch('/auth/v1/' + path, {
+        credentials: 'include',
+        cache: 'no-store',
+        ...(payload
+          ? {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'idempotency-key': key },
+              body: JSON.stringify(payload),
+            }
+          : {}),
+      });
+      const content = r.headers.get('content-type') ?? '';
+      return {
+        status: r.status,
+        data: content.includes('json') ? await r.json() : null,
+        bytes: content === 'image/jpeg' ? (await r.arrayBuffer()).byteLength : 0,
+      };
+    },
+    { path, payload, key },
+  );
+}
+async function good(page: Page, path: string, payload?: object, key?: string) {
+  const r = await request(page, path, payload, key);
+  expect(r.status, JSON.stringify({ path, response: r.data })).toBeLessThan(300);
+  expect(r.data.ok).toBe(true);
+  return r.data;
+}
+describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it('runs the same new pupil through registration, finance, attendance and exam', async () => {
+    const o = await persona(office),
+      f = await persona(finance),
+      a = await persona(admin),
+      t = await persona(teacher),
+      anon = await persona();
+    expect((await request(anon, 'office/students')).status).toBe(401);
+    expect((await request(t, 'office/students')).status).toBe(403);
+    const day = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;"),
+      month = day.slice(0, 7);
+    const registration = {
+      sectionId: section,
+      admissionDate: day,
+      birthDate: '',
+      roll: 1,
+      studentNumber: 'HTTP-001',
+      givenName: 'পরীক্ষামূলক শিক্ষার্থী',
+      familyName: '',
+      guardianName: 'QA Guardian',
+      phone: '01700000009',
+    };
+    const priorDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date-1;");
+    const exited = (
+      await good(
+        o,
+        'office/students',
+        {
+          ...registration,
+          admissionDate: priorDay,
+          roll: 99,
+          studentNumber: 'HTTP-LIFE',
+          givenName: 'Lifecycle QA',
+        },
+        'http-register-exit',
+      )
+    ).id;
+    expect((await request(o, 'school/student-lifecycle?search=HTTP-LIFE')).status).toBe(403);
+    const before = await good(a, 'school/student-lifecycle?search=HTTP-LIFE');
+    const leaving = before.students.find((s: any) => s.id === exited);
+    const withdrawal = {
+      action: 'withdraw',
+      studentId: exited,
+      rosterId: leaving.rosterId,
+      version: leaving.version,
+      reason: 'QA withdrawal',
+    };
+    expect((await good(a, 'school/student-lifecycle', withdrawal, 'http-withdraw-001')).id).toBe(
+      exited,
+    );
+    expect(
+      (await good(a, 'school/student-lifecycle', withdrawal, 'http-withdraw-001')).replayed,
+    ).toBe(true);
+    expect((await good(a, 'school/student-lifecycle?search=HTTP-LIFE')).students[0].status).toBe(
+      'withdrawn',
+    );
+    expect((await good(o, 'office/students?search=HTTP-LIFE')).students).toHaveLength(0);
+    const student = (await good(o, 'office/students', registration, 'http-register-001')).id;
+    expect((await good(o, 'office/students', registration, 'http-register-001')).replayed).toBe(
+      true,
+    );
+    expect((await good(o, 'office/students?search=HTTP-001')).students[0].id).toBe(student);
+    expect(
+      (await request(o, 'office/student-cards?sectionId=96000000-0000-4000-8000-000000000015'))
+        .status,
+    ).toBe(404);
+    const fee = await good(f, 'finance/fee-demands');
+    const item = await good(f, 'finance/fee-demands', {
+      action: 'fee-item',
+      code: 'HTTP-TUITION',
+      name: 'QA tuition',
+      amountMinor: '100000',
+      incomeAccountId: fee.accounts[0].id,
+    });
+    const schedule = await good(f, 'finance/fee-demands', {
+      action: 'fee-schedule',
+      feeItemId: item.id,
+      sectionId: section,
+      frequency: 'monthly',
+      startsOn: day,
+      endsOn: null,
+      dueDays: 0,
+    });
+    const gen = await good(f, 'finance/fee-demands', {
+      action: 'fee-generate',
+      scheduleId: schedule.id,
+      month,
+      studentId: student,
+    });
+    const invoiceId = gen.invoiceIds[0];
+    expect(gen.created).toBe(1);
+    await good(a, 'finance/fee-demands', { action: 'fee-post', invoiceId });
+    const opened = await good(f, 'finance/cash-counter', { action: 'open', amountMinor: '0' });
+    const payment = {
+      action: 'collect',
+      invoiceId,
+      cashierSessionId: opened.cashierSessionId,
+      amountMinor: '40000',
+    };
+    const first = await good(f, 'finance/cash-counter', payment, 'http-pay-001');
+    expect(first.balanceMinor).toBe('60000');
+    expect((await good(f, 'finance/cash-counter', payment, 'http-pay-001')).receiptNumber).toBe(
+      first.receiptNumber,
+    );
+    const second = await good(f, 'finance/cash-counter', { ...payment, amountMinor: '60000' });
+    expect(second.balanceMinor).toBe('0');
+    expect(
+      (await good(f, 'finance/cash-counter?paymentId=' + second.paymentId)).receiptNumber,
+    ).toBe(second.receiptNumber);
+    const refund = await good(f, 'finance/cash-counter', {
+      action: 'reverse-request',
+      paymentId: second.paymentId,
+      reason: 'Synthetic incorrect receipt',
+    });
+    const queue = await good(a, 'finance/cash-counter');
+    expect(queue.refunds.some((r: any) => r.refundId === refund.refundId)).toBe(true);
+    expect(queue.invoices).toEqual([]);
+    expect(queue.receipts).toEqual([]);
+    expect(queue.cashierSession).toBeNull();
+    expect((await request(a, 'finance/cash-counter?paymentId=' + second.paymentId)).status).toBe(
+      403,
+    );
+    await good(a, 'finance/cash-counter', { action: 'reverse-approve', refundId: refund.refundId });
+    await good(f, 'finance/cash-counter', {
+      action: 'reverse-settle',
+      refundId: refund.refundId,
+      confirmedCashReturn: true,
+    });
+    const cash = await good(f, 'finance/cash-counter?search=HTTP-001');
+    expect(cash.invoices.find((x: any) => x.invoiceId === invoiceId).balanceMinor).toBe('60000');
+    const category = await good(a, 'finance/expenses', {
+      action: 'account',
+      code: 'STATIONERY',
+      name: 'QA Stationery',
+    });
+    const expense = await good(
+      f,
+      'finance/expenses',
+      {
+        action: 'request',
+        accountId: category.id,
+        amountMinor: '15000',
+        description: 'QA paper and pens',
+      },
+      'http-expense-request',
+    );
+    expect((await good(f, 'finance/expenses')).totals.cashExpensesMinor).toBe('0');
+    expect((await request(o, 'finance/expenses')).status).toBe(403);
+    const approve = {
+      action: 'review',
+      expenseId: expense.id,
+      decision: 'approve',
+      reason: 'Verified school supplies',
+    };
+    await good(a, 'finance/expenses', approve, 'http-expense-review');
+    const payout = {
+      action: 'pay',
+      expenseId: expense.id,
+      cashierSessionId: opened.cashierSessionId,
+      confirmedCashPaid: true,
+    };
+    await good(f, 'finance/expenses', payout, 'http-expense-pay');
+    expect((await good(f, 'finance/expenses', payout, 'http-expense-pay')).replayed).toBe(true);
+    const summary = await good(a, 'finance/expenses?date=' + day);
+    expect(summary.totals).toEqual({
+      cashInMinor: '100000',
+      cashOutMinor: '75000',
+      feeCollectionsMinor: '100000',
+      refundsMinor: '60000',
+      cashExpensesMinor: '15000',
+      incomeMinor: '100000',
+      expenseMinor: '15000',
+    });
+    expect((await good(f, 'finance/expenses')).cashierSession.expectedMinor).toBe('25000');
+    const salaryAccount = await good(a, 'finance/expenses', {action:'account', code:'QA-SALARY',name:'QA Salary'});
+    const salaryReq = {action:'salary-request',accountId:salaryAccount.id,staffId:'99300000-0000-4000-8000-000000000019',month,amountMinor:'10000',description:'QA monthly pay'};
+    const salary = await good(f,'finance/expenses',salaryReq);
+    expect((await request(f,'finance/expenses',salaryReq)).status).toBe(409);
+    await good(a,'finance/expenses',{action:'review',expenseId:salary.id,decision:'approve',reason:'Verified agreed pay'});
+    await good(f,'finance/expenses',{...payout,expenseId:salary.id});
+    expect((await good(f,'finance/expenses')).cashierSession.expectedMinor).toBe('15000');
+    await good(f,'finance/expenses',{action:'reverse-request',expenseId:expense.id,reason:'Supplier returned cash'});
+    await good(a,'finance/expenses',{action:'reverse-approve',expenseId:expense.id});
+    await good(f,'finance/expenses',{action:'reverse-settle',expenseId:expense.id,cashierSessionId:opened.cashierSessionId,confirmedCashReturned:true});
+    expect((await good(f,'finance/expenses')).cashierSession.expectedMinor).toBe('30000');
+    expect((await good(a,'finance/expenses')).totals.expenseMinor).toBe('10000');
+    const staffRegister = await good(o, 'school/staff-attendance');
+    const staffRow = staffRegister.rows.find((r: any) => r.number === 'QA-TEACHER');
+    expect(staffRow.version).toBe('0');
+    expect(staffRow.status).toBeNull();
+    const staffLine = {
+      staffId: staffRow.id,
+      status: 'present',
+      minutes: 420,
+      version: '0',
+      note: 'QA daily register',
+    };
+    const staffSave = { action: 'save', date: day, lines: [staffLine] };
+    await good(o, 'school/staff-attendance', staffSave, 'http-staff-att-save');
+    expect(
+      (await good(o, 'school/staff-attendance', staffSave, 'http-staff-att-save')).replayed,
+    ).toBe(true);
+    const staffCorrection = {
+      action: 'correct',
+      date: day,
+      lines: [{ ...staffLine, status: 'late', minutes: 400, version: '1', note: 'Verified time' }],
+    };
+    expect((await request(o, 'school/staff-attendance', staffCorrection)).status).toBe(403);
+    await good(a, 'school/staff-attendance', staffCorrection, 'http-staff-att-correct');
+    const staffMonth = await good(a, 'school/staff-attendance?month=' + month);
+    expect(staffMonth.rows.find((r: any) => r.id === staffRow.id)).toMatchObject({
+      late: 1,
+      present: 0,
+      minutes: 400,
+      recorded: 1,
+    });
+    expect((await request(t, 'school/staff-attendance')).status).toBe(403);
+    const register = await good(
+      t,
+      'attendance/daily?view=register&sectionId=' + section + '&date=' + day,
+    );
+    expect(register.students).toHaveLength(1);
+    const saved = await good(t, 'attendance/daily', {
+      action: 'save',
+      sectionId: section,
+      date: day,
+      version: register.version,
+      lines: [{ studentId: student, mark: 'absent' }],
+    });
+    await good(t, 'attendance/daily', {
+      action: 'submit',
+      sectionId: section,
+      date: day,
+      version: saved.version,
+      lines: [{ studentId: student, mark: 'absent' }],
+    });
+    const finalized = await good(
+      t,
+      'attendance/daily?view=register&sectionId=' + section + '&date=' + day,
+    );
+    const correction = await good(t, 'attendance/daily', {
+      action: 'correct-request',
+      sectionId: section,
+      date: day,
+      version: finalized.students[0].version,
+      studentId: student,
+      mark: 'present',
+      reason: 'QA corrected attendance',
+    });
+    await good(a, 'attendance/daily', {
+      action: 'correct-approve',
+      sectionId: section,
+      date: day,
+      requestId: correction.id,
+    });
+    const monthly = await good(
+      a,
+      'attendance/daily?view=monthly&sectionId=' + section + '&month=' + month,
+    );
+    expect(monthly.rows[0].present).toBe(1);
+    const branding = await good(o, 'school/branding');
+    const photo = await good(o, 'office/student-cards', {
+      sectionId: section,
+      studentId: student,
+      expectedPhotoId: null,
+      jpeg: branding.logoJpeg.replace(/\s/g, ''),
+    });
+    const path =
+      'office/student-cards?' +
+      new URLSearchParams({ sectionId: section, studentId: student, photoId: photo.photoId });
+    expect((await request(o, path)).bytes).toBeGreaterThan(16);
+    expect((await request(t, path)).status).toBe(403);
+    const exam = await good(o, 'academics/exams', {
+      action: 'create',
+      sectionId: section,
+      title: 'HTTP QA Exam',
+    });
+    const subject = await good(o, 'academics/exams', {
+      action: 'subject',
+      examId: exam.examId,
+      version: exam.version,
+      courseId: course,
+      teacherId: '99300000-0000-4000-8000-000000000019',
+      date: day,
+      startsAt: '09:00',
+      endsAt: '10:00',
+      maxMarks: 100,
+    });
+    const paper = await good(t, 'academics/exams', {
+      action: 'question-save',
+      examId: exam.examId,
+      subjectId: subject.subjectId,
+      version: 0,
+      body: '১। বাংলা ভাষার গুরুত্ব লিখ।',
+    });
+    await good(a, 'academics/exams', {
+      action: 'publish',
+      examId: exam.examId,
+      version: subject.version,
+      studentIds: [student],
+    });
+    await good(a, 'academics/exams', {
+      action: 'question-finalize',
+      examId: exam.examId,
+      subjectId: subject.subjectId,
+      version: paper.version,
+    });
+    const detail = await good(o, 'academics/exams?view=detail&examId=' + exam.examId);
+    expect(detail.candidates[0].studentId).toBe(student);
+    const question =
+      'academics/exams?view=question&examId=' + exam.examId + '&subjectId=' + subject.subjectId;
+    expect((await request(o, question)).status).toBe(403);
+    expect((await good(t, question)).final).toBe(true);
+    const staffList = await good(a, 'school/staff');
+    expect(staffList.staff.some((s: any) => s.number === 'NEW-STAFF' && s.linked)).toBe(true);
+    expect((await request(o, 'school/staff')).status).toBe(403);
+    await good(a, 'academics/marks', { action: 'prepare', examId: exam.examId });
+    const marksPath = 'academics/marks?examId=' + exam.examId;
+    const marks = await good(t, marksPath);
+    expect(marks.subjects[0].rows[0].studentId).toBe(student);
+    const score = {
+      action: 'save',
+      examId: exam.examId,
+      subjectId: subject.subjectId,
+      version: marks.subjects[0].version,
+      lines: [{ studentId: student, state: 'scored', score: '75.50' }],
+    };
+    await good(t, 'academics/marks', score, 'http-marks-001');
+    expect((await good(t, 'academics/marks', score, 'http-marks-001')).replayed).toBe(true);
+    const review = await good(a, marksPath);
+    await good(a, 'academics/marks', {
+      action: 'finalize',
+      examId: exam.examId,
+      version: review.version,
+    });
+    const final = await good(a, marksPath);
+    expect(final.final).toBe(true);
+    expect(Number(final.subjects[0].rows[0].score)).toBe(75.5);
+    expect((await request(o, marksPath)).status).toBe(403);
+    const markCorrection = await good(t,'academics/marks',{action:'correct-request',examId:exam.examId,subjectId:subject.subjectId,studentId:student,version:final.subjects[0].rows[0].resultVersion,state:'scored',score:'80.25',reason:'Verified corrected mark'});
+    await good(a,'academics/marks',{action:'correct-decide',examId:exam.examId,requestId:markCorrection.requestId,decision:'approved',reason:'Checked original answer sheet'});
+    const correctedFinal = await good(a,marksPath);
+    expect(correctedFinal.final).toBe(true);
+    expect(Number(correctedFinal.subjects[0].rows[0].score)).toBe(80.25);
+    const routines = await good(t, 'academics/timetable');
+    expect(routines.versions.length).toBeGreaterThanOrEqual(1);
+    const routine = await good(t, 'academics/timetable?versionId=' + routines.versions[0].id);
+    expect(routine.rows.length).toBeGreaterThanOrEqual(2);
+    expect((await request(o, 'academics/timetable')).status).toBe(403);
+    const previousRoutine = (await good(a,'academics/timetable')).versions.find((v:any)=>v.id===routines.versions[0].id);
+    const nextDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+1;");
+    const routineLine = routine.rows[0];
+    const newRoutine = await good(a,'academics/timetable',{action:'replace',termId:previousRoutine.termId,name:'HTTP future routine',startsOn:nextDay,endsOn:previousRoutine.endsOn,replaceId:previousRoutine.id,version:previousRoutine.version,reason:'Verified future timetable',lines:[{sectionId:routineLine.sectionId,courseId:routineLine.courseId,teacherId:routineLine.teacherId,weekday:new Date(nextDay+'T00:00:00Z').getUTCDay(),startsAt:'11:00',endsAt:'12:00'}]});
+    const updatedRoutines = await good(t,'academics/timetable');
+    expect(updatedRoutines.versions.find((v:any)=>v.id===previousRoutine.id).endsOn).toBe(day);
+    expect(updatedRoutines.versions.find((v:any)=>v.id===newRoutine.id).startsOn).toBe(nextDay);
+    const financeSetup = await good(a,'school/finance-setup');
+    const nextEnd = new Date(financeSetup.lastPeriod.endsOn+'T00:00:00Z');
+    nextEnd.setUTCDate(nextEnd.getUTCDate()+365);
+    const extended = await good(a,'school/finance-setup',{action:'extend-period',expectedLastPeriodId:financeSetup.lastPeriod.id,endsOn:nextEnd.toISOString().slice(0,10),reason:'Approved next fiscal period'});
+    expect((await good(a,'school/finance-setup')).lastPeriod.id).toBe(extended.id);
+    await o.reload();
+    expect((await good(o, 'office/students?search=HTTP-001')).students).toHaveLength(1);
+    expect((await request(anon, question)).status).toBe(401);
+    expect(
+      sql(
+        'SELECT balance_minor FROM billing.invoice WHERE tenant_id=' +
+          quote(tenant) +
+          ' AND invoice_id=' +
+          quote(invoiceId) +
+          ';',
+      ),
+    ).toBe('60000');
+  });
+});

@@ -18,6 +18,12 @@ import {
   handleProductionOperatorWorkQueueRequest,
   type ProductionOperatorWorkQueueBindings,
 } from './production-operator-work-queue-api.js';
+import {
+  handleProductionOperatorRouteReadRequest,
+  type ProductionOperatorRouteReadBindings,
+} from './production-operator-route-read-api.js';
+import { handleBasicCashCounter } from './basic-cash-counter-api.js';
+import { handleBasicOfficeStudents } from './basic-office-students-api.js';
 import { runtimeInternalErrorResponse } from './runtime-error-boundary.js';
 
 interface WorkerEnvironment
@@ -27,7 +33,8 @@ interface WorkerEnvironment
     ProductionAuthRateLimitBindings,
     ProductionDatabaseCredentialBindings,
     ProductionOperatorCommandBindings,
-    ProductionOperatorWorkQueueBindings {
+    ProductionOperatorWorkQueueBindings,
+    ProductionOperatorRouteReadBindings {
   readonly APP_REGION: string;
   readonly [key: string]: unknown;
 }
@@ -67,11 +74,20 @@ const worker = {
 
       const authResponse = await handleAuthLoginRequest(request, environment);
       if (authResponse !== undefined) return authResponse;
+      const officeStudentsResponse = await handleBasicOfficeStudents(request, environment);
+      if (officeStudentsResponse !== undefined) return officeStudentsResponse;
+      const cashCounterResponse = await handleBasicCashCounter(request, environment);
+      if (cashCounterResponse !== undefined) return cashCounterResponse;
       const productionWorkQueueResponse = await handleProductionOperatorWorkQueueRequest(
         request,
         environment,
       );
       if (productionWorkQueueResponse !== undefined) return productionWorkQueueResponse;
+      const productionRouteReadResponse = await handleProductionOperatorRouteReadRequest(
+        request,
+        environment,
+      );
+      if (productionRouteReadResponse !== undefined) return productionRouteReadResponse;
       const productionOperatorResponse = await handleProductionOperatorCommandRequest(
         request,
         environment,

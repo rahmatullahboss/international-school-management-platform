@@ -19,12 +19,13 @@ if (manifest.baseManifest !== 'infra/database/migration-manifest.json') {
   throw new Error('post-integration manifest must name the canonical base manifest');
 }
 const migrations = manifest.migrations ?? [];
-if (migrations.length !== 16) {
-  throw new Error(`expected sixteen post-integration migrations, got ${migrations.length}`);
+const expectedStreams = ['AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15', 'PROD-05', 'MOB-02', 'MOB-03', 'MOB-04', 'MOB-05', 'MOB-06A', 'MOB-06B', 'MOB-06C', 'MOB-07', 'MOB-08', 'MOB-09', 'MOB-10'];
+if (migrations.length !== expectedStreams.length) {
+  throw new Error(`expected ${expectedStreams.length} post-integration migrations, got ${migrations.length}`);
 }
 for (const [index, migration] of migrations.entries()) {
   if (migration.order !== index + 1) throw new Error('AUTH migration orders are not contiguous');
-  if (!['AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15', 'PROD-05'].includes(migration.stream)) throw new Error(`unexpected stream: ${migration.stream}`);
+  if (migration.stream !== expectedStreams[index]) throw new Error(`unexpected stream: ${migration.stream}`);
   if (!existsSync(migration.path)) throw new Error(`missing migration: ${migration.path}`);
   console.log(migration.path);
 }
@@ -38,8 +39,8 @@ done
 "${PSQL[@]}" <<'SQL'
 DO $verification$
 BEGIN
-  IF (SELECT count(*) FROM platform.schema_migration) <> 56 THEN
-    RAISE EXCEPTION 'expected 56 total migration ledger rows';
+  IF (SELECT count(*) FROM platform.schema_migration) <> 67 THEN
+    RAISE EXCEPTION 'expected 67 total migration ledger rows';
   END IF;
   IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'AUTH-03') <> 1 THEN
     RAISE EXCEPTION 'expected three AUTH migrations ledger row';
@@ -4446,8 +4447,8 @@ $account_revoke_verification$;
 RESET ROLE;
 
 SELECT json_build_object(
-  'canonical_migrations', (SELECT count(*) FROM platform.schema_migration WHERE stream_id NOT IN ('AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15')),
-  'post_integration_migrations', (SELECT count(*) FROM platform.schema_migration WHERE stream_id IN ('AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15')),
+  'canonical_migrations', (SELECT count(*) FROM platform.schema_migration WHERE stream_id NOT IN ('AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15', 'PROD-05', 'MOB-02', 'MOB-03', 'MOB-04', 'MOB-05', 'MOB-06A', 'MOB-06B', 'MOB-06C', 'MOB-07', 'MOB-08', 'MOB-09', 'MOB-10')),
+  'post_integration_migrations', (SELECT count(*) FROM platform.schema_migration WHERE stream_id IN ('AUTH-03', 'AUTH-07', 'AUTH-08', 'PILOT-04', 'PILOT-05', 'PILOT-06', 'PILOT-07', 'PILOT-08', 'PILOT-09', 'PILOT-10', 'PILOT-11', 'PILOT-12', 'PILOT-13', 'PILOT-14', 'PILOT-15', 'PROD-05', 'MOB-02', 'MOB-03', 'MOB-04', 'MOB-05', 'MOB-06A', 'MOB-06B', 'MOB-06C', 'MOB-07', 'MOB-08', 'MOB-09', 'MOB-10')),
   'oauth_transactions', (SELECT count(*) FROM iam.oauth_transaction_consumption),
   'membership_bindings', (SELECT count(*) FROM iam.oidc_membership_binding),
   'session_rows', (SELECT count(*) FROM iam.browser_session_registry),

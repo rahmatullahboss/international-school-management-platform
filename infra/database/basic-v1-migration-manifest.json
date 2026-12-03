@@ -1,0 +1,146 @@
+{
+  "program": "international-school-platform-v1",
+  "gate": "GATE-BASIC-V1",
+  "baseManifest": "infra/database/production-projection-worker-migration-manifest.json",
+  "orderingRule": "Apply the reviewed production projection worker manifest before Basic V1 migrations.",
+  "migrations": [
+    {
+      "order": 1,
+      "id": "202612020001_BASIC-01_office_registration",
+      "stream": "BASIC-01",
+      "path": "infra/database/post-integration-migrations/202612020001_BASIC-01_office_registration.sql"
+    },
+    {
+      "order": 2,
+      "id": "202612020002_BASIC-02_cash_counter",
+      "stream": "BASIC-02",
+      "path": "infra/database/post-integration-migrations/202612020002_BASIC-02_cash_counter.sql"
+    },
+    {
+      "order": 3,
+      "id": "202612020003_BASIC-03_fee_demands",
+      "stream": "BASIC-03",
+      "path": "infra/database/post-integration-migrations/202612020003_BASIC-03_fee_demands.sql"
+    },
+    {
+      "order": 4,
+      "id": "202612020004_BASIC-04_daily_attendance",
+      "stream": "BASIC-04",
+      "path": "infra/database/post-integration-migrations/202612020004_BASIC-04_daily_attendance.sql"
+    },
+    {
+      "order": 5,
+      "id": "202612020005_BASIC-05_student_cards",
+      "stream": "BASIC-05",
+      "path": "infra/database/post-integration-migrations/202612020005_BASIC-05_student_cards.sql"
+    },
+    {
+      "order": 6,
+      "id": "202612020006_BASIC-06_exams",
+      "stream": "BASIC-06",
+      "path": "infra/database/post-integration-migrations/202612020006_BASIC-06_exams.sql"
+    },
+    {
+      "order": 7,
+      "id": "202612020007_BASIC-07_school_setup",
+      "stream": "BASIC-07",
+      "path": "infra/database/post-integration-migrations/202612020007_BASIC-07_school_setup.sql"
+    },
+    {
+      "order": 8,
+      "id": "202612020008_BASIC-08_school_branding",
+      "stream": "BASIC-08",
+      "path": "infra/database/post-integration-migrations/202612020008_BASIC-08_school_branding.sql"
+    },
+    {
+      "order": 9,
+      "id": "202612020009_BASIC-09_finance_setup",
+      "stream": "BASIC-09",
+      "path": "infra/database/post-integration-migrations/202612020009_BASIC-09_finance_setup.sql"
+    },
+    {
+      "order": 10,
+      "id": "202612020010_BASIC-10_refund_review_readback",
+      "stream": "BASIC-10",
+      "path": "infra/database/post-integration-migrations/202612020010_BASIC-10_refund_review_readback.sql"
+    },
+    {
+      "order": 11,
+      "id": "202612020011_BASIC-11_staff",
+      "stream": "BASIC-11",
+      "path": "infra/database/post-integration-migrations/202612020011_BASIC-11_staff.sql"
+    },
+    {
+      "order": 12,
+      "id": "202612020012_BASIC-12_exam_marks",
+      "stream": "BASIC-12",
+      "path": "infra/database/post-integration-migrations/202612020012_BASIC-12_exam_marks.sql"
+    },
+    {
+      "order": 13,
+      "id": "202612020013_BASIC-13_timetable",
+      "stream": "BASIC-13",
+      "path": "infra/database/post-integration-migrations/202612020013_BASIC-13_timetable.sql"
+    },
+    {
+      "order": 14,
+      "id": "202612020014_BASIC-14_staff_lifecycle",
+      "stream": "BASIC-14",
+      "path": "infra/database/post-integration-migrations/202612020014_BASIC-14_staff_lifecycle.sql"
+    },
+    {
+      "order": 15,
+      "id": "202612020015_BASIC-15_student_lifecycle",
+      "stream": "BASIC-15",
+      "path": "infra/database/post-integration-migrations/202612020015_BASIC-15_student_lifecycle.sql"
+    },
+    {
+      "order": 16,
+      "id": "202612020016_BASIC-16_expenses",
+      "stream": "BASIC-16",
+      "path": "infra/database/post-integration-migrations/202612020016_BASIC-16_expenses.sql"
+    },
+    {
+      "order": 17,
+      "id": "202612020017_BASIC-17_staff_attendance",
+      "stream": "BASIC-17",
+      "path": "infra/database/post-integration-migrations/202612020017_BASIC-17_staff_attendance.sql"
+    },
+    {
+      "order": 18,
+      "id": "202612020018_BASIC-18_salary",
+      "stream": "BASIC-18",
+      "path": "infra/database/post-integration-migrations/202612020018_BASIC-18_salary.sql"
+    },
+    {
+      "order": 19,
+      "id": "202612020019_BASIC-19_expense_correction",
+      "stream": "BASIC-19",
+      "path": "infra/database/post-integration-migrations/202612020019_BASIC-19_expense_correction.sql"
+    },
+    {
+      "order": 20,
+      "id": "202612020020_BASIC-20_marks_correction",
+      "stream": "BASIC-20",
+      "path": "infra/database/post-integration-migrations/202612020020_BASIC-20_marks_correction.sql"
+    },
+    {
+      "order": 21,
+      "id": "202612020021_BASIC-21_timetable_change",
+      "stream": "BASIC-21",
+      "path": "infra/database/post-integration-migrations/202612020021_BASIC-21_timetable_change.sql"
+    },
+    {
+      "order": 22,
+      "id": "202612020022_BASIC-22_device_adapter",
+      "stream": "BASIC-22",
+      "path": "infra/database/post-integration-migrations/202612020022_BASIC-22_device_adapter.sql"
+    },
+    {
+      "order": 23,
+      "id": "202612020023_BASIC-23_fiscal_period",
+      "stream": "BASIC-23",
+      "path": "infra/database/post-integration-migrations/202612020023_BASIC-23_fiscal_period.sql"
+    }
+  ]
+}

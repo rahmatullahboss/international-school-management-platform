@@ -222,6 +222,13 @@ async function bootstrapProduction(): Promise<void> {
     mountProductionGate('denied', workspace);
     return;
   }
+  if (['admin', 'teacher', 'admissions', 'finance'].includes(workspace.role)) {
+    const basic = await import('./production-basic-portal');
+    if (basic.isBasicProductionPath(workspace, normalizedPath)) {
+      basic.mountProductionBasicPortal(workspace, normalizedPath);
+      return;
+    }
+  }
   if (
     workspace.role === 'admissions' ||
     workspace.role === 'finance' ||

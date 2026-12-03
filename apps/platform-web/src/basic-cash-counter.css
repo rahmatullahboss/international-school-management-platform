@@ -1,0 +1,65 @@
+.basic-cash-counter {
+  min-width: 0;
+}
+.basic-cash-receipt {
+  border: 1px solid currentColor;
+  padding: 1rem;
+  max-width: 32rem;
+  margin-block: 1rem;
+}
+.basic-cash-receipt h2,
+.basic-cash-receipt h3 {
+  text-align: center;
+}
+.basic-cash-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@page cash-receipt {
+  size: A5 portrait;
+  margin: 12mm;
+}
+@media print {
+  body:has(.basic-cash-receipt)
+    *:not(.basic-cash-receipt):not(.basic-cash-receipt *):not(:has(.basic-cash-receipt)) {
+    display: none !important;
+  }
+  body:has(.basic-cash-receipt),
+  body:has(.basic-cash-receipt) :has(.basic-cash-receipt),
+  body:has(.basic-cash-receipt) .basic-cash-receipt {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+    box-shadow: none !important;
+  }
+  body:has(.basic-cash-receipt) .basic-cash-receipt[data-ready='no'] {
+    display: none !important;
+  }
+  .basic-cash-receipt .basic-cash-print-actions,
+  .basic-cash-receipt [role='status'] {
+    display: none !important;
+  }
+  .basic-cash-receipt {
+    page: cash-receipt;
+    box-sizing: border-box;
+    break-inside: avoid;
+    padding: 0 !important;
+  }
+  .cash-receipt-document {
+    overflow-wrap: anywhere;
+  }
+  .cash-receipt-document p {
+    margin: 2.5mm 0;
+  }
+}

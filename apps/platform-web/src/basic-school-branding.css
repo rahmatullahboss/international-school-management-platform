@@ -1,0 +1,70 @@
+.school-print-identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3mm;
+  color: var(--school-accent, #17365d);
+  text-align: center;
+  padding: 2mm 0;
+  border-bottom: 1px solid currentColor;
+}
+.school-print-logo {
+  width: 16mm;
+  height: 16mm;
+  object-fit: contain;
+  flex: none;
+}
+.school-print-identity-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1mm;
+  overflow-wrap: anywhere;
+}
+.school-print-identity-text strong {
+  font-size: 16pt;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.school-print-identity-text span {
+  font-size: 10pt;
+  line-height: 1.25;
+  color: #333;
+}
+.school-print-ink-saver .school-print-logo {
+  filter: grayscale(1);
+}
+.school-print-identity-compact {
+  gap: 1.5mm;
+  padding: 1mm 0;
+}
+.school-print-identity-compact .school-print-logo {
+  width: 9mm;
+  height: 9mm;
+}
+.school-print-identity-compact strong {
+  font-size: 10pt;
+}
+.school-print-identity-compact span {
+  font-size: 7.5pt;
+}
+.school-brand-preview {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: white;
+  color: #222;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  max-width: 650px;
+}
+.school-brand-preview h3 {
+  text-align: center;
+  color: var(--school-accent);
+}
+@media print {
+  .school-print-identity {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

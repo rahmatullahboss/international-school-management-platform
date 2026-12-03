@@ -31,12 +31,12 @@ NODE
 
 pre_migration_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration;")"
 pre_prod08_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'PROD-08';")"
-if [[ "$pre_migration_count" == "62" && "$pre_prod08_count" == "0" ]]; then
+if [[ "$pre_migration_count" == "74" && "$pre_prod08_count" == "0" ]]; then
   :
-elif [[ "$pre_migration_count" == "63" && "$pre_prod08_count" == "1" ]]; then
+elif [[ "$pre_migration_count" == "75" && "$pre_prod08_count" == "1" ]]; then
   :
 else
-  echo "SECURITY DEFINER hygiene audit requires the reviewed 62-migration readiness database or the exact 63-migration PROD-08 state; found total=${pre_migration_count}, PROD-08=${pre_prod08_count}." >&2
+  echo "SECURITY DEFINER hygiene audit requires the reviewed 74-migration readiness database or the exact 75-migration PROD-08 state; found total=${pre_migration_count}, PROD-08=${pre_prod08_count}." >&2
   exit 1
 fi
 
@@ -46,7 +46,7 @@ done
 
 migration_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration;")"
 prod08_count="$("${PSQL[@]}" -Atqc "SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'PROD-08';")"
-if [[ "$migration_count" != "63" || "$prod08_count" != "1" ]]; then
+if [[ "$migration_count" != "75" || "$prod08_count" != "1" ]]; then
   echo "SECURITY DEFINER hygiene audit requires exact PROD-08 migration state; found total=${migration_count}, PROD-08=${prod08_count}." >&2
   exit 1
 fi

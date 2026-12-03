@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Run the existing database recovery gates against a fresh, network-isolated PostgreSQL 18.
+set -euo pipefail
+umask 077
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$root"
+sandbox="$(mktemp -d)"
+container="school-v1-pg18-$(basename "$sandbox" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]')"
+started=0
+cleanup() {
+  if [[ "$started" == 1 ]]; then
+    docker stop "$container" >/dev/null
+  fi
+  rm -rf "$sandbox"
+}
+trap cleanup EXIT
+
+# No published port, external network or persistent database volume.
+docker run --pull never --rm --detach --name "$container" --network none \
+  --tmpfs /var/lib/postgresql \
+  --mount "type=bind,source=$root,target=$root,readonly" \
+  --mount "type=bind,source=$sandbox,target=$sandbox" \
+  --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 >/dev/null
+started=1
+
+for attempt in {1..60}; do
+  if docker exec "$container" pg_isready -U postgres -h 127.0.0.1 -d postgres >/dev/null 2>&1; then
+    break
+  fi
+  if [[ "$attempt" == 60 ]]; then
+    echo 'Isolated PostgreSQL failed readiness' >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+mkdir "$sandbox/bin"
+export SCHOOL_V1_PG_CONTAINER="$container" SCHOOL_V1_PG_ROOT="$root"
+for binary in psql pg_dump pg_restore; do
+  cat > "$sandbox/bin/$binary" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+exec docker exec -i --workdir "$SCHOOL_V1_PG_ROOT" \
+  --env "PGDATABASE=${PGDATABASE:-postgres}" --env PGUSER=postgres \
+  "$SCHOOL_V1_PG_CONTAINER" "${0##*/}" "$@"
+WRAPPER
+  chmod 700 "$sandbox/bin/$binary"
+done
+
+unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGDATABASE
+export PATH="$sandbox/bin:$PATH" TMPDIR="$sandbox" PGDATABASE=postgres
+psql -X -Atqc 'SELECT version()'
+case "${1:-all}" in
+  recovery) npm run verify:database-recovery ;;
+  prod08) PROD08_RECOVERY_EPHEMERAL=1 npm run verify:prod08-recovery ;;
+  admissions)
+    npm run verify:auth-migrations
+    bash tests/integration/verify-production-runtime.sh
+    bash tests/integration/verify-production-operator-work-queue.sh
+    bash tests/integration/verify-admissions-offer-command.sh
+    bash tests/integration/verify-admissions-accept-convert.sh
+    bash tests/integration/verify-admissions-lifecycle-work-queue.sh
+    ;;
+  office|cash|fees|attendance|cards|exams|setup)
+    npm run verify:auth-migrations >/dev/null
+    bash tests/integration/verify-production-runtime.sh >/dev/null
+    bash tests/integration/verify-production-operator-work-queue.sh >/dev/null
+    bash tests/integration/verify-runtime-projection-dead-letter-recovery.sh >/dev/null
+    bash tests/integration/verify-security-definer-hygiene.sh >/dev/null
+    bash tests/integration/verify-production-projection-worker-credential.sh >/dev/null
+    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020001_BASIC-01_office_registration.sql
+    bash tests/integration/verify-production-runtime-credential.sh
+    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-office-registration.sql
+    if [[ "${1:-}" == cash || "${1:-}" == fees || "${1:-}" == attendance || "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
+      psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020002_BASIC-02_cash_counter.sql
+      bash tests/integration/verify-production-runtime-credential.sh
+      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-cash-counter.sql
+      bash tests/integration/verify-basic-cash-concurrency.sh
+      if [[ "${1:-}" == fees || "${1:-}" == attendance || "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
+        psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020003_BASIC-03_fee_demands.sql
+        bash tests/integration/verify-production-runtime-credential.sh
+        psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-fee-demands.sql
+        if [[ "${1:-}" == attendance || "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020004_BASIC-04_daily_attendance.sql
+          bash tests/integration/verify-production-runtime-credential.sh
+          psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-daily-attendance.sql
+          if [[ "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
+            psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020005_BASIC-05_student_cards.sql
+            bash tests/integration/verify-production-runtime-credential.sh
+            psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-student-cards.sql
+            if [[ "${1:-}" == exams || "${1:-}" == setup ]]; then
+              psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020006_BASIC-06_exams.sql
+              bash tests/integration/verify-production-runtime-credential.sh
+              psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-exams.sql
+              if [[ "${1:-}" == setup ]]; then
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020007_BASIC-07_school_setup.sql
+                bash tests/integration/verify-production-runtime-credential.sh
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-setup.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020008_BASIC-08_school_branding.sql
+                bash tests/integration/verify-production-runtime-credential.sh
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-branding.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020009_BASIC-09_finance_setup.sql
+                bash tests/integration/verify-production-runtime-credential.sh
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-finance-setup.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020010_BASIC-10_refund_review_readback.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020011_BASIC-11_staff.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-staff.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020012_BASIC-12_exam_marks.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-exam-marks.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020013_BASIC-13_timetable.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-timetable.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020014_BASIC-14_staff_lifecycle.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-staff-lifecycle.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020015_BASIC-15_student_lifecycle.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-student-lifecycle.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020016_BASIC-16_expenses.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-expenses.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020017_BASIC-17_staff_attendance.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-staff-attendance.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020018_BASIC-18_salary.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-salary.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020019_BASIC-19_expense_correction.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-expense-correction.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020020_BASIC-20_marks_correction.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-marks-correction.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020021_BASIC-21_timetable_change.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-timetable-change.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020022_BASIC-22_device_adapter.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-device-adapter.sql
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020023_BASIC-23_fiscal_period.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-fiscal-period.sql
+                bash tests/integration/verify-production-runtime-credential.sh
+                if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
+                  bash tests/integration/verify-basic-v1-populated-recovery.sh
+                fi
+                if [[ "${SCHOOL_BASIC_V1_HTTP:-0}" == 1 ]]; then
+                  npx vitest run --config tests/basic-v1/vitest.http.config.ts
+                fi
+              fi
+            fi
+          fi
+        fi
+      fi
+    fi
+    ;;
+  persona)
+    npm run verify:auth-migrations
+    npm run verify:persona-e2e
+    ;;
+  all)
+    npm run verify:database-recovery
+    PROD08_RECOVERY_EPHEMERAL=1 npm run verify:prod08-recovery
+    ;;
+  *) echo 'Usage: verify-basic-v1-local-postgres.sh [recovery|prod08|admissions|office|cash|fees|attendance|cards|exams|setup|persona|all]' >&2; exit 2 ;;
+esac

@@ -1,7 +1,14 @@
 import { StrictMode, useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { BasicFeeDemands } from './basic-fee-demands';
+import { BasicCashCounter } from './basic-cash-counter';
+import { BasicOfficeStudents } from './basic-office-students';
 import { ProductionAdmissionsLifecyclePanel } from './production-admissions-lifecycle';
+import {
+  ProductionOperatorRouteSurface,
+  isProductionOperatorRoute,
+} from './production-operator-route-surface';
 import type { ProductionWorkspace } from './production-gateway';
 import {
   newOperatorIdempotencyKey,
@@ -43,6 +50,13 @@ const operatorConfig: Readonly<
     description:
       'Review enquiries, applications and enrolment work within the current school scope.',
     routes: [
+      { href: '/admissions/students', label: 'শিক্ষার্থী', detail: 'সরাসরি নিবন্ধন ও তালিকা' },
+      { href: '/admissions/exams', label: 'পরীক্ষা', detail: 'পরীক্ষা ও প্রবেশপত্র' },
+      {
+        href: '/admissions/staff-attendance',
+        label: 'কর্মচারীর হাজিরা',
+        detail: 'Permission-scoped staff register',
+      },
       {
         href: '/admissions/enquiries',
         label: 'Enquiries',
@@ -66,6 +80,16 @@ const operatorConfig: Readonly<
     routes: [
       { href: '/finance/invoices', label: 'Invoices', detail: 'Invoice and statement context' },
       { href: '/finance/cashier', label: 'Cashier', detail: 'Receipt and cashier-session work' },
+      {
+        href: '/finance/staff-attendance',
+        label: 'কর্মচারীর হাজিরা',
+        detail: 'Permission-scoped staff register',
+      },
+      {
+        href: '/finance/expenses',
+        label: 'স্কুল আয়-ব্যয়',
+        detail: 'Cash expense requests and daily ledger summary',
+      },
       {
         href: '/finance/reconciliation',
         label: 'Reconciliation',
@@ -411,16 +435,62 @@ export function ProductionOperatorPortal(props: {
       </header>
       <main className="pilot-entry__main" id="main-content" tabIndex={-1}>
         <nav className="pilot-actions" aria-label={`${config.title} navigation`}>
-          {config.routes.map((route) => (
-            <a
-              href={route.href}
-              key={route.href}
-              aria-current={route.href === props.pathname ? 'page' : undefined}
-            >
-              {route.label}
-            </a>
-          ))}
+          {config.routes
+            .filter(
+              (route) =>
+                !route.href.endsWith('/staff-attendance') ||
+                props.workspace.capabilities.some(
+                  (c) => c === 'hr.attendance.manage' || c === 'hr.attendance.correct',
+                ),
+            )
+            .map((route) => (
+              <a
+                href={route.href}
+                key={route.href}
+                aria-current={route.href === props.pathname ? 'page' : undefined}
+              >
+                {route.label}
+              </a>
+            ))}
         </nav>
+        {role === 'admissions' && props.pathname === '/admissions/students' ? (
+          props.workspace.capabilities.includes('sis.office.register') ? (
+            <BasicOfficeStudents />
+          ) : (
+            <p>শিক্ষার্থী নিবন্ধনের অনুমতি নেই।</p>
+          )
+        ) : null}
+        {role === 'finance' &&
+        props.pathname === '/finance/cashier' &&
+        props.workspace.capabilities.includes('billing.payment.verify') ? (
+          <BasicCashCounter
+            capabilities={props.workspace.capabilities}
+            assurance={props.workspace.assurance}
+          />
+        ) : null}
+        {role === 'finance' &&
+        props.pathname === '/finance/invoices' &&
+        props.workspace.capabilities.some((capability) =>
+          [
+            'billing.fee.write',
+            'billing.invoice.write',
+            'billing.invoice.post',
+            'billing.opening-balance.write',
+          ].includes(capability),
+        ) ? (
+          <BasicFeeDemands
+            capabilities={props.workspace.capabilities}
+            assurance={props.workspace.assurance}
+          />
+        ) : null}
+        {isProductionOperatorRoute(props.pathname) ? (
+          <ProductionOperatorRouteSurface
+            role={role}
+            pathname={props.pathname}
+            capabilities={props.workspace.capabilities}
+            assurance={props.workspace.assurance}
+          />
+        ) : null}
         {role === 'admissions' && props.pathname === '/admissions/applications' ? (
           <ProductionAdmissionsLifecyclePanel capabilities={props.workspace.capabilities} />
         ) : (

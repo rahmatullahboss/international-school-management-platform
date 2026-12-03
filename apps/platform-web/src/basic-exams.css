@@ -1,0 +1,112 @@
+.basic-exam-workspace {
+  min-width: 0;
+}
+.basic-exam-routine {
+  width: 100%;
+  border-collapse: collapse;
+}
+.basic-exam-routine th,
+.basic-exam-routine td {
+  padding: 6px;
+  border: 1px solid #a0a0a0;
+  text-align: left;
+}
+.basic-question-editor textarea {
+  width: 100%;
+  min-height: 12rem;
+  white-space: pre-wrap;
+}
+.basic-exam-print-sheet {
+  background: white;
+  color: #111;
+  font:
+    12pt 'Noto Sans Bengali',
+    system-ui,
+    sans-serif;
+}
+.basic-admit-card {
+  border: 1px solid var(--school-accent, #17365d);
+  border-top: 1.5mm solid var(--school-accent, #17365d);
+  padding: 6mm;
+  margin-block: 0 4mm;
+  break-inside: avoid;
+}
+.basic-admit-card header,
+.basic-question-paper header {
+  text-align: center;
+}
+.basic-admit-card h2,
+.basic-question-paper h2 {
+  margin: 0;
+  font-size: 16pt;
+}
+.basic-admit-card h3,
+.basic-question-paper h3 {
+  margin: 2mm 0;
+  font-size: 13pt;
+}
+.basic-admit-card dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm;
+}
+.basic-admit-card dl div {
+  display: flex;
+  gap: 2mm;
+  overflow-wrap: anywhere;
+}
+.basic-admit-card dd {
+  margin: 0;
+}
+.basic-admit-card footer,
+.basic-question-paper footer {
+  margin-top: 5mm;
+}
+.basic-question-paper header {
+  border-bottom: 1px solid var(--school-accent, #17365d);
+  margin-bottom: 5mm;
+}
+.basic-question-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+@media print {
+  @page basic-exam-a4 {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body:has(.basic-exam-print-sheet)
+    *:not(.basic-exam-print-sheet):not(.basic-exam-print-sheet *):not(
+      :has(.basic-exam-print-sheet)
+    ) {
+    display: none !important;
+  }
+  body:has(.basic-exam-print-sheet),
+  body:has(.basic-exam-print-sheet) :has(.basic-exam-print-sheet) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+  .basic-exam-print-sheet {
+    page: basic-exam-a4;
+    position: static;
+    display: block;
+    width: 100%;
+    background: white;
+    color: black;
+  }
+  .basic-exam-print-sheet .basic-admit-card {
+    break-inside: avoid;
+  }
+  body:not(:has(.basic-exam-print-sheet)) .basic-question-editor {
+    display: none !important;
+  }
+}

@@ -1,0 +1,47 @@
+.basic-timetable-print table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.basic-timetable-print th,
+.basic-timetable-print td {
+  padding: 2mm;
+  border: 1px solid #999;
+  text-align: left;
+}
+@page basic-timetable {
+  size: A4 landscape;
+  margin: 12mm;
+}
+@media print {
+  body:has(.basic-timetable-print)
+    *:not(.basic-timetable-print):not(.basic-timetable-print *):not(:has(.basic-timetable-print)) {
+    display: none !important;
+  }
+  body:has(.basic-timetable-print),
+  body:has(.basic-timetable-print) :has(.basic-timetable-print),
+  .basic-timetable-print {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .basic-timetable-print {
+    page: basic-timetable;
+  }
+  .basic-timetable-print[data-ready='no'],
+  .basic-timetable-print button {
+    display: none !important;
+  }
+  .basic-timetable-print tr {
+    break-inside: avoid;
+  }
+  .basic-timetable-print thead {
+    display: table-header-group;
+  }
+}

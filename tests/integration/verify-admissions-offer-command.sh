@@ -2,6 +2,9 @@
 set -euo pipefail
 
 PSQL=(psql -X -v ON_ERROR_STOP=1 -d "${PGDATABASE:-postgres}")
+# Freeze the future expiry once so idempotent replays use identical input.
+offer_expires_at="$("${PSQL[@]}" -Atqc "SELECT (clock_timestamp() + interval '7 days')::text")"
+conflict_expires_at="$("${PSQL[@]}" -Atqc "SELECT (clock_timestamp() + interval '8 days')::text")"
 
 # The production operator-work-queue verifier runs immediately before this script and
 # leaves a scoped Admissions fixture behind after revoking its original browser session.
@@ -81,7 +84,7 @@ WHERE tenant_id = '95000000-0000-4000-8000-000000000001'
   AND version = 1;
 SQL
 
-success="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-09-30T23:59:59Z'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000105'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'command', value->'receipt'->>'domainEvidenceId' FROM result;")"
+success="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${offer_expires_at}'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000105'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'command', value->'receipt'->>'domainEvidenceId' FROM result;")"
 IFS='|' read -r accepted replayed command offer_id <<<"$success"
 if [[ "$accepted" != "true" || "$replayed" != "false" || "$command" != "admissions.application.offer.issue" || -z "$offer_id" ]]; then
   echo "Unexpected offer command success response: $success" >&2
@@ -94,31 +97,31 @@ if [[ "$state" != "offered|3|issued|95000000-0000-4000-8000-000000000003|9530000
   exit 1
 fi
 
-replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-09-30T23:59:59Z'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000105'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
+replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${offer_expires_at}'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000105'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
 if [[ "$replay" != "true|true|$offer_id" ]]; then
   echo "Unexpected idempotent offer replay: $replay" >&2
   exit 1
 fi
 
-idempotency_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-10-01T23:59:59Z'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000106'::uuid)->>'reason';")"
+idempotency_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${conflict_expires_at}'::timestamptz,'admissions-offer-test-0001','95300000-0000-4000-8000-000000000106'::uuid)->>'reason';")"
 if [[ "$idempotency_conflict" != "idempotency-conflict" ]]; then
   echo "Expected idempotency conflict, got: $idempotency_conflict" >&2
   exit 1
 fi
 
-revision_conflict="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-09-30T23:59:59Z'::timestamptz,'admissions-offer-test-0002','95300000-0000-4000-8000-000000000107'::uuid) AS value) SELECT value->>'reason', value->>'currentVersion' FROM result;")"
+revision_conflict="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,2,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${offer_expires_at}'::timestamptz,'admissions-offer-test-0002','95300000-0000-4000-8000-000000000107'::uuid) AS value) SELECT value->>'reason', value->>'currentVersion' FROM result;")"
 if [[ "$revision_conflict" != "revision-conflict|3" ]]; then
   echo "Expected revision conflict, got: $revision_conflict" >&2
   exit 1
 fi
 
-domain_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,3,'95300000-0000-4000-8000-000000000199'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-09-30T23:59:59Z'::timestamptz,'admissions-offer-test-0003','95300000-0000-4000-8000-000000000108'::uuid)->>'reason';")"
+domain_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,3,'95300000-0000-4000-8000-000000000199'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${offer_expires_at}'::timestamptz,'admissions-offer-test-0003','95300000-0000-4000-8000-000000000108'::uuid)->>'reason';")"
 if [[ "$domain_conflict" != "domain-conflict" ]]; then
   echo "Expected program-choice domain conflict, got: $domain_conflict" >&2
   exit 1
 fi
 
-permission_denied="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000002'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,3,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'2026-09-30T23:59:59Z'::timestamptz,'admissions-offer-test-0004','95300000-0000-4000-8000-000000000109'::uuid)->>'reason';")"
+permission_denied="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.issue_application_offer_command('95300000-0000-4000-8000-000000000002'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,3,'95300000-0000-4000-8000-000000000102'::uuid,'95300000-0000-4000-8000-000000000104'::uuid,NULL,'${offer_expires_at}'::timestamptz,'admissions-offer-test-0004','95300000-0000-4000-8000-000000000109'::uuid)->>'reason';")"
 if [[ "$permission_denied" != "permission-not-granted" ]]; then
   echo "Expected permission denial, got: $permission_denied" >&2
   exit 1

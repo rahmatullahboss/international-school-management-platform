@@ -1,0 +1,62 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, it, expect } from 'vitest';
+import { ProductionBasicPortal, isBasicProductionPath } from './production-basic-portal';
+import type { ProductionWorkspace } from './production-gateway';
+const workspace = (
+  role: ProductionWorkspace['role'],
+  capabilities: string[],
+  assurance: 'aal1' | 'aal2' = 'aal2',
+): ProductionWorkspace => ({
+  role,
+  path: '/' + role,
+  capabilities,
+  assurance,
+  expiresAt: '2099-01-01T00:00:00Z',
+});
+describe('Production Basic V1 role navigation', () => {
+  it('makes independent fee and refund review reachable without cashier permission', () => {
+    const admin = workspace('admin', ['billing.invoice.post', 'billing.refund.approve']);
+    const home = renderToStaticMarkup(<ProductionBasicPortal workspace={admin} path="/admin" />);
+    expect(home).toContain('/admin/fees');
+    expect(home).toContain('/admin/refunds');
+    expect(home).not.toContain('/admin/students');
+    expect(home).not.toContain('Amina Chowdhury');
+    const fee = renderToStaticMarkup(
+      <ProductionBasicPortal workspace={admin} path="/admin/fees" />,
+    );
+    expect(fee).toContain('ফি');
+    expect(fee).not.toContain('কাউন্টার খুলুন');
+    const refunds = renderToStaticMarkup(
+      <ProductionBasicPortal workspace={admin} path="/admin/refunds" />,
+    );
+    expect(refunds).toContain('রিফান্ড অনুমোদন');
+  });
+  it('exposes teacher attendance and question entry and denies unauthorized paths', () => {
+    const teacher = workspace(
+      'teacher',
+      ['attendance.take', 'academics.exam.question.write'],
+      'aal1',
+    );
+    expect(isBasicProductionPath(teacher, '/teacher/attendance')).toBe(true);
+    expect(isBasicProductionPath(teacher, '/admin/settings')).toBe(false);
+    const home = renderToStaticMarkup(
+      <ProductionBasicPortal workspace={teacher} path="/teacher" />,
+    );
+    expect(home).toContain('/teacher/attendance');
+    expect(home).toContain('/teacher/exams');
+    expect(home).not.toContain('Nusrat Rahman');
+    const denied = renderToStaticMarkup(
+      <ProductionBasicPortal workspace={teacher} path="/admin/settings" />,
+    );
+    expect(denied).toContain('এই কাজের অনুমতি নেই।');
+    expect(denied).not.toContain('স্কুলের লোগো');
+  });
+  it('makes examination preparation available to authorized admissions staff', () => {
+    const office = workspace('admissions', ['academics.exam.manage'], 'aal1');
+    expect(isBasicProductionPath(office, '/admissions/exams')).toBe(true);
+    const html = renderToStaticMarkup(
+      <ProductionBasicPortal workspace={office} path="/admissions/exams" />,
+    );
+    expect(html).toContain('পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র');
+  });
+});

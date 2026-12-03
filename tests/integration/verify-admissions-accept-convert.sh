@@ -2,6 +2,8 @@
 set -euo pipefail
 
 PSQL=(psql -X -v ON_ERROR_STOP=1 -d "${PGDATABASE:-postgres}")
+conversion_date="$("${PSQL[@]}" -Atqc "SELECT current_date + 1")"
+conflict_date="$("${PSQL[@]}" -Atqc "SELECT current_date + 2")"
 
 # This verifier intentionally continues the canonical Admissions fixture created by
 # verify-production-operator-work-queue.sh and advanced to an issued offer by
@@ -121,7 +123,7 @@ if [[ "$convert_bad_date" != "domain-conflict" ]]; then
   exit 1
 fi
 
-convert_success="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'2026-09-15'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000108'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'command', value->'receipt'->>'domainEvidenceId' FROM result;")"
+convert_success="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'${conversion_date}'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000108'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'command', value->'receipt'->>'domainEvidenceId' FROM result;")"
 IFS='|' read -r convert_ok convert_replayed convert_command conversion_id <<<"$convert_success"
 if [[ "$convert_ok" != "true" || "$convert_replayed" != "false" || "$convert_command" != "admissions.application.applicant.convert" || -z "$conversion_id" ]]; then
   echo "Unexpected conversion response: $convert_success" >&2
@@ -129,7 +131,7 @@ if [[ "$convert_ok" != "true" || "$convert_replayed" != "false" || "$convert_com
 fi
 
 convert_state="$("${PSQL[@]}" -AtqF '|' -c "SELECT application.status, application.version, profile.status, profile.version, enrollment.status, enrollment.effective_from, enrollment.campus_id, enrollment.program_id, enrollment.academic_year_id FROM admissions.application AS application JOIN admissions.applicant_conversion AS conversion ON conversion.tenant_id=application.tenant_id AND conversion.application_id=application.application_id JOIN student_lifecycle.student_profile AS profile ON profile.tenant_id=conversion.tenant_id AND profile.student_profile_id=conversion.student_profile_id JOIN student_lifecycle.enrollment AS enrollment ON enrollment.tenant_id=conversion.tenant_id AND enrollment.enrollment_id=conversion.enrollment_id WHERE application.tenant_id='95000000-0000-4000-8000-000000000001'::uuid AND application.application_id='95100000-0000-4000-8000-000000000203'::uuid;")"
-if [[ "$convert_state" != "converted|5|active|2|active|2026-09-15|95000000-0000-4000-8000-000000000003|95300000-0000-4000-8000-000000000102|95300000-0000-4000-8000-000000000104" ]]; then
+if [[ "$convert_state" != "converted|5|active|2|active|${conversion_date}|95000000-0000-4000-8000-000000000003|95300000-0000-4000-8000-000000000102|95300000-0000-4000-8000-000000000104" ]]; then
   echo "Unexpected converted applicant state: $convert_state" >&2
   exit 1
 fi
@@ -140,31 +142,31 @@ if [[ "$history_state" != "2|1|1|1" ]]; then
   exit 1
 fi
 
-convert_replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'2026-09-15'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000108'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
+convert_replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'${conversion_date}'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000108'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
 if [[ "$convert_replay" != "true|true|$conversion_id" ]]; then
   echo "Unexpected conversion replay: $convert_replay" >&2
   exit 1
 fi
 
-convert_idempotency_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'2026-09-16'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000109'::uuid)->>'reason';")"
+convert_idempotency_conflict="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'${conflict_date}'::date,'admissions-convert-test-0001','95400000-0000-4000-8000-000000000109'::uuid)->>'reason';")"
 if [[ "$convert_idempotency_conflict" != "idempotency-conflict" ]]; then
   echo "Expected conversion idempotency conflict, got: $convert_idempotency_conflict" >&2
   exit 1
 fi
 
-convert_revision_conflict="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'2026-09-15'::date,'admissions-convert-test-0002','95400000-0000-4000-8000-000000000110'::uuid) AS value) SELECT value->>'reason', value->>'currentVersion' FROM result;")"
+convert_revision_conflict="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,4,'${conversion_date}'::date,'admissions-convert-test-0002','95400000-0000-4000-8000-000000000110'::uuid) AS value) SELECT value->>'reason', value->>'currentVersion' FROM result;")"
 if [[ "$convert_revision_conflict" != "revision-conflict|5" ]]; then
   echo "Expected conversion revision conflict, got: $convert_revision_conflict" >&2
   exit 1
 fi
 
-convert_semantic_replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,5,'2026-09-15'::date,'admissions-convert-test-0003','95400000-0000-4000-8000-000000000111'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
+convert_semantic_replay="$("${PSQL[@]}" -AtqF '|' -c "SET ROLE app_runtime; WITH result AS (SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000001'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,5,'${conversion_date}'::date,'admissions-convert-test-0003','95400000-0000-4000-8000-000000000111'::uuid) AS value) SELECT value->>'accepted', value->>'replayed', value->'receipt'->>'domainEvidenceId' FROM result;")"
 if [[ "$convert_semantic_replay" != "true|false|$conversion_id" ]]; then
   echo "Unexpected semantic conversion replay: $convert_semantic_replay" >&2
   exit 1
 fi
 
-convert_permission_denied="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000002'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,5,'2026-09-15'::date,'admissions-convert-test-0004','95400000-0000-4000-8000-000000000112'::uuid)->>'reason';")"
+convert_permission_denied="$("${PSQL[@]}" -Atqc "SET ROLE app_runtime; SELECT admissions.convert_accepted_applicant_command('95400000-0000-4000-8000-000000000002'::uuid,'95100000-0000-4000-8000-000000000203'::uuid,5,'${conversion_date}'::date,'admissions-convert-test-0004','95400000-0000-4000-8000-000000000112'::uuid)->>'reason';")"
 if [[ "$convert_permission_denied" != "permission-not-granted" ]]; then
   echo "Expected conversion permission denial, got: $convert_permission_denied" >&2
   exit 1

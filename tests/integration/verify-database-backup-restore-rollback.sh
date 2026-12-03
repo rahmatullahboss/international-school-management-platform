@@ -181,8 +181,8 @@ DO \$recovery_contract\$
 DECLARE
   protected_count integer;
 BEGIN
-  IF (SELECT count(*) FROM platform.schema_migration) <> 62 THEN
-    RAISE EXCEPTION 'expected 62 reviewed migration rows in recovery database';
+  IF (SELECT count(*) FROM platform.schema_migration) <> 74 THEN
+    RAISE EXCEPTION 'expected 74 reviewed migration rows in recovery database';
   END IF;
   IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'PROD-06') <> 1
      OR (SELECT count(*) FROM platform.schema_migration WHERE stream_id = 'PROD-07') <> 1 THEN

@@ -1,0 +1,123 @@
+.basic-id-workspace {
+  min-width: 0;
+}
+.basic-id-print-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 1rem;
+}
+.basic-id-card {
+  box-sizing: border-box;
+  width: 54mm;
+  height: 85.6mm;
+  border: 1px solid var(--school-accent, #17365d);
+  border-top: 2mm solid var(--school-accent, #17365d);
+  border-radius: 2mm;
+  padding: 3mm;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fff;
+  color: #111;
+  font:
+    10pt system-ui,
+    sans-serif;
+  break-inside: avoid;
+}
+.basic-id-card header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  border-bottom: 1px solid #777;
+  padding-bottom: 1mm;
+  gap: 1mm;
+}
+.basic-id-card header strong {
+  font-size: 11pt;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.basic-id-card header span,
+.basic-id-card header b {
+  font-size: 8pt;
+  line-height: 1.2;
+}
+.basic-id-card .id-card-student-photo,
+.id-card-photo-missing {
+  width: 22mm;
+  height: 26mm;
+  object-fit: cover;
+  margin-block: 2mm;
+  background: #eee;
+}
+.id-card-photo-missing {
+  display: grid;
+  place-items: center;
+}
+.id-card-name {
+  max-width: 100%;
+  font-size: 10pt;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.basic-id-card dl {
+  width: 100%;
+  font-size: 8pt;
+  margin: 2mm 0 0;
+  line-height: 1.15;
+}
+.basic-id-card dl div {
+  display: grid;
+  grid-template-columns: 12mm 1fr;
+  gap: 1mm;
+  padding-block: 0.5mm;
+}
+.basic-id-card dt {
+  font-weight: 600;
+}
+.basic-id-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media print {
+  @page basic-student-card-sheet {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+  body:has(.basic-id-print-sheet)
+    *:not(.basic-id-print-sheet):not(.basic-id-print-sheet *):not(:has(.basic-id-print-sheet)) {
+    display: none !important;
+  }
+  body:has(.basic-id-print-sheet),
+  body:has(.basic-id-print-sheet) :has(.basic-id-print-sheet) {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+    color: black !important;
+  }
+  body:has(.basic-id-print-sheet) .basic-id-print-sheet {
+    page: basic-student-card-sheet;
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(3, 54mm);
+    gap: 3mm;
+    width: 100%;
+    margin: 0;
+    background: white;
+    color: black;
+  }
+  .basic-id-print-sheet[data-ready='no'] {
+    display: none !important;
+  }
+}

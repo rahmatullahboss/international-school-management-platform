@@ -1,0 +1,444 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { takaToMinor } from './basic-cash-counter';
+import { newOperatorIdempotencyKey } from './production-operator-command';
+
+const endpoint = '/auth/v1/finance/fee-demands';
+type Action = 'fee-item' | 'fee-schedule' | 'fee-generate' | 'fee-post' | 'fee-opening';
+type BasicOption = { id: string; name: string };
+interface FeeData {
+  ok: true;
+  date: string;
+  openingCutover: string | null;
+  students: (BasicOption & { sectionId: string; roll: number | null })[];
+  sections: BasicOption[];
+  items: (BasicOption & { code: string; amountMinor: string })[];
+  accounts: (BasicOption & { code: string })[];
+  schedules: (BasicOption & {
+    sectionName: string;
+    sectionId: string;
+    frequency: string;
+    amountMinor: string;
+    startsOn: string;
+    endsOn: string | null;
+  })[];
+  drafts: {
+    invoiceId: string;
+    invoiceNumber: string;
+    studentName: string;
+    description: string;
+    totalMinor: string;
+    dueDate: string;
+    own: boolean;
+  }[];
+}
+const money = (value: string) =>
+  new Intl.NumberFormat('bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+    Number(value) / 100,
+  );
+const commands = {
+  'fee-item': 'finance.fee.item',
+  'fee-schedule': 'finance.fee.schedule',
+  'fee-generate': 'finance.fee.generate',
+  'fee-post': 'finance.fee.post',
+  'fee-opening': 'finance.fee.opening',
+} as const;
+const errors: Record<string, string> = {
+  'permission-denied': 'এই কাজের অনুমতি নেই।',
+  'scope-not-found': 'নির্বাচিত তথ্য এই ক্যাম্পাসের নয় অথবা যোগ্য শিক্ষার্থী নেই।',
+  conflict: 'বিদ্যমান তথ্যের সঙ্গে বিরোধ রয়েছে।',
+  'independent-approval-required': 'অন্য অনুমোদিত ব্যক্তিকে দিয়ে দাবি চূড়ান্ত করুন।',
+  'posting-config-required': 'অনুমোদিত হিসাব খাত সেটআপ প্রয়োজন।',
+  'posting-period-required': 'চলতি হিসাবকাল খোলা নেই।',
+  'receipt-config-required': 'ইনভয়েস নম্বর সেটআপ প্রয়োজন।',
+  'basic-fee-legacy-reconcile': 'পুরোনো ইনভয়েসের ফি-মাস যাচাই প্রয়োজন; দ্বৈত দাবি তৈরি হয়নি।',
+  'basic-fee-guardian-required': 'অভিভাবকের তথ্য অনুপস্থিত। আগে শিক্ষার্থীর তথ্য সংশোধন করুন।',
+  'basic-fee-assignment-review': 'বিদ্যমান ফি বরাদ্দ বা ছাড় যাচাই প্রয়োজন।',
+  'basic-fee-ambiguous-account': 'একাধিক বিলিং অ্যাকাউন্ট পাওয়া গেছে; আগে মিলিয়ে নিন।',
+  'opening-period-required': 'এই সময়ের জন্য অনুমোদিত পুরনো বকেয়া আমদানি ব্যবহার করুন।',
+  'basic-fee-opening-conflict': 'আগের বকেয়ার তথ্যের সঙ্গে পরিমাণ বা সূত্র মিলছে না।',
+  'basic-fee-account-permission': 'নতুন বিলিং অ্যাকাউন্ট তৈরির অনুমতি প্রয়োজন।',
+};
+export function BasicFeeDemands({
+  capabilities,
+  assurance,
+}: {
+  capabilities: readonly string[];
+  assurance: 'aal1' | 'aal2';
+}): ReactElement {
+  const [data, setData] = useState<FeeData>();
+  const [revision, setRevision] = useState(0);
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
+  const [openingSchedule, setOpeningSchedule] = useState('');
+  const inFlight = useRef(false);
+  const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
+  const canConfigure = capabilities.includes('billing.fee.write');
+  const canGenerate = capabilities.includes('billing.invoice.write');
+  const canPost = capabilities.includes('billing.invoice.post') && assurance === 'aal2';
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const value = (await response.json()) as FeeData;
+        if (
+          !response.ok ||
+          !value.ok ||
+          !Array.isArray(value.sections) ||
+          !Array.isArray(value.items) ||
+          !Array.isArray(value.accounts) ||
+          !Array.isArray(value.schedules) ||
+          !Array.isArray(value.drafts) ||
+          !Array.isArray(value.students)
+        )
+          throw new Error();
+        if (!controller.signal.aborted) setData(value);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setData(undefined);
+          setMessage('ফি সেটআপের তথ্য পাওয়া যায়নি।');
+        }
+      });
+    return () => controller.abort();
+  }, [revision]);
+  async function execute(action: Action, body: string): Promise<void> {
+    if (inFlight.current) return;
+    if (retry.current && retry.current.body !== body) {
+      setMessage('আগের অনিশ্চিত অনুরোধ পুনরায় যাচাই করুন।');
+      return;
+    }
+    const key = retry.current?.key ?? newOperatorIdempotencyKey(commands[action]);
+    retry.current = { action, body, key };
+    inFlight.current = true;
+    setPending(true);
+    setMessage('');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'idempotency-key': key },
+        body,
+      });
+      const value = (await response.json()) as {
+        ok: boolean;
+        reason?: string;
+        created?: number;
+        existing?: number;
+        invoiceNumber?: string;
+      };
+      if (response.ok && value.ok) {
+        retry.current = undefined;
+        setRevision((x) => x + 1);
+        setMessage(
+          action === 'fee-generate' || action === 'fee-opening'
+            ? 'নতুন খসড়া ' + (value.created ?? 0) + 'টি, বিদ্যমান ' + (value.existing ?? 0) + 'টি।'
+            : action === 'fee-post'
+              ? 'দাবি চূড়ান্ত হয়েছে; নগদ কাউন্টারে পাওয়া যাবে।'
+              : 'ফি সেটআপ সংরক্ষিত হয়েছে।',
+        );
+      } else {
+        if (response.status >= 400 && response.status < 500) retry.current = undefined;
+        setMessage(
+          errors[value.reason ?? ''] ?? 'কাজ সম্পন্ন হয়নি। সেটআপ যাচাই করুন অথবা আবার চেষ্টা করুন।',
+        );
+      }
+    } catch {
+      setMessage('সংযোগ বিচ্ছিন্ন। একই অনুরোধ পুনরায় যাচাই করুন।');
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>, action: Action): void {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? '');
+    let payload: Record<string, unknown>;
+    if (action === 'fee-item') {
+      const amountMinor = takaToMinor(value('amount'));
+      if (!amountMinor || amountMinor === '0') {
+        setMessage('সঠিক টাকার পরিমাণ লিখুন।');
+        return;
+      }
+      payload = {
+        code: value('code').trim(),
+        name: value('name').trim(),
+        amountMinor,
+        incomeAccountId: value('incomeAccountId'),
+      };
+    } else if (action === 'fee-schedule') {
+      payload = {
+        feeItemId: value('feeItemId'),
+        sectionId: value('sectionId'),
+        frequency: value('frequency'),
+        startsOn: value('startsOn'),
+        endsOn: value('endsOn') || null,
+        dueDays: Number(value('dueDays')),
+      };
+    } else if (action === 'fee-generate') {
+      payload = { scheduleId: value('scheduleId'), month: value('month') };
+    } else if (action === 'fee-opening') {
+      const amountMinor = takaToMinor(value('amount'));
+      if (!amountMinor || amountMinor === '0') {
+        setMessage('সঠিক টাকার পরিমাণ লিখুন।');
+        return;
+      }
+      payload = {
+        scheduleId: value('scheduleId'),
+        studentId: value('studentId'),
+        month: value('month'),
+        originalDueDate: value('originalDueDate'),
+        reference: value('reference').trim(),
+        amountMinor,
+      };
+    } else return;
+    void execute(action, JSON.stringify({ action, ...payload }));
+  }
+  return (
+    <section className="operator-register" lang="bn" aria-label="ফি ও দাবি">
+      <h2>ফি সেটআপ ও দাবি তৈরি</h2>
+      <p>
+        শ্রেণির বিদ্যমান শিক্ষার্থী তালিকা থেকে ফি দাবি তৈরি হবে। একই ফি ও সময়ের দাবি পুনরায় তৈরি
+        হবে না। অনুমোদনের পর নগদ আদায় করা যাবে।
+      </p>
+      <button type="button" disabled={pending} onClick={() => setRevision((x) => x + 1)}>
+        রিফ্রেশ
+      </button>
+      {data && canConfigure ? (
+        <>
+          <details>
+            <summary>ফি খাত তৈরি</summary>
+            <form onSubmit={(e) => submit(e, 'fee-item')}>
+              <label>
+                কোড
+                <input
+                  name="code"
+                  maxLength={40}
+                  required
+                  pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,39}"
+                />
+              </label>
+              <label>
+                ফি নাম
+                <input name="name" maxLength={120} required />
+              </label>
+              <label>
+                পরিমাণ (টাকা)
+                <input name="amount" inputMode="decimal" required />
+              </label>
+              <label>
+                আয় হিসাব
+                <select name="incomeAccountId" required>
+                  <option value="">নির্বাচন করুন</option>
+                  {data.accounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} · {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button disabled={pending}>ফি খাত সংরক্ষণ</button>
+            </form>
+          </details>
+          <details>
+            <summary>শ্রেণির ফি নির্ধারণ</summary>
+            <form onSubmit={(e) => submit(e, 'fee-schedule')}>
+              <label>
+                শ্রেণি / শাখা
+                <select name="sectionId" required>
+                  <option value="">নির্বাচন করুন</option>
+                  {data.sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                ফি খাত
+                <select name="feeItemId" required>
+                  <option value="">নির্বাচন করুন</option>
+                  {data.items.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.name} · ৳{money(i.amountMinor)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                ধরন
+                <select name="frequency">
+                  <option value="monthly">মাসিক</option>
+                  <option value="one-time">এককালীন</option>
+                </select>
+              </label>
+              <label>
+                শুরুর তারিখ
+                <input name="startsOn" type="date" defaultValue={data.date} required />
+              </label>
+              <label>
+                শেষ তারিখ (ঐচ্ছিক)
+                <input name="endsOn" type="date" />
+              </label>
+              <label>
+                মাসের শুরু থেকে পরিশোধের সময় (দিন)
+                <input name="dueDays" type="number" min={0} max={365} defaultValue={10} required />
+              </label>
+              <button disabled={pending}>ফি নির্ধারণ করুন</button>
+            </form>
+          </details>
+        </>
+      ) : null}
+      {data && canGenerate ? (
+        <form onSubmit={(e) => submit(e, 'fee-generate')}>
+          <label>
+            নির্ধারিত ফি
+            <select name="scheduleId" required>
+              <option value="">নির্বাচন করুন</option>
+              {data.schedules.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.sectionName} · {s.name} · {s.frequency === 'monthly' ? 'মাসিক' : 'এককালীন'} · ৳
+                  {money(s.amountMinor)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            দাবির মাস
+            <input
+              type="month"
+              name="month"
+              defaultValue={data.date.slice(0, 7)}
+              max={data.date.slice(0, 7)}
+              required
+            />
+          </label>
+          <button disabled={pending}>শ্রেণির দাবি তৈরি</button>
+        </form>
+      ) : null}
+      {data && capabilities.includes('billing.opening-balance.write') ? (
+        <details>
+          <summary>পুরনো বকেয়া আমদানি</summary>
+          {data.openingCutover ? (
+            <form onSubmit={(e) => submit(e, 'fee-opening')}>
+              <p>
+                হিসাব শুরু: {data.openingCutover}। অনুমোদিত পুরনো বকেয়ার তালিকার সূত্রসহ লিখুন; এটি
+                নতুন আয় নয়।
+              </p>
+              <label>
+                ফি খাত
+                <select
+                  name="scheduleId"
+                  value={openingSchedule}
+                  onChange={(e) => setOpeningSchedule(e.target.value)}
+                  required
+                >
+                  <option value="">নির্বাচন করুন</option>
+                  {data.schedules.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.sectionName} · {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                শিক্ষার্থী
+                <select name="studentId" required key={openingSchedule}>
+                  <option value="">নির্বাচন করুন</option>
+                  {data.students
+                    .filter(
+                      (s) =>
+                        s.sectionId ===
+                        data.schedules.find((f) => f.id === openingSchedule)?.sectionId,
+                    )
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.roll ?? '-'} · {s.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                পুরনো মাস
+                <input name="month" type="month" required />
+              </label>
+              <label>
+                মূল পরিশোধের শেষ তারিখ
+                <input name="originalDueDate" type="date" max={data.openingCutover} required />
+              </label>
+              <label>
+                বকেয়া (টাকা)
+                <input name="amount" inputMode="decimal" required />
+              </label>
+              <label>
+                অনুমোদিত তালিকার সূত্র
+                <input name="reference" minLength={3} maxLength={160} required />
+              </label>
+              <button disabled={pending}>পুরনো বকেয়ার খসড়া তৈরি</button>
+            </form>
+          ) : (
+            <p>হিসাব শুরুর তারিখ ও Opening Equity Account আগে অনুমোদিতভাবে সেটআপ করতে হবে।</p>
+          )}
+        </details>
+      ) : null}
+      <p role="status">{message}</p>
+      {retry.current && !pending ? (
+        <button
+          type="button"
+          onClick={() => {
+            const saved = retry.current;
+            if (saved) void execute(saved.action, saved.body);
+          }}
+        >
+          আগের অনুরোধ পুনরায় যাচাই
+        </button>
+      ) : null}
+      <h3>অনুমোদনের অপেক্ষায়</h3>
+      <div className="operator-register__table">
+        <table>
+          <thead>
+            <tr>
+              <th>শিক্ষার্থী</th>
+              <th>ইনভয়েস</th>
+              <th>খাত</th>
+              <th>টাকা</th>
+              <th>শেষ তারিখ</th>
+              <th>অনুমোদন</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data?.drafts.map((i) => (
+              <tr key={i.invoiceId}>
+                <td>{i.studentName}</td>
+                <td>{i.invoiceNumber}</td>
+                <td>{i.description}</td>
+                <td>৳{money(i.totalMinor)}</td>
+                <td>{i.dueDate}</td>
+                <td>
+                  {canPost && !i.own ? (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() =>
+                        void execute(
+                          'fee-post',
+                          JSON.stringify({ action: 'fee-post', invoiceId: i.invoiceId }),
+                        )
+                      }
+                    >
+                      চূড়ান্ত করুন
+                    </button>
+                  ) : (
+                    'পৃথক অনুমোদন প্রয়োজন'
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <a href="/finance/cashier">নগদ ফি আদায়</a>
+    </section>
+  );
+}

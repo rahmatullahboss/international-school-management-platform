@@ -1,0 +1,49 @@
+.basic-marksheet {
+  background: white;
+  color: #111;
+  padding: 1rem;
+  border: 1px solid #aaa;
+  margin-top: 1rem;
+}
+.basic-marksheet table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.basic-marksheet td,
+.basic-marksheet th {
+  border: 1px solid #999;
+  padding: 2mm;
+  text-align: left;
+}
+@page basic-marksheet-page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@media print {
+  body:has(.basic-marksheet)
+    *:not(.basic-marksheet):not(.basic-marksheet *):not(:has(.basic-marksheet)) {
+    display: none !important;
+  }
+  body:has(.basic-marksheet),
+  body:has(.basic-marksheet) :has(.basic-marksheet),
+  .basic-marksheet {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: white !important;
+  }
+  .basic-marksheet {
+    page: basic-marksheet-page;
+  }
+  .basic-marksheet button {
+    display: none !important;
+  }
+  .basic-marksheet tr {
+    break-inside: avoid;
+  }
+}
