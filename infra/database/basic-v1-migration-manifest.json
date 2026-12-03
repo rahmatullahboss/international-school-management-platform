@@ -177,6 +177,12 @@
       "id": "202612030005_AUTH-13_native_owner_cashier_access",
       "stream": "AUTH-13",
       "path": "infra/database/post-integration-migrations/202612030005_AUTH-13_native_owner_cashier_access.sql"
+    },
+    {
+      "order": 30,
+      "id": "202612030006_AUTH-14_staff_login_reactivation",
+      "stream": "AUTH-14",
+      "path": "infra/database/post-integration-migrations/202612030006_AUTH-14_staff_login_reactivation.sql"
     }
   ]
 }
