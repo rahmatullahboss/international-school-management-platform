@@ -3,7 +3,7 @@
   "name": "international-school-platform-api",
   "main": "src/entry.ts",
   "compatibility_date": "2026-07-28",
-  "compatibility_flags": ["nodejs_compat_v2"],
+  "compatibility_flags": ["nodejs_compat"],
   "observability": {
     "enabled": true,
   },
@@ -41,6 +41,10 @@
     "production": {
       "name": "international-school-platform-api-production",
       "workers_dev": true,
+      "hyperdrive": [
+        { "binding": "DATABASE_HYPERDRIVE", "id": "32e7f354fa0f4953ad2eacf8b2778664" },
+        { "binding": "PROJECTION_HYPERDRIVE", "id": "626ecbeeaad74f9db1768bff589ea8dc" },
+      ],
       "ratelimits": [
         {
           "name": "AUTH_PRELOGIN_RATE_LIMITER",
@@ -54,6 +58,7 @@
       "vars": {
         "APP_ENV": "production",
         "APP_REGION": "global",
+        "DATABASE_TRANSPORT": "hyperdrive",
         "OIDC_REDIRECT_URI": "https://international-school-platform-web-production.rahmatullahzisan.workers.dev/auth/v1/callback",
         "OIDC_PROVIDER_CACHE_SOURCE": "database",
         "OIDC_BACKCHANNEL_LOGOUT_SOURCE": "database",

@@ -183,9 +183,7 @@ if (mode === 'prepare') {
     '--origin-connection-limit',
     '5',
     '--sslmode',
-    'verify-full',
-    '--ca-certificate-id',
-    'ec76c224-a8e1-44a7-8307-309f6fdae244',
+    'require',
   ]);
   const safe = (result.stdout + '\n' + result.stderr).replaceAll(password, '[REDACTED]');
   if (result.status !== 0) {
@@ -211,7 +209,7 @@ if (mode === 'prepare') {
         name: config.name,
         id,
         origin: safeHost,
-        sslmode: 'verify-full',
+        sslmode: 'require',
         caching: false,
       }),
     );
