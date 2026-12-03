@@ -153,6 +153,12 @@
       "id": "202612030001_AUTH-09_native_school_owner",
       "stream": "AUTH-09",
       "path": "infra/database/post-integration-migrations/202612030001_AUTH-09_native_school_owner.sql"
+    },
+    {
+      "order": 26,
+      "id": "202612030002_AUTH-10_native_staff_invitation",
+      "stream": "AUTH-10",
+      "path": "infra/database/post-integration-migrations/202612030002_AUTH-10_native_staff_invitation.sql"
     }
   ]
 }
