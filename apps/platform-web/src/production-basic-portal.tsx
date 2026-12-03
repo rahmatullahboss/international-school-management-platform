@@ -59,6 +59,7 @@ const BasicCashCounter = lazyTask('cashier', () =>
 const BasicOfficeStudents = lazyTask('students', () =>
   import('./basic-office-students').then((module) => ({ default: module.BasicOfficeStudents })),
 );
+const SpecialistTask = lazyTask('specialist', () => import('./production-operator-portal').then(module => ({ default: module.ProductionOperatorPortal })));
 const routes = [
   {
     path: '/admissions/staff-attendance',
@@ -184,6 +185,11 @@ export function isBasicProductionPath(workspace: ProductionWorkspace, path: stri
     routes.some((r) => r.path === path && path.startsWith(workspace.path + '/'))
   );
 }
+export function canUseManagementShell(workspace: ProductionWorkspace, path: string): boolean {
+  if (isBasicProductionPath(workspace, path)) return true;
+  if (workspace.role !== 'admissions' && workspace.role !== 'finance') return false;
+  return path === workspace.path || specialistManagementLinks(workspace.role, workspace.capabilities).some(link => link.href === path);
+}
 export function ProductionBasicPortal({
   workspace,
   path,
@@ -197,6 +203,9 @@ export function ProductionBasicPortal({
       r.permissions.some((p) => workspace.capabilities.includes(p)),
   );
   const active = permitted.find((r) => r.path === path);
+  const specialistLinks = workspace.role === 'admissions' || workspace.role === 'finance'
+    ? specialistManagementLinks(workspace.role, workspace.capabilities) : [];
+  const specialistTask = !isBasicProductionPath(workspace, path) && specialistLinks.some(link => link.href === path);
   const access = { capabilities: workspace.capabilities, assurance: workspace.assurance };
   const panel = active ? (
     path.endsWith('/staff-attendance') ? (
@@ -228,10 +237,10 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/students') ? (
       <BasicOfficeStudents />
     ) : null
-  ) : null;
+  ) : specialistTask ? <SpecialistTask workspace={workspace} pathname={path} embedded /> : null;
   const links =
     workspace.role === 'admissions' || workspace.role === 'finance'
-      ? specialistManagementLinks(workspace.role, workspace.capabilities)
+      ? specialistLinks
       : permitted.map((r) => ({ href: r.path, label: r.label, group: managementGroup(r.path) }));
   const role =
     workspace.role === 'admin'
@@ -273,11 +282,16 @@ export function ProductionBasicPortal({
 
 function MountedProductionBasicPortal({ workspace, initialPath }: { workspace: ProductionWorkspace; initialPath: string }) {
   const allowed = useMemo(() => new Set([
-    ...(isBasicProductionPath(workspace, workspace.path) ? [workspace.path] : []),
+    ...([workspace.path]),
+    ...(workspace.role === 'admissions' || workspace.role === 'finance' ? specialistManagementLinks(workspace.role, workspace.capabilities).map(link => link.href) : []),
     ...routes.filter((route) => route.path.startsWith(workspace.path + '/') &&
       route.permissions.some((permission) => workspace.capabilities.includes(permission))).map(route => route.path),
   ]), [workspace]);
-  const path = useProductionNavigation(initialPath, allowed, workspace.expiresAt, preloadTask);
+  const preload = useMemo(() => (target: string) => {
+    if (isBasicProductionPath(workspace, target)) preloadTask(target);
+    else if (target !== workspace.path) void preloaders.get('specialist')?.().catch(() => undefined);
+  }, [workspace]);
+  const path = useProductionNavigation(initialPath, allowed, workspace.expiresAt, preload);
   return <ProductionBasicPortal workspace={workspace} path={path} />;
 }
 
