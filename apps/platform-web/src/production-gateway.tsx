@@ -113,6 +113,29 @@ async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness>
   }
 }
 
+// The timeout is a deadline for the pending request, not for an already-ready form.
+export function startLoginReadinessCheck(onResult: (state: LoginReadiness) => void): () => void {
+  const controller = new AbortController();
+  let active = true;
+  const timeout = setTimeout(() => {
+    if (!active) return;
+    active = false;
+    controller.abort();
+    onResult('unavailable');
+  }, 10000);
+  void checkLoginReadiness(controller.signal).then((next) => {
+    if (!active) return;
+    active = false;
+    clearTimeout(timeout);
+    onResult(next);
+  });
+  return () => {
+    active = false;
+    clearTimeout(timeout);
+    controller.abort();
+  };
+}
+
 function ProductionGate(props: {
   readonly state: 'anonymous' | 'unavailable' | 'denied';
   readonly workspace?: ProductionWorkspace;
@@ -127,18 +150,7 @@ function ProductionGate(props: {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!anonymous) return;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    void checkLoginReadiness(controller.signal).then((next) => {
-      if (!controller.signal.aborted) setReadiness(next);
-    });
-    const onAbort = () => setReadiness('unavailable');
-    controller.signal.addEventListener('abort', onAbort, { once: true });
-    return () => {
-      clearTimeout(timeout);
-      controller.signal.removeEventListener('abort', onAbort);
-      controller.abort();
-    };
+    return startLoginReadinessCheck(setReadiness);
   }, [anonymous, attempt]);
   return (
     <div className="school-login">
