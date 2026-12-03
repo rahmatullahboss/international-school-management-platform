@@ -15,6 +15,7 @@ export interface NativeCredential {
   readonly passwordHash: string;
   readonly emailVerified: boolean;
   readonly disabled: boolean;
+  readonly mfaEnvelope?: string;
 }
 
 export interface NativeSessionDependencies {
@@ -23,6 +24,7 @@ export interface NativeSessionDependencies {
     identity: OidcIdentity,
     selection: MembershipSelection,
   ) => Promise<MembershipResolution>;
+  readonly verifyMfa?: (credential: NativeCredential, email: string, code: string, now: number) => Promise<boolean>;
   readonly registerSession: (claims: BrowserSessionClaims) => Promise<boolean>;
 }
 
@@ -37,6 +39,7 @@ export async function authenticateSchoolPassword(
     readonly sessionSecret: string;
     readonly selection?: MembershipSelection;
     readonly now?: number;
+    readonly mfaCode?: string;
   },
   dependencies: NativeSessionDependencies,
 ): Promise<NativeSessionResult> {
@@ -53,11 +56,14 @@ export async function authenticateSchoolPassword(
     }
     const now = input.now ?? Date.now();
     const seconds = Math.floor(now / 1000);
+    if (dependencies.verifyMfa !== undefined && !(await dependencies.verifyMfa(credential, email, input.mfaCode ?? '', now))) {
+      return { ok: false, code: 'invalid-credentials' };
+    }
     const identity: OidcIdentity = {
       issuer: SCHOOL_NATIVE_ISSUER,
       subject: credential.subject,
       emailVerified: true,
-      assurance: 'aal1',
+      assurance: dependencies.verifyMfa === undefined ? 'aal1' : 'aal2',
       authenticationTime: seconds,
       issuedAt: seconds,
       expiresAt: seconds + 1800,
