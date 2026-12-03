@@ -34,7 +34,7 @@ export function SchoolAccountSecurity({workspace}:{workspace:ProductionWorkspace
     }catch(error){setMessage(error instanceof Error?error.message:'অনুরোধ ব্যর্থ হয়েছে।');}
     finally{setBusy(false);}
   }
-  return <main className="school-login-page"><section className="school-native-account">
+  return <main className="school-login"><section className="school-login-card school-account-security-card">
     <a className="school-login-home" href={workspace.path}>ড্যাশবোর্ডে ফিরুন</a>
     <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
     <p>Two-factor authentication (MFA) — সাধারণ লগইনের জন্য ঐচ্ছিক। কিছু সংবেদনশীল কাজে অতিরিক্ত নিরাপত্তা প্রয়োজন হতে পারে।</p>
