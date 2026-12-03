@@ -36,7 +36,9 @@ export async function sendSchoolMail(
   try {
     const response = await transport('https://api.resend.com/emails', {
       method: 'POST',
-      redirect: 'error',
+      // Supported by the existing Workers compatibility date; 3xx is rejected below.
+      // Never follow redirects carrying credentials or the email payload.
+      redirect: 'manual',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
