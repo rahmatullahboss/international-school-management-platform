@@ -52,7 +52,11 @@
     "verify:prod08-recovery": "bash tests/integration/verify-prod08-database-recovery.sh",
     "verify:projection-recovery": "bash tests/integration/verify-runtime-projection-dead-letter-recovery.sh",
     "verify:security-definer-hygiene": "node scripts/validate-prod08-cutover-safety.mjs && bash tests/integration/verify-security-definer-hygiene.sh",
-    "verify": "npm run format:check && npm run lint && npm run check:boundaries && npm run validate:runtime-secret-boundary && npm run validate:incident-response-evidence-retention && npm run validate:projection-operations-policy && npm run validate:production-activation-evidence && npm run typecheck && npm run test && npm run build && npm run check:experience-budget && npm run validate:artifacts"
+    "verify": "npm run format:check && npm run lint && npm run check:boundaries && npm run validate:runtime-secret-boundary && npm run validate:incident-response-evidence-retention && npm run validate:projection-operations-policy && npm run validate:production-activation-evidence && npm run typecheck && npm run test && npm run build && npm run check:experience-budget && npm run validate:artifacts",
+    "ci:local": "node scripts/local-ci.mjs",
+    "ci:local:quick": "node scripts/local-ci.mjs --profile=quick",
+    "ci:local:all": "node scripts/local-ci.mjs --profile=all",
+    "ci:local:mobile": "node scripts/local-ci.mjs --profile=mobile"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260727.1",

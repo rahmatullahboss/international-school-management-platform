@@ -1,9 +1,7 @@
 name: INT-01 Neon Gate
 
+# Local CI is authoritative; no push, PR, or schedule triggers.
 on:
-  push:
-    branches:
-      - module/international-integrations
   workflow_dispatch:
     inputs:
       operation:

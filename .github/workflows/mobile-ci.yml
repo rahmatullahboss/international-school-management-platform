@@ -1,17 +1,8 @@
 name: Mobile CI
 
+# Local CI is authoritative; no push, PR, or schedule triggers.
 on:
-  pull_request:
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/mobile-ci.yml'
-  push:
-    branches:
-      - main
-      - 'module/flutter-mobile-apps'
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/mobile-ci.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -1,13 +1,7 @@
 name: Deploy Cloudflare Staging
 
+# Local CI is authoritative; no push, PR, or schedule triggers.
 on:
-  pull_request:
-    branches:
-      - main
-    types:
-      - opened
-      - synchronize
-      - reopened
   workflow_dispatch:
 
 permissions:
