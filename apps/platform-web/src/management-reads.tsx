@@ -100,8 +100,11 @@ export function ManagementCampusSnapshot({
   return (
     <section className="management-dashboard-finance" aria-label="স্কুলের বর্তমান সারাংশ">
       <header>
-        <h2>স্কুলের বর্তমান সারাংশ{data ? ' — ' + data.date : ''}</h2>
-        <button type="button" onClick={retry}>
+        <div className="management-summary-heading">
+          <h2>স্কুলের বর্তমান সারাংশ</h2>
+          {data && <time dateTime={data.date}>{data.date}</time>}
+        </div>
+        <button className="management-summary-action" type="button" onClick={retry}>
           রিফ্রেশ
         </button>
       </header>

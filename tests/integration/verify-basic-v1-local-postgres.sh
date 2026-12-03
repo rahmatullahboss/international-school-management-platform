@@ -141,6 +141,8 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030004_AUTH-12_optional_native_mfa.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-optional-mfa.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030005_AUTH-13_native_owner_cashier_access.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-owner-cashier.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
                 fi

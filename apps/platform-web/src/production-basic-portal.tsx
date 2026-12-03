@@ -142,6 +142,7 @@ const routes = [
       'billing.opening-balance.write',
     ],
   },
+  { path: '/admin/cashier', label: 'ফি আদায় ও রসিদ', permissions: ['billing.payment.verify'] },
   { path: '/admin/refunds', label: 'রিফান্ড অনুমোদন', permissions: ['billing.refund.approve'] },
   { path: '/admin/students', label: 'শিক্ষার্থী নিবন্ধন', permissions: ['sis.office.register'] },
   {
@@ -199,7 +200,7 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/invitations') ? (
       <SchoolStaffInvitations />
     ) : path.endsWith('/staff') ? (
-      <BasicStaff />
+      <BasicStaff assurance={workspace.assurance} />
     ) : path.endsWith('/attendance') ? (
       <BasicDailyAttendance />
     ) : path.endsWith('/exams') ? (
@@ -210,7 +211,7 @@ export function ProductionBasicPortal({
       <BasicFinanceSetup />
     ) : path.endsWith('/fees') ? (
       <BasicFeeDemands {...access} />
-    ) : path.endsWith('/refunds') ? (
+    ) : path.endsWith('/refunds') || path.endsWith('/cashier') ? (
       <BasicCashCounter {...access} />
     ) : path.endsWith('/students') ? (
       <BasicOfficeStudents />

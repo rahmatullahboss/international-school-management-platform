@@ -656,3 +656,33 @@
     display: none !important;
   }
 }
+
+/* Compact dashboard controls, scoped to avoid altering print and module forms. */
+.management-dashboard-finance > header { padding: 0 0 10px; margin: 0; min-height: 0; align-items: center; flex-wrap: wrap; }
+.management-dashboard-finance > header h2 { margin: 0; line-height: 1.4; }
+.management-summary-heading { min-width: 0; flex: 1; }
+.management-summary-heading time { color: #526675; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.management-summary-action { flex-shrink: 0; white-space: nowrap; font: inherit; font-weight: 600; min-height: 36px; padding: 6px 10px; border: 1px solid var(--mg-border); border-radius: 6px; background: #fff; color: var(--mg-primary); cursor: pointer; }
+.management-dashboard-finance > header a { white-space: nowrap; flex-shrink: 0; }
+.management-dashboard-finance > p { margin: 6px 0 10px; }
+.management-dashboard-finance .management-finance-summary dt a { text-decoration: none; }
+@media screen and (max-width: 767px) {
+  .management-home h1 { font-size: 21px; }
+  .management-home > p { margin-bottom: 10px; }
+  .management-dashboard-finance { margin: 8px 0; padding: 10px; }
+  .management-summary-action { min-height: 44px; }
+  .management-home-group h2 { margin: 12px 0 6px; }
+  .management-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .management-quick-grid a { padding: 8px; min-height: 48px; font-size: 13px; }
+}
+@media screen and (max-width: 340px) { .management-quick-grid { grid-template-columns: 1fr; } }
+
+.management-setup-checklist ol { margin: 0; padding: 0; list-style: none; }
+.management-setup-checklist li { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; align-items: center; padding: 7px 0; border-top: 1px solid var(--mg-border); }
+.management-setup-checklist li a { color: var(--mg-primary); }
+.management-setup-checklist li span { color: #536675; font-size: 12px; }
+.school-invitation-form { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 10px; align-items: end; }
+.school-invitation-form label { display:grid; gap: 4px; min-width:0; }
+.school-invitation-form :is(input,select) { width:100%; min-height:44px; font:inherit; padding:8px; border:1px solid var(--mg-border); border-radius:6px; background:#fff; }
+.school-role-preview { grid-column: 1/-1; margin: 0; color:#536675; }
+.school-invitation-form button[type='submit'] { grid-column:1/-1; justify-self:start; min-height:44px; }

@@ -137,10 +137,10 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       const auth=new DurableAuthStore(db);
       const session=await resolveAuthenticatedBrowserSessionContext(env,request.headers.get('cookie')??undefined,id=>auth.isSessionActive(id));
       if(!session.ok) return error('permission-denied',session.status);
-      if(session.context.assurance!=='aal2') return error('permission-denied',403);
+      // SQL enforces AAL2 or the verified native-owner exception, with tenant scope.
       const action=field(input,'action'),staff=field(input,'staffId'),role=field(input,'role'),invite=field(input,'invitationId');
       const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-      if(!['list','issue','revoke'].includes(action)|| (action==='issue'&&(!uuid.test(staff)||!['teacher','admissions','finance'].includes(role)))||(action==='revoke'&&!uuid.test(invite))) return error('invalid-request',400);
+      if(!['list','issue','revoke'].includes(action)|| (action==='issue'&&(!uuid.test(staff)||!['teacher','admissions','finance','cashier'].includes(role)))||(action==='revoke'&&!uuid.test(invite))) return error('invalid-request',400);
       const capability=action==='issue'?await createSchoolInvitation():undefined;
       const rows=await db.query<Record<string,unknown>>('SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text) AS value',[session.context.sessionId,action,staff||null,role||null,capability?.tokenDigest??null,invite||null,null]);
       const value=rows[0]?.value;

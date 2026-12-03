@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { ProductionBasicPortal, isBasicProductionPath } from './production-basic-portal';
+import { specialistManagementLinks } from './management-shell';
 import type { ProductionWorkspace } from './production-gateway';
 const workspace = (
   role: ProductionWorkspace['role'],
@@ -30,6 +31,15 @@ describe('Production Basic V1 role navigation', () => {
       <ProductionBasicPortal workspace={admin} path="/admin/refunds" />,
     );
     expect(refunds).toContain('রিফান্ড অনুমোদন');
+  });
+  it('exposes an explicit cash-counter route only to owners with payment permission', () => {
+    const owner = workspace('admin', ['billing.payment.verify'], 'aal1');
+    const noCash = workspace('admin', ['school.basic.setup'], 'aal1');
+    const teacher = workspace('teacher', ['attendance.take'], 'aal1');
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={owner} path="/admin" />)).toContain('/admin/cashier');
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={noCash} path="/admin" />)).not.toContain('/admin/cashier');
+    expect(isBasicProductionPath(teacher, '/admin/cashier')).toBe(false);
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={noCash} path="/admin/cashier" />)).toContain('এই কাজের অনুমতি নেই।');
   });
   it('exposes teacher attendance and question entry and denies unauthorized paths', () => {
     const teacher = workspace(
@@ -76,5 +86,15 @@ describe('specialist navigation across Basic and operator routes', () => {
       expect(html).toContain('/finance/staff-attendance');
       expect(html).not.toContain('/finance/reconciliation');
     }
+  });
+});
+
+describe('least privilege cashier navigation',()=>{
+  it('shows the canonical cash counter without exposing expenses, salary or role setup',()=>{
+    const grants=['billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close'];
+    const cashier=workspace('finance',grants,'aal1');
+    expect(specialistManagementLinks('finance',grants).map(link=>link.href)).toEqual(['/finance/cashier']);
+    expect(renderToStaticMarkup(<ProductionBasicPortal workspace={cashier} path="/finance/expenses"/>)).toContain('এই কাজের অনুমতি নেই।');
+    expect(isBasicProductionPath(cashier,'/admin/settings')).toBe(false);
   });
 });
