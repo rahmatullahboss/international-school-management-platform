@@ -136,7 +136,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       if(created) {
         const link=new URL(`/reset-password#token=${token}`,origin).href;
         const result=await sendSchoolMail(env,{to:email,subject:'Reset school account password',text:`Reset your password within 30 minutes using your existing authenticator:\n${link}\nIf you did not request this, ignore this email.`,idempotencyKey:`school-reset/${tokenDigest}`});
-        if(!result.ok) return error('mail-unavailable',503);
+        if(!result.ok) return json({error:{code:'mail-unavailable',reason:result.reason??result.code,...(result.status===undefined?{}:{providerStatus:result.status})}},503);
       }
       return json({accepted:true},202);
     }
@@ -161,7 +161,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       if(created) {
         const link=new URL(`/signup#token=${token}`,origin).href;
         const result=await sendSchoolMail(env,{to:email,subject:'Verify your school registration',text:`Complete your school registration within 30 minutes:\n${link}\nIf you did not request this, ignore this email.`,idempotencyKey:`school-signup/${tokenDigest}`});
-        if(!result.ok) return error('mail-unavailable',503);
+        if(!result.ok) return json({error:{code:'mail-unavailable',reason:result.reason??result.code,...(result.status===undefined?{}:{providerStatus:result.status})}},503);
       }
       return json({accepted:true},202);
     }
