@@ -17,6 +17,7 @@ export function NativeSchoolAccount({ signup, token, invite = false }: { signup:
   const [secret,setSecret]=useState('');
   const [created,setCreated]=useState(false);
   const [existing,setExisting]=useState(false);
+  const [schools,setSchools]=useState<{tenantId:string;campusId?:string;name:string;campus?:string}[]>([]);
   useEffect(()=>{
     if (!token) return;
     let active=true;
@@ -41,8 +42,12 @@ export function NativeSchoolAccount({ signup, token, invite = false }: { signup:
         await post('signup',fields);
         setMessage('If this address is eligible, a verification link will arrive by email. Check your inbox and spam folder.');
       } else {
-        await post('login',fields);
-        window.location.assign('/app');
+        const [tenantId,campusId]=(fields.school??'').split('|');
+        const result=await post('login',{...fields,...(tenantId?{tenantId}:{}),...(campusId?{campusId}:{})});
+        if(result.selectionRequired===true&&Array.isArray(result.schools)) {
+          setSchools(result.schools as typeof schools);setMessage('আপনার স্কুল নির্বাচন করে আবার Sign in করুন। প্রয়োজনে নতুন authenticator code ব্যবহার করুন।');
+        } else if(result.authenticated===true) window.location.assign('/app');
+        else throw new Error('Sign-in unavailable.');
       }
     } catch(error) { setMessage(error instanceof Error?error.message:'Request failed.'); }
     finally {setBusy(false);}
@@ -63,6 +68,7 @@ export function NativeSchoolAccount({ signup, token, invite = false }: { signup:
           </>}
           <label>Email / ইমেইল<input type="email" name="email" autoComplete="username" required maxLength={254}/></label>
           {!signup && <>
+            {schools.length>0&&<label>School / স্কুল<select name="school" required defaultValue=""><option value="" disabled>স্কুল নির্বাচন করুন</option>{schools.map(s=><option key={s.tenantId+'|'+(s.campusId??'')} value={s.tenantId+'|'+(s.campusId??'')}>{s.name}{s.campus?' — '+s.campus:''}</option>)}</select></label>}
             <label>Password / পাসওয়ার্ড<input type="password" name="password" autoComplete="current-password" required maxLength={256}/></label>
             <label>Authenticator code<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" maxLength={6} required/></label>
           </>}
