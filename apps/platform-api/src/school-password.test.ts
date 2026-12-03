@@ -10,6 +10,8 @@ describe('first-party password policy', () => {
   it('accepts long Unicode passphrases without trimming and rejects short or oversized input', () => {
     expect(isSchoolPasswordAcceptable('a long passphrase')).toBe(true);
     expect(isSchoolPasswordAcceptable('বাংলা পাসওয়ার্ডের উদাহরণ')).toBe(true);
+    expect(isSchoolPasswordAcceptable('aBcd1234')).toBe(true);
+    expect(isSchoolPasswordAcceptable('aBcd123')).toBe(false);
     expect(isSchoolPasswordAcceptable('short')).toBe(false);
     expect(isSchoolPasswordAcceptable('x'.repeat(1025))).toBe(false);
   });
@@ -27,6 +29,6 @@ describe('first-party password policy', () => {
   }, 20000);
 
   it('refuses to hash passwords outside the admission policy', async () => {
-    await expect(hashSchoolPassword('short')).rejects.toThrow('Password policy not met.');
+    await expect(hashSchoolPassword('aBcd123')).rejects.toThrow('Password policy not met.');
   });
 });
