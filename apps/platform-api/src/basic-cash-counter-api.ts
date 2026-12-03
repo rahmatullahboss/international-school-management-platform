@@ -359,6 +359,15 @@ export function parseBasicSchoolSetupMutation(
     if (!exact('code', 'name') || !code(p.code) || !text(p.name, 160)) return undefined;
   } else if (action === 'policy-select') {
     if (!exact('policyId') || !uuid(p.policyId)) return undefined;
+  } else if (action === 'role-create') {
+    if (
+      !exact('code', 'name', 'preset') ||
+      typeof p.code !== 'string' ||
+      !/^custom-[a-z0-9][a-z0-9-]{0,31}$/u.test(p.code) ||
+      !text(p.name, 160) ||
+      (p.preset !== 'blank' && p.preset !== 'principal' && p.preset !== 'manager' && p.preset !== 'hr')
+    )
+      return undefined;
   } else if (action === 'permission') {
     if (
       !exact('roleId', 'permission', 'enabled', 'expectedEnabled') ||
