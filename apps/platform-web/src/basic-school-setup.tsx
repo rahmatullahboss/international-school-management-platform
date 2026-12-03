@@ -277,6 +277,45 @@ export function BasicSchoolSetup(): ReactElement {
           <p>
             {data.school} · {data.campus} · {data.timezone}
           </p>
+          {data.canSetup ? (
+            <section className="management-settings-group" aria-label="স্কুল চালুর প্রস্তুতি">
+              <h3>স্কুল চালুর প্রস্তুতি</h3>
+              <p>
+                নিচের সেটিংস থেকে ক্রমানুসারে তথ্য দিন। এই তালিকা বর্তমান স্কুলের তথ্য অনুযায়ী আপডেট
+                হয়।
+              </p>
+              <ol>
+                {[
+                  ['স্কুল পরিচিতি ও প্রিন্ট সেটিংস যাচাই করুন', null],
+                  ['শিক্ষাবর্ষ ও টার্ম', data.years.length > 0 && data.terms.length > 0],
+                  [
+                    'কারিকুলাম, বিষয় ও শ্রেণি–শাখা',
+                    data.curricula.length > 0 &&
+                      data.courses.length > 0 &&
+                      data.sections.length > 0,
+                  ],
+                  ['স্টাফ ও শিক্ষক বরাদ্দ', data.staff.length > 0 && data.assignments.length > 0],
+                  ['দৈনিক হাজিরা নীতি', data.dailyPolicyId !== null],
+                  ['ফি ও হিসাবের সেটআপ', data.financeReady],
+                ].map(([label, ready]) => (
+                  <li key={String(label)}>
+                    {label} —{' '}
+                    <strong>
+                      {ready === null
+                        ? 'নিজে যাচাই করুন'
+                        : ready
+                          ? 'প্রাথমিক তথ্য আছে'
+                          : 'সেটআপ প্রয়োজন'}
+                    </strong>
+                  </li>
+                ))}
+              </ol>
+              <p>
+                তথ্য থাকলেই সম্পূর্ণ অনুমোদন বা লাইভ ব্যবহার নিশ্চিত হয় না। ব্যবহারকারীর অনুমতি ও
+                বাস্তব কার্যপ্রবাহ আলাদাভাবে যাচাই করুন।
+              </p>
+            </section>
+          ) : null}
           {!data.singleCampus ? (
             <p>
               একাধিক ক্যাম্পাস: যৌথ সেটিংস পরিবর্তন বন্ধ। নিজ ক্যাম্পাসের বরাদ্দ ও বিদ্যমান নীতি

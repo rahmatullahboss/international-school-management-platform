@@ -14,8 +14,14 @@ const budgets = Object.freeze({
   // Main 05e851a already shipped 590057 JS / 109820 CSS bytes.
   // Basic V1 retains those workflows and adds management reads/navigation.
   // Keep the initial guard and additionally cap actual per-route dependency transfer.
-  totalJavascriptBytes: 635_000,
-  totalCssBytes: 125_000,
+  // A separate lazy public marketing route adds bilingual copy and scoped styles.
+  // Preserve initial/management limits; additionally cap the public route closure.
+  totalJavascriptBytes: 650_000,
+  totalCssBytes: 140_000,
+  publicRouteJavascriptBytes: 240_000,
+  publicRouteCssBytes: 40_000,
+  publicRouteGzipJavascriptBytes: 80_000,
+  publicRouteGzipCssBytes: 12_000,
   basicRouteJavascriptBytes: 310_000,
   basicRouteCssBytes: 45_000,
   basicRouteGzipJavascriptBytes: 95_000,
@@ -136,7 +142,17 @@ for (const name of expectedBasicRoutes) {
   if (!key && name !== 'basic-expenses') throw Error('Missing lazy route ' + name);
   basicRoutes[name] = await routeMetrics([entryKey, portalKey, ...(key ? [key] : [])]);
 }
+const marketingKey = Object.keys(manifest).find((key) => key.endsWith('/marketing-landing.tsx'));
+if (!marketingKey) throw Error('Missing public marketing route');
+const publicRoute = await routeMetrics([entryKey, marketingKey]);
 const violations = [];
+for (const [field, limit] of [
+  ['javascriptBytes', budgets.publicRouteJavascriptBytes],
+  ['cssBytes', budgets.publicRouteCssBytes],
+  ['gzipJavascriptBytes', budgets.publicRouteGzipJavascriptBytes],
+  ['gzipCssBytes', budgets.publicRouteGzipCssBytes],
+])
+  if (publicRoute[field] > limit) violations.push('Public route ' + field + ' exceeds ' + limit);
 for (const [route, metrics] of Object.entries(basicRoutes)) {
   for (const [field, limit] of [
     ['javascriptBytes', budgets.basicRouteJavascriptBytes],
@@ -179,6 +195,7 @@ console.log(
         requiredPwaFiles,
       },
       basicRoutes,
+      publicRoute,
       budgets,
       violations,
     },

@@ -173,8 +173,8 @@ describe('production gate rendering', () => {
     expect(rootMocks.createRoot).toHaveBeenCalledOnce();
     const html = renderedHtml();
     expect(html).toContain('Sign in to continue');
-    expect(html).toContain('href="/auth/v1/login?returnTo=%2F"');
-    expect(html).toContain('Sign in with school account');
+    expect(html).toContain('Checking sign-in availability');
+    expect(html).not.toContain('href="/auth/v1/login');
   });
 
   it('renders a fail-closed unavailable state without a sign-in or workspace link', () => {

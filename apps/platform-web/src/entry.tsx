@@ -213,7 +213,7 @@ async function bootstrapProduction(): Promise<void> {
     return;
   }
   const { workspace } = resolution;
-  if (normalizedPath === '/') {
+  if (normalizedPath === '/app' || normalizedPath === '/login') {
     window.location.replace(workspace.path);
     return;
   }
@@ -242,7 +242,19 @@ async function bootstrapProduction(): Promise<void> {
 }
 
 if (isProductionWebHost()) {
-  void bootstrapProduction();
+  if (normalizedPath === '/') {
+    void import('./marketing-landing').then(({ MarketingLanding }) => {
+      const root = document.getElementById('root');
+      if (root === null) throw new Error('Root element not found');
+      createRoot(root).render(
+        <StrictMode>
+          <MarketingLanding />
+        </StrictMode>,
+      );
+    });
+  } else {
+    void bootstrapProduction();
+  }
 } else {
   const operatorRole = operatorRoleForPath(normalizedPath);
   if (operatorRole !== undefined) {

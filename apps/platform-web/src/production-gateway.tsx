@@ -1,8 +1,9 @@
-import { StrictMode, type ReactElement } from 'react';
+import { StrictMode, useEffect, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import './pilot.css';
 import './styles.css';
+import './school-login.css';
 
 export const PRODUCTION_WEB_HOST =
   'international-school-platform-web-production.rahmatullahzisan.workers.dev';
@@ -81,40 +82,123 @@ export async function resolveProductionWorkspace(): Promise<
   }
 }
 
+type LoginReadiness = 'checking' | 'ready' | 'unavailable';
+async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness> {
+  try {
+    const response = await fetch('/auth/v1/readiness', {
+      cache: 'no-store',
+      credentials: 'include',
+      signal,
+    });
+    if (!response.ok) return 'unavailable';
+    const value: unknown = await response.json();
+    return isRecord(value) &&
+      value.schemaVersion === 1 &&
+      value.loginEnabled === true &&
+      value.state === 'provider-test-ready' &&
+      Array.isArray(value.missingConfiguration) &&
+      value.missingConfiguration.length === 0
+      ? 'ready'
+      : 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 function ProductionGate(props: {
   readonly state: 'anonymous' | 'unavailable' | 'denied';
   readonly workspace?: ProductionWorkspace;
 }): ReactElement {
   const denied = props.state === 'denied';
+  const anonymous = props.state === 'anonymous';
+  const [readiness, setReadiness] = useState<LoginReadiness>('checking');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!anonymous) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    void checkLoginReadiness(controller.signal).then((next) => {
+      if (!controller.signal.aborted) setReadiness(next);
+    });
+    const onAbort = () => setReadiness('unavailable');
+    controller.signal.addEventListener('abort', onAbort, { once: true });
+    return () => {
+      clearTimeout(timeout);
+      controller.signal.removeEventListener('abort', onAbort);
+      controller.abort();
+    };
+  }, [anonymous, attempt]);
   return (
-    <div className="pilot-entry">
-      <main className="pilot-entry__main" id="main-content" tabIndex={-1}>
-        <section className="pilot-demo-note" aria-labelledby="production-gate-title">
-          <p className="pilot-kicker">Ozzyl International Demo School · production QA</p>
+    <div className="school-login">
+      <a className="school-login-back" href="/">
+        ← School Platform
+      </a>
+      <main className="school-login-layout" id="main-content">
+        <aside className="school-login-intro">
+          <span className="school-login-mark" aria-hidden="true">
+            S
+          </span>
+          <p className="school-login-eyebrow">SCHOOL MANAGEMENT</p>
+          <h2>এক জায়গায় আপনার স্কুলের প্রতিদিনের কাজ।</h2>
+          <p>
+            Manage students, attendance, fees and school operations in your authorized workspace.
+          </p>
+          <div className="school-login-points">
+            <span>✓ School-specific access</span>
+            <span>✓ Role-based permissions</span>
+            <span>✓ Secure school account</span>
+          </div>
+        </aside>
+        <section className="school-login-card" aria-labelledby="production-gate-title">
+          <p className="school-login-eyebrow">School account</p>
           <h1 id="production-gate-title">
             {denied
               ? 'This account cannot open that workspace'
-              : props.state === 'anonymous'
+              : anonymous
                 ? 'Sign in to continue'
                 : 'Production sign-in is not configured yet'}
           </h1>
           <p>
             {denied
-              ? 'Workspace access is derived from the current database role assignment.'
-              : props.state === 'anonymous'
-                ? 'Use the reviewed school identity provider. The browser cannot choose or elevate its role.'
-                : 'The production surface remains fail-closed until the reviewed identity provider and secrets are available.'}
+              ? 'Workspace access is derived from your database role assignment.'
+              : anonymous
+                ? 'আপনার স্কুলের অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
+                : 'Sign-in remains fail-closed until the identity provider is configured. Please try again later.'}
           </p>
-          {props.state === 'anonymous' ? (
-            <a className="pilot-role-card" href="/auth/v1/login?returnTo=%2F">
-              Sign in with school account
+          {anonymous && readiness === 'ready' ? (
+            <a className="school-login-primary" href="/auth/v1/login?returnTo=%2Fapp">
+              Sign in with school account <span aria-hidden="true">→</span>
             </a>
           ) : null}
+          {anonymous && readiness === 'checking' ? (
+            <p className="school-login-status" role="status">
+              Checking sign-in availability…
+            </p>
+          ) : null}
+          {anonymous && readiness === 'unavailable' ? (
+            <div className="school-login-status" role="status">
+              <strong>School sign-in is not available yet.</strong>
+              <p>স্কুল অ্যাকাউন্ট চালু করতে প্রশাসকের সঙ্গে যোগাযোগ করুন।</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setReadiness('checking');
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                Check again
+              </button>
+            </div>
+          ) : null}
           {denied && props.workspace !== undefined ? (
-            <a className="pilot-role-card" href={props.workspace.path}>
+            <a className="school-login-primary" href={props.workspace.path}>
               Open my authorized workspace
             </a>
           ) : null}
+          <a className="school-login-home" href="/">
+            Back to home
+          </a>
+          <p className="school-login-help">Need access? Contact your school administrator.</p>
         </section>
       </main>
     </div>

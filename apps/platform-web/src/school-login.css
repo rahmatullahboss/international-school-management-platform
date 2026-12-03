@@ -1,0 +1,166 @@
+.school-login {
+  min-height: 100vh;
+  background: #edf3f1;
+  color: #12263a;
+  padding: clamp(1rem, 4vw, 3rem);
+  font-family: system-ui, sans-serif;
+}
+.school-login a {
+  text-decoration: none;
+}
+.school-login :focus-visible {
+  outline: 3px solid #0b63ce;
+  outline-offset: 4px;
+}
+.school-login-back {
+  display: inline-flex;
+  color: #075e64;
+  font-weight: 750;
+  padding: 0.6rem;
+}
+.school-login .school-login-layout {
+  width: min(100%, 1080px);
+  margin: clamp(2rem, 6vw, 5rem) auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  padding: 0;
+  border: 1px solid #cbdcd8;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px #173b3920;
+  background: white;
+}
+.school-login-intro {
+  color: #fff;
+  background: #123b43;
+  padding: clamp(2rem, 5vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.school-login-mark {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: #bcebcf;
+  color: #123b43;
+  border-radius: 12px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-bottom: 2rem;
+}
+.school-login-eyebrow {
+  font-size: 0.76rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #48756f;
+}
+.school-login-intro .school-login-eyebrow {
+  color: #bcebcf;
+}
+.school-login-intro h2 {
+  font-size: clamp(1.9rem, 3.4vw, 3rem);
+  line-height: 1.35;
+  margin: 0 0 1rem;
+}
+.school-login-intro > p:not(.school-login-eyebrow) {
+  color: #d1e5df;
+  line-height: 1.7;
+}
+.school-login-points {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  color: #d8eee6;
+  font-size: 0.9rem;
+}
+.school-login-card {
+  padding: clamp(1.6rem, 5vw, 4rem);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+}
+.school-login-card h1 {
+  font-size: clamp(1.55rem, 2.8vw, 2.35rem);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  margin: 0.45rem 0 1rem;
+}
+.school-login-card > p:not(.school-login-eyebrow) {
+  color: #516477;
+  line-height: 1.7;
+}
+.school-login-primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  background: #006d77;
+  color: white;
+  font-weight: 750;
+  padding: 1rem 1.2rem;
+  border-radius: 9px;
+  margin: 1rem 0;
+  min-height: 48px;
+}
+.school-login-status {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: #f1f7f5;
+  border: 1px solid #c9ddd6;
+  border-radius: 9px;
+  color: #28534e;
+  line-height: 1.6;
+}
+.school-login-status p {
+  margin: 0.5rem 0;
+}
+.school-login-status button {
+  font: inherit;
+  font-weight: 700;
+  color: #075e64;
+  background: #fff;
+  border: 1px solid #a5c5bf;
+  border-radius: 6px;
+  padding: 0.5rem 0.9rem;
+  cursor: pointer;
+  min-height: 44px;
+}
+.school-login-home {
+  color: #006d77;
+  font-weight: 700;
+  padding: 0.75rem 0;
+  width: fit-content;
+}
+.school-login-card .school-login-help {
+  font-size: 0.85rem;
+  border-top: 1px solid #dee6e3;
+  padding-top: 1rem;
+  margin-top: 1rem;
+}
+@media (max-width: 720px) {
+  .school-login .school-login-layout {
+    grid-template-columns: 1fr;
+    margin: 1rem auto;
+  }
+  .school-login-intro {
+    padding: 1.6rem;
+  }
+  .school-login-intro h2 {
+    font-size: 1.55rem;
+  }
+  .school-login-mark {
+    margin-bottom: 1rem;
+  }
+  .school-login-points {
+    display: none;
+  }
+  .school-login-card {
+    padding: 1.6rem;
+  }
+}
