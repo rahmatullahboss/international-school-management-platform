@@ -112,7 +112,7 @@ BEGIN
  ON CONFLICT(tenant_id,role_key) DO NOTHING RETURNING role_id INTO rid;
  new_role:=FOUND;
  IF NOT new_role THEN SELECT role_id INTO rid FROM iam.role WHERE tenant_id=inv.tenant_id AND role_key=inv.role_key; END IF;
- IF EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=inv.tenant_id AND rp.role_id=rid AND rp.permission_key IN('school.basic.setup','school.basic.roles.manage','school.basic.finance.setup','support.break-glass.request')) THEN RAISE EXCEPTION 'INVITATION_ROLE_NOT_DELEGABLE'; END IF;
+ IF EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=inv.tenant_id AND rp.role_id=rid AND rp.permission_key NOT IN('sis.office.register','attendance.take','attendance.daily.approve','academics.exam.manage','academics.exam.approve','academics.exam.question.write','academics.marks.write','academics.marks.approve','billing.fee.write','billing.invoice.write','billing.invoice.post','billing.account.write','billing.opening-balance.write','billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close','billing.refund.request','billing.refund.approve','billing.refund.settle','billing.expense.write','billing.expense.approve','hr.attendance.manage','hr.attendance.correct','hr.salary.write','hr.salary.approve')) THEN RAISE EXCEPTION 'INVITATION_ROLE_NOT_DELEGABLE'; END IF;
  IF new_role THEN
  INSERT INTO iam.role_permission(tenant_id,role_id,permission_key)
  SELECT inv.tenant_id,rid,p.permission_key FROM iam.permission p WHERE p.permission_key=ANY(CASE inv.role_key
