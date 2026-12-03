@@ -96,7 +96,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
     if(!config(env)) return json({schemaVersion:1,ready:false});
     try {
       const db=createHttpDatabase(env.DATABASE_URL!);
-      const ready=await bool(db,"SELECT to_regprocedure('iam.school_native_complete(text,text,text,bigint)') IS NOT NULL AND to_regprocedure('iam.school_native_invitation_accept(text,text,text,bigint)') IS NOT NULL AS value",[]);
+      const ready=await bool(db,"SELECT to_regprocedure('iam.school_native_complete(text,text,text,bigint)') IS NOT NULL AND to_regprocedure('iam.school_native_invitation_accept(text,text,text,bigint)') IS NOT NULL AND to_regprocedure('iam.school_native_reset_complete(text,text,text,bigint)') IS NOT NULL AS value",[]);
       return json({schemaVersion:1,ready});
     } catch { return json({schemaVersion:1,ready:false}); }
   }
@@ -127,6 +127,30 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
         return json({ok:true,delivery:result.ok?'sent':'failed'});
       }
       return json(value);
+    }
+    if(path==='/auth/v1/native/reset-request') {
+      const email=emailAddress(field(input,'email'));
+      if(!email) return error('invalid-request',400);
+      const {token,tokenDigest}=await createSchoolInvitation();
+      const created=await bool(db,'SELECT iam.school_native_reset_begin($1,$2) AS value',[email,tokenDigest]);
+      if(created) {
+        const link=new URL(`/reset-password#token=${token}`,origin).href;
+        const result=await sendSchoolMail(env,{to:email,subject:'Reset school account password',text:`Reset your password within 30 minutes using your existing authenticator:\n${link}\nIf you did not request this, ignore this email.`,idempotencyKey:`school-reset/${tokenDigest}`});
+        if(!result.ok) return error('mail-unavailable',503);
+      }
+      return json({accepted:true},202);
+    }
+    if(path==='/auth/v1/native/reset-complete') {
+      const digest=await digestSchoolInvitation(field(input,'token'));
+      const password=field(input,'password');
+      if(!digest||!isSchoolPasswordAcceptable(password)) return error('invalid-request',400);
+      const rows=await db.query<CredentialRow & {email:string}>('SELECT * FROM iam.school_native_reset_read($1::text)',[digest]);
+      const row=rows.length===1?rows[0]:undefined;
+      if(!row) return error('invalid-or-expired-link',400);
+      const counter=matchSchoolMfaCounter(openSchoolMfa(row.mfa_envelope,mfaKey,row.email),field(input,'code'));
+      if(counter===undefined||counter<=Number(row.last_mfa_counter)) return error('invalid-code',400);
+      const completed=await bool(db,'SELECT iam.school_native_reset_complete($1,$2,$3,$4) AS value',[digest,await hashSchoolPassword(password),row.mfa_envelope,counter]);
+      return completed?json({created:true},200):error('invalid-or-expired-link',400);
     }
     if(path==='/auth/v1/native/signup') {
       const email=emailAddress(field(input,'email'));
