@@ -111,16 +111,19 @@ BEGIN
 END $fn$;
 
 CREATE FUNCTION iam.school_native_lookup(p_email text)
-RETURNS TABLE(subject text,password_hash text,mfa_envelope text,email_verified boolean,disabled boolean)
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,iam,pg_temp AS $fn$
+RETURNS TABLE(subject text,password_hash text,mfa_envelope text,email_verified boolean,disabled boolean,last_mfa_counter bigint,schools jsonb)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,iam,platform,tenancy,pg_temp AS $fn$
  WITH admitted AS (
  UPDATE iam.school_native_credential c SET
  attempt_count=CASE WHEN c.attempt_window<clock_timestamp()-interval '10 minutes' THEN 1 ELSE c.attempt_count+1 END,
  attempt_window=CASE WHEN c.attempt_window<clock_timestamp()-interval '10 minutes' THEN clock_timestamp() ELSE c.attempt_window END
  WHERE c.email=p_email AND (c.attempt_count<10 OR c.attempt_window<clock_timestamp()-interval '10 minutes')
- RETURNING c.account_id,c.password_hash,c.mfa_envelope
+ RETURNING c.account_id,c.password_hash,c.mfa_envelope,c.last_mfa_counter
  )
- SELECT a.provider_subject,c.password_hash,c.mfa_envelope,true,a.disabled_at IS NOT NULL
+ SELECT a.provider_subject,c.password_hash,c.mfa_envelope,true,a.disabled_at IS NOT NULL,c.last_mfa_counter,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('tenantId',m.tenant_id,'campusId',m.campus_id,'name',t.display_name,'campus',camp.name))
+ FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',a.provider_subject) m JOIN platform.tenant t USING(tenant_id)
+ LEFT JOIN tenancy.campus camp ON camp.tenant_id=m.tenant_id AND camp.campus_id=m.campus_id WHERE t.provisioning_status='active'),'[]'::jsonb)
  FROM admitted c JOIN iam.account a USING(account_id)
  WHERE a.provider='urn:ozzyl:school:identity';
 $fn$;
