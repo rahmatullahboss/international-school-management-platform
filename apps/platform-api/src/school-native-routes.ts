@@ -1,13 +1,14 @@
 import { createHttpDatabase, type HttpDatabase } from '@school/database';
 
 import { type AuthLoginBindings } from './auth-login-routes.js';
+import { resolveAuthenticatedBrowserSessionContext } from './auth-boundary.js';
 import { DurableAuthStore } from './auth-durable-store.js';
 import { isAllowedAuthMutationOrigin } from './auth-logout.js';
-import { createSchoolInvitation, digestSchoolInvitation } from './school-invitation-token.js';
+import { createSchoolInvitation, digestSchoolInvitation, schoolInvitationLink } from './school-invitation-token.js';
 import { sendSchoolMail, type SchoolMailBindings } from './school-mail.js';
 import { createSchoolMfaSecret, matchSchoolMfaCounter, openSchoolMfa, sealSchoolMfa } from './school-mfa.js';
 import { authenticateSchoolPassword } from './school-native-session.js';
-import { hashSchoolPassword, isSchoolPasswordAcceptable } from './school-password.js';
+import { hashSchoolPassword, isSchoolPasswordAcceptable, verifySchoolPassword } from './school-password.js';
 
 export interface SchoolNativeBindings extends AuthLoginBindings, SchoolMailBindings {
   readonly AUTH_NATIVE_ENABLED?: string;
@@ -21,6 +22,7 @@ interface Row extends Record<string, unknown> {
 interface EnrollmentRow extends Record<string, unknown> {
   email: string;
   mfa_envelope: string | null;
+  existing_account?: boolean;
 }
 interface CredentialRow extends Record<string, unknown> {
   subject: string;
@@ -79,8 +81,8 @@ function emailAddress(input: string): string | undefined {
   const email = input.trim().toLowerCase();
   return email.length<=254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/u.test(email) ? email : undefined;
 }
-async function readEnrollment(db: HttpDatabase,digest: string): Promise<EnrollmentRow|undefined> {
-  const rows=await db.query<EnrollmentRow>('SELECT email,mfa_envelope FROM iam.school_native_enrollment_read($1::text)',[digest]);
+async function readEnrollment(db: HttpDatabase,digest: string,invite=false): Promise<EnrollmentRow|undefined> {
+  const rows=await db.query<EnrollmentRow>(invite?'SELECT * FROM iam.school_native_invitation_read($1::text)':'SELECT email,mfa_envelope FROM iam.school_native_enrollment_read($1::text)',[digest]);
   return rows.length===1 ? rows[0] : undefined;
 }
 
@@ -92,7 +94,7 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
     if(!config(env)) return json({schemaVersion:1,ready:false});
     try {
       const db=createHttpDatabase(env.DATABASE_URL!);
-      const ready=await bool(db,"SELECT to_regprocedure('iam.school_native_complete(text,text,text,bigint)') IS NOT NULL AS value",[]);
+      const ready=await bool(db,"SELECT to_regprocedure('iam.school_native_complete(text,text,text,bigint)') IS NOT NULL AND to_regprocedure('iam.school_native_invitation_accept(text,text,text,bigint)') IS NOT NULL AS value",[]);
       return json({schemaVersion:1,ready});
     } catch { return json({schemaVersion:1,ready:false}); }
   }
@@ -105,6 +107,25 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
   const mfaKey=env.AUTH_NATIVE_MFA_KEY!;
   const origin=env.AUTH_NATIVE_PUBLIC_ORIGIN!;
   try {
+    if(path==='/auth/v1/native/invitations') {
+      const auth=new DurableAuthStore(db);
+      const session=await resolveAuthenticatedBrowserSessionContext(env,request.headers.get('cookie')??undefined,id=>auth.isSessionActive(id));
+      if(!session.ok) return error('permission-denied',session.status);
+      if(session.context.assurance!=='aal2') return error('permission-denied',403);
+      const action=field(input,'action'),staff=field(input,'staffId'),role=field(input,'role'),invite=field(input,'invitationId');
+      const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+      if(!['list','issue','revoke'].includes(action)|| (action==='issue'&&(!uuid.test(staff)||!['teacher','admissions','finance'].includes(role)))||(action==='revoke'&&!uuid.test(invite))) return error('invalid-request',400);
+      const capability=action==='issue'?await createSchoolInvitation():undefined;
+      const rows=await db.query<Record<string,unknown>>('SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text) AS value',[session.context.sessionId,action,staff||null,role||null,capability?.tokenDigest??null,invite||null,null]);
+      const value=rows[0]?.value;
+      if(typeof value!=='object'||value===null||!('ok' in value)||value.ok!==true) return error('invitation-denied',403);
+      if(capability&&'id' in value&&typeof value.id==='string'&&'email' in value&&typeof value.email==='string') {
+        const result=await sendSchoolMail(env,{to:value.email,subject:'School staff invitation',text:`Your school invited you to create or link your account. Open this link within seven days:\n${schoolInvitationLink(capability.token,origin)}`,idempotencyKey:`school-invite/${value.id}`});
+        await db.query('SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text)',[session.context.sessionId,'delivery',null,null,null,value.id,result.ok?'sent':'failed']);
+        return json({ok:true,delivery:result.ok?'sent':'failed'});
+      }
+      return json(value);
+    }
     if(path==='/auth/v1/native/signup') {
       const email=emailAddress(field(input,'email'));
       const school=field(input,'schoolName').trim(),owner=field(input,'ownerName').trim();
@@ -118,27 +139,38 @@ export async function handleSchoolNativeRequest(request: Request,env: SchoolNati
       }
       return json({accepted:true},202);
     }
-    if(path==='/auth/v1/native/enrollment'||path==='/auth/v1/native/complete') {
+    if(['/auth/v1/native/enrollment','/auth/v1/native/complete','/auth/v1/native/invite-enrollment','/auth/v1/native/invite-complete'].includes(path)) {
+      const invite=path.includes('/invite-');
       const digest=await digestSchoolInvitation(field(input,'token'));
       if(!digest) return error('invalid-or-expired-link',400);
-      let enrollment=await readEnrollment(db,digest);
+      let enrollment=await readEnrollment(db,digest,invite);
       if(!enrollment) return error('invalid-or-expired-link',400);
-      if(path.endsWith('/enrollment')) {
+      if(path.endsWith('enrollment')) {
+        if(invite&&enrollment.existing_account) return json({existing:true,email:enrollment.email});
         if(!enrollment.mfa_envelope) {
           const secret=createSchoolMfaSecret();
-          await bool(db,'SELECT iam.school_native_enrollment_mfa($1,$2) AS value',[digest,sealSchoolMfa(secret,mfaKey,enrollment.email)]);
-          enrollment=await readEnrollment(db,digest);
+          await bool(db,invite?'SELECT iam.school_native_invitation_mfa($1,$2) AS value':'SELECT iam.school_native_enrollment_mfa($1,$2) AS value',[digest,sealSchoolMfa(secret,mfaKey,enrollment.email)]);
+          enrollment=await readEnrollment(db,digest,invite);
         }
         if(!enrollment?.mfa_envelope) return error('invalid-or-expired-link',400);
         const secret=openSchoolMfa(enrollment.mfa_envelope,mfaKey,enrollment.email);
         return json({secret,email:enrollment.email});
       }
       const password=field(input,'password');
+      if(invite&&enrollment.existing_account) {
+        const rows=await db.query<CredentialRow>('SELECT * FROM iam.school_native_lookup($1::text)',[enrollment.email]);
+        const row=rows.length===1?rows[0]:undefined;
+        if(!(await verifySchoolPassword(password,row?.password_hash))||!row||row.disabled||!row.email_verified) return error('invalid-credentials',401);
+        const counter=matchSchoolMfaCounter(openSchoolMfa(row.mfa_envelope,mfaKey,enrollment.email),field(input,'code'));
+        if(counter===undefined) return error('invalid-code',400);
+        const completed=await bool(db,'SELECT iam.school_native_invitation_accept($1,$2,$3,$4) AS value',[digest,row.password_hash,row.mfa_envelope,counter]);
+        return completed?json({created:true},201):error('invalid-or-expired-link',400);
+      }
       if(!enrollment.mfa_envelope||!isSchoolPasswordAcceptable(password)) return error('invalid-request',400);
       const counter=matchSchoolMfaCounter(openSchoolMfa(enrollment.mfa_envelope,mfaKey,enrollment.email),field(input,'code'));
       if(counter===undefined) return error('invalid-code',400);
       const hash=await hashSchoolPassword(password);
-      const completed=await bool(db,'SELECT iam.school_native_complete($1,$2,$3,$4) AS value',[digest,hash,enrollment.mfa_envelope,counter]);
+      const completed=await bool(db,invite?'SELECT iam.school_native_invitation_accept($1,$2,$3,$4) AS value':'SELECT iam.school_native_complete($1,$2,$3,$4) AS value',[digest,hash,enrollment.mfa_envelope,counter]);
       return completed?json({created:true},201):error('invalid-or-expired-link',400);
     }
     if(path==='/auth/v1/native/login') {
