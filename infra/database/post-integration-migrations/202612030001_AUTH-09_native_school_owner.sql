@@ -3,6 +3,7 @@
 CREATE TABLE iam.school_native_credential (
   account_id uuid PRIMARY KEY REFERENCES iam.account(account_id),
   email text NOT NULL UNIQUE CHECK(email=lower(btrim(email)) AND length(email) BETWEEN 3 AND 254),
+  owner_name text NOT NULL CHECK(length(owner_name) BETWEEN 1 AND 160),
   password_hash text NOT NULL CHECK(password_hash ~ '^scrypt:32768:8:3:[0-9a-f]{32}:[0-9a-f]{64}$'),
   mfa_envelope text NOT NULL CHECK(mfa_envelope ~ '^[0-9a-f]{24}:[0-9a-f]{64}:[0-9a-f]{32}$'),
   last_mfa_counter bigint NOT NULL CHECK(last_mfa_counter>=0),
@@ -80,8 +81,8 @@ BEGIN
  VALUES(tid,cid,eid,'MAIN','Main Campus','Asia/Dhaka');
  INSERT INTO iam.account(account_id,provider,provider_subject,email,assurance_level)
  VALUES(aid,'urn:ozzyl:school:identity',aid::text,e.email,'aal2');
- INSERT INTO iam.school_native_credential(account_id,email,password_hash,mfa_envelope,last_mfa_counter)
- VALUES(aid,e.email,p_hash,p_envelope,p_counter);
+ INSERT INTO iam.school_native_credential(account_id,email,owner_name,password_hash,mfa_envelope,last_mfa_counter)
+ VALUES(aid,e.email,e.owner_name,p_hash,p_envelope,p_counter);
  INSERT INTO iam.membership(tenant_id,membership_id,account_id,campus_id,status) VALUES(tid,mid,aid,cid,'active');
  INSERT INTO iam.role(tenant_id,role_id,role_key,display_name,system_role) VALUES(tid,rid,'admin','School Owner',true);
  INSERT INTO iam.membership_role(tenant_id,membership_id,role_id) VALUES(tid,mid,rid);
@@ -129,3 +130,103 @@ REVOKE ALL ON FUNCTION iam.school_native_begin(text,text,text,text),iam.school_n
 GRANT EXECUTE ON FUNCTION iam.school_native_begin(text,text,text,text),iam.school_native_enrollment_read(text),
  iam.school_native_enrollment_mfa(text,text),iam.school_native_complete(text,text,text,bigint),
  iam.school_native_lookup(text),iam.school_native_consume_mfa(text,bigint) TO app_production_runtime;
+
+CREATE OR REPLACE FUNCTION platform.production_runtime_credential_ready()
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, platform
+AS $function$
+DECLARE
+  login_role_name text := session_user;
+  login_role pg_roles%ROWTYPE;
+  executable_security_definer_count bigint;
+BEGIN
+  SELECT *
+  INTO login_role
+  FROM pg_roles
+  WHERE rolname = login_role_name;
+
+  IF NOT FOUND
+     OR NOT login_role.rolcanlogin
+     OR login_role.rolsuper
+     OR login_role.rolcreatedb
+     OR login_role.rolcreaterole
+     OR login_role.rolreplication
+     OR login_role.rolbypassrls THEN
+    RETURN false;
+  END IF;
+
+  IF NOT pg_has_role(login_role_name, 'app_production_runtime', 'MEMBER')
+     OR pg_has_role(login_role_name, 'app_runtime', 'MEMBER') THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'neon_superuser')
+     AND pg_has_role(login_role_name, 'neon_superuser', 'MEMBER') THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class AS relation
+    JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+      AND namespace.nspname NOT LIKE 'pg_temp_%'
+      AND namespace.nspname NOT LIKE 'pg_toast_temp_%'
+      AND relation.relkind IN ('r', 'p', 'v', 'm', 'f')
+      AND (
+        has_table_privilege(login_role_name, relation.oid, 'SELECT')
+        OR has_table_privilege(login_role_name, relation.oid, 'INSERT')
+        OR has_table_privilege(login_role_name, relation.oid, 'UPDATE')
+        OR has_table_privilege(login_role_name, relation.oid, 'DELETE')
+      )
+  ) THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_class AS sequence
+    JOIN pg_namespace AS namespace ON namespace.oid = sequence.relnamespace
+    WHERE namespace.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+      AND namespace.nspname NOT LIKE 'pg_temp_%'
+      AND namespace.nspname NOT LIKE 'pg_toast_temp_%'
+      AND sequence.relkind = 'S'
+      AND (
+        has_sequence_privilege(login_role_name, sequence.oid, 'USAGE')
+        OR has_sequence_privilege(login_role_name, sequence.oid, 'SELECT')
+        OR has_sequence_privilege(login_role_name, sequence.oid, 'UPDATE')
+      )
+  ) THEN
+    RETURN false;
+  END IF;
+
+  SELECT count(*)
+  INTO executable_security_definer_count
+  FROM pg_proc AS callable
+  JOIN pg_namespace AS namespace ON namespace.oid = callable.pronamespace
+  WHERE callable.prosecdef
+    AND namespace.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'public')
+    AND has_function_privilege(login_role_name, callable.oid, 'EXECUTE');
+
+  IF executable_security_definer_count <> 42 THEN
+    RETURN false;
+  END IF;
+
+  IF has_function_privilege(login_role_name, 'billing.allocate_document_number(uuid,text,text)', 'EXECUTE')
+     OR has_function_privilege(login_role_name, 'ledger.close_period(uuid,text)', 'EXECUTE')
+     OR has_function_privilege(login_role_name, 'ledger.post_journal_entry(uuid,text)', 'EXECUTE')
+     OR has_function_privilege(login_role_name, 'ledger.reopen_period(uuid,text,text)', 'EXECUTE') THEN
+    RETURN false;
+  END IF;
+
+  RETURN true;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION platform.production_runtime_credential_ready() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION platform.production_runtime_credential_ready()
+  TO app_production_runtime;
+
+INSERT INTO platform.schema_migration(migration_id,stream_id,description) VALUES('202612030001_AUTH-09_native_school_owner','AUTH-09','Verified native owner provisioning and restricted credential admission') ON CONFLICT(migration_id) DO NOTHING;
