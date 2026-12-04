@@ -1,6 +1,6 @@
 # School AUTH-14–18 release candidate audit — 2026-12-04
 
-Source branch: `task/school-access-backend-20261203`. Exact verification head: `ab4521a6c9544a585ee5da1d79e67e887fdf3f5f`. Backend PR #224; independently edited management UX PR #222. **Release state: NO-GO; neither merged nor deployed.** Production databases and identity material were not modified by these local tests.
+Source branch: `task/school-access-backend-20261203`. Functional exact verification head: `ab4521a6c9544a585ee5da1d79e67e887fdf3f5f`; subsequent changes are documentation/formatting only, with TypeScript and 14 focused tests rechecked at `b64c40e703fdb8f11addf866f1453ce0b2c45ddf`. Backend PR #224; independently edited management UX PR #222. **Release state: NO-GO; neither merged nor deployed.** Production databases and identity material were not modified by these local tests.
 
 ## Implemented canonical behavior
 
@@ -16,7 +16,7 @@ Source branch: `task/school-access-backend-20261203`. Exact verification head: `
 - `env SCHOOL_BASIC_V1_HTTP=1 SCHOOL_BASIC_V1_RECOVERY=1 SCHOOL_NATIVE_AUTH=1 bash tests/integration/verify-basic-v1-local-postgres.sh setup`: PASS. Includes AUTH-09–18, signed pupil-to-finance/attendance/exam HTTP journey, separate-instance PG18 cold restore with all-table/ACL/RLS/role parity and second restore rollback. All data synthetic, PostgreSQL network-isolated.
 - `npm run ci:local -- --self-test`: PASS. Full CI plan now **requires `SCHOOL_NATIVE_AUTH=1`** in the PG18 signed HTTP/recovery gate; this prevents accidentally skipping AUTH-14–18.
 - `npx vitest run --coverage --maxWorkers=2`: PASS at exact head. Previous full test run on the pre-CI-only successor candidate: 1,550 passed, one intentionally skipped (legacy external Neon test).
-- Management built-browser 3/3 PASS; print built-browser 7/7 PASS; platform Playwright 101/101 PASS; SIS Playwright 2/2 PASS; finance Playwright 2/2 PASS. These do **not** constitute an authenticated custom-role browser session through the new `/staff` UI, which is not yet routed.
+- Management built-browser 3/3 PASS; print built-browser 7/7 PASS; platform Playwright 101/101 PASS; SIS Playwright 2/2 PASS; finance Playwright 2/2 PASS; integrations 1/1, student support 3/3 and experience 6/6 PASS (six platform Playwright suites: 115/115). These do **not** constitute an authenticated custom-role browser session through the new `/staff` UI, which is not yet routed.
 - `npm run build`, `npx tsc -b --force`, architecture/reachability, runtime secret-boundary, incident retention, projection policy, production activation template, artifacts and local CI plan self-test: PASS.
 - API and Web Cloudflare Worker **production-environment dry runs** PASS; no deploy. npm audit: zero vulnerabilities. License validation: PASS for 412 packages.
 - Mail transport errors return sanitized codes/status; direct console logging removed in `974f50e1`. Focused mail unit tests 6/6 and ESLint PASS.
@@ -24,7 +24,7 @@ Source branch: `task/school-access-backend-20261203`. Exact verification head: `
 ## Remaining mandatory blockers
 
 1. **Frontend contract:** UI PR #222 at `1671d95d1244cf270a6ab2d17fe4b6449ca446ca` lacks `staff` workspace role validation, `/staff` routing and Custom Role / role reassignment / personal permission forms. Integrate with the actual role and permission lists; no admin alias, no auth bypass. Exercise an authenticated staff session and negative permission cases across role changes.
-2. **Formatting and lint:** `npm run format:check` currently FAILS (32 files); `npm run lint` FAILS (10 errors within `school-account-security.tsx`, `school-staff-invitations.tsx`, `school-staff-invitations.test.tsx`, all overlapping UI ownership). Fix issues in reviewed combined source; do not disable lint/format or lower other quality gates. Asset guidance is advisory, not a release workaround.
+2. **Formatting and lint:** `npm run format:check` currently FAILS (31 files); `npm run lint` FAILS (10 errors within `school-account-security.tsx`, `school-staff-invitations.tsx`, `school-staff-invitations.test.tsx`, all overlapping UI ownership). Fix issues in reviewed combined source; do not disable lint/format or lower other quality gates. Asset guidance is advisory, not a release workaround.
 3. **Full local CI:** no exact combined frontend/backend `LOCAL_PASS` receipt. First merge or combine reviewed branch changes without overwriting either agent, then run clean, frozen full local CI including browser, coverage, source/secret, PostgreSQL and recovery gates.
 4. **Owner-controlled production readiness:** no verified live custom-role authenticated browser smoke, production backup/recovery generation, approved migration receipts for AUTH-14–18, release rollback, signed deployment version evidence or private demo-school provisioning receipt. Do not invent credentials, seed real tenant data, or mark mail as delivered without provider confirmation.
 
