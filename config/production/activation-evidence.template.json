@@ -5,7 +5,7 @@
   "productionAuthorized": false,
   "releaseCommit": null,
   "gates": {
-    "realExternalOidc": {
+    "nativePasswordJwtAuth": {
       "status": "pending-external",
       "evidenceRef": null,
       "evidenceSha256": null,
