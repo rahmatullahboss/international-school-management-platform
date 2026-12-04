@@ -6,6 +6,7 @@ import {
   ManagementShell,
   ManagementHome,
   managementGroup,
+  managementMobileShortcuts,
   specialistManagementLinks,
 } from './management-shell';
 import { ManagementCampusSnapshot } from './management-reads';
@@ -592,6 +593,44 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('Basic V1 mounted UI interactions', () => {
+  it('selects at most three authorized role-local mobile shortcuts', () => {
+    const candidates = [
+      ...links,
+      { href: '/admin/cashier', label: 'ফি আদায়', group: 'ফি ব্যবস্থাপনা' },
+      { href: '/admin/marks', label: 'ফলাফল', group: 'পরীক্ষা ও ফলাফল' },
+      { href: '/finance/cashier', label: 'ফি আদায়', group: 'ফি ব্যবস্থাপনা' },
+    ];
+    expect(managementMobileShortcuts('/admin', candidates).map((link) => link.href)).toEqual([
+      '/admin/students',
+      '/admin/attendance',
+      '/admin/cashier',
+    ]);
+    expect(managementMobileShortcuts('/finance', candidates).map((link) => link.href)).toEqual([
+      '/finance/cashier',
+    ]);
+    expect(managementMobileShortcuts('/teacher', candidates)).toEqual([]);
+    expect(managementMobileShortcuts('/admin', [])).toEqual([]);
+  });
+
+  it('opens the existing authorized menu from mobile More and exposes the current shortcut', async () => {
+    await render(
+      <ManagementShell home="/admin" path="/admin/students" role="Admin" links={links} signOut={vi.fn()}>
+        <p>শিক্ষার্থী</p>
+      </ManagementShell>,
+    );
+    const navigation = element('.management-mobile-shortcuts');
+    expect(navigation.querySelector('a[aria-current="page"]')?.getAttribute('href')).toBe(
+      '/admin/students',
+    );
+    expect(navigation.querySelector('a[href="/admin/cashier"]')).toBeNull();
+    await click('আরও');
+    expect(element('.management-nav').className).toContain('is-open');
+    expect(navigation.querySelector('button')?.getAttribute('aria-expanded')).toBe('true');
+    await click('আরও');
+    expect(element('.management-nav').className).not.toContain('is-open');
+    expect(navigation.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('loads permitted dashboard totals, toggles navigation and retries a denied read', async () => {
     const logout = vi.fn();
     await render(

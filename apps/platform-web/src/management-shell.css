@@ -1053,3 +1053,57 @@
     overscroll-behavior: contain;
   }
 }
+
+/* Mobile task shortcuts share the existing capability-filtered navigation. */
+.management-mobile-shortcuts {
+  display: none;
+}
+@media screen and (max-width: 767px) {
+  .management-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  .management-content {
+    flex: 1;
+  }
+  .management-mobile-shortcuts {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    gap: 2px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--mg-border);
+    background: #fff;
+  }
+  .management-mobile-shortcuts :is(a, button) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #24384e;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .management-mobile-shortcuts a[aria-current='page'],
+  .management-mobile-shortcuts button[aria-expanded='true'] {
+    color: var(--mg-primary);
+    background: color-mix(in srgb, var(--mg-primary) 10%, white);
+    font-weight: 700;
+  }
+  .management-content :focus-visible {
+    scroll-margin-bottom: 100px;
+  }
+}
