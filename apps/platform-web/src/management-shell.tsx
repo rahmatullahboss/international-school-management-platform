@@ -26,6 +26,28 @@ const groupOrder = [
   'সেটিংস',
   'অন্যান্য',
 ];
+/** Select shortcuts only from the already-authorized navigation supplied by the caller. */
+export function managementMobileShortcuts(
+  home: string,
+  links: readonly ManagementLink[],
+): ManagementLink[] {
+  const priorities =
+    home === '/finance'
+      ? ['cashier', 'invoices', 'expenses', 'reconciliation']
+      : home === '/admissions'
+        ? ['students', 'applications', 'enquiries', 'interviews']
+        : home === '/teacher'
+          ? ['attendance', 'timetable', 'marks', 'exams']
+          : ['students', 'attendance', 'cashier', 'fees', 'marks', 'timetable', 'staff-attendance'];
+  const selected: ManagementLink[] = [];
+  for (const key of priorities) {
+    const link = links.find((item) => item.href === home + '/' + key);
+    if (link) selected.push(link);
+    if (selected.length === 3) break;
+  }
+  return selected;
+}
+
 export function ManagementShell({
   home,
   path,
@@ -48,6 +70,7 @@ export function ManagementShell({
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
+  const menuOpener = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const { brand, refresh } = usePrintBrand();
   const scope = useScopedQueryClient();
@@ -86,11 +109,12 @@ export function ManagementShell({
   const closeMobile = () => {
     setOpen(false);
     setQuery('');
-    mobileMenuRef.current?.focus();
+    (menuOpener.current ?? mobileMenuRef.current)?.focus();
   };
   const palette = brand?.palette ?? 'navy';
   const logo = brandLogo(brand);
   const current = links.find((link) => link.href === path);
+  const shortcuts = managementMobileShortcuts(home, links);
   return (
     <div
       className={'management-shell' + (collapsed ? ' is-collapsed' : '')}
@@ -107,7 +131,10 @@ export function ManagementShell({
           type="button"
           aria-controls="management-navigation"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={(event) => {
+            menuOpener.current = event.currentTarget;
+            setOpen((v) => !v);
+          }}
         >
           মেনু
         </button>
@@ -228,6 +255,37 @@ export function ManagementShell({
         </div>
         {children}
       </main>
+      <nav className="management-mobile-shortcuts" aria-label="দ্রুত নেভিগেশন">
+        <a
+          href={home}
+          aria-current={path === home ? 'page' : undefined}
+          onPointerEnter={prefetch}
+          onFocus={prefetch}
+        >
+          হোম
+        </a>
+        {shortcuts.map((link) => (
+          <a
+            key={link.href}
+            href={link.href}
+            aria-current={path === link.href ? 'page' : undefined}
+          >
+            {link.label}
+          </a>
+        ))}
+        <button
+          type="button"
+          aria-controls="management-navigation"
+          aria-expanded={open}
+          onClick={(event) => {
+            menuOpener.current = event.currentTarget;
+            if (open) closeMobile();
+            else setOpen(true);
+          }}
+        >
+          আরও
+        </button>
+      </nav>
     </div>
   );
 }

@@ -28,7 +28,7 @@ it('keeps desktop and mobile management layouts inside viewport', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
-    for (const width of [360, 390, 430, 768, 1366, 1920]) {
+    for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       const html = renderToStaticMarkup(
         <ManagementShell
@@ -88,6 +88,19 @@ it('keeps desktop and mobile management layouts inside viewport', async () => {
       expect(metrics.width, 'page width at ' + width).toBeLessThanOrEqual(metrics.viewport + 1);
       expect(await page.locator('.management-menu').isVisible()).toBe(width < 768);
       expect(await page.locator('.management-nav').isVisible()).toBe(width >= 768);
+      const shortcuts = page.locator('.management-mobile-shortcuts');
+      expect(await shortcuts.isVisible()).toBe(width < 768);
+      if (width < 768) {
+        expect(await shortcuts.locator('a, button').count()).toBeLessThanOrEqual(5);
+        const dimensions = await shortcuts
+          .locator('a, button')
+          .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+        expect(dimensions.every((height) => height >= 44)).toBe(true);
+        expect(await shortcuts.locator('a[href="/admin/cashier"]').count()).toBe(0);
+        await page.emulateMedia({ media: 'print' });
+        expect(await shortcuts.isVisible()).toBe(false);
+        await page.emulateMedia({ media: 'screen' });
+      }
       expect(await page.getByRole('heading', { name: 'স্কুল কার্যক্রম' }).isVisible()).toBe(true);
     }
   } finally {
@@ -581,9 +594,23 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       .getByText('150', { exact: true })
       .waitFor();
     expect(await page.locator('.management-nav').isVisible()).toBe(false);
-    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    const shortcuts = page.locator('.management-mobile-shortcuts');
+    const more = shortcuts.getByRole('button', { name: 'আরও' });
+    await page.screenshot({ path: 'test-results/adaptive-mobile-dashboard.png' });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    expect(await shortcuts.isVisible()).toBe(false);
+    await page.screenshot({ path: 'test-results/adaptive-desktop-dashboard.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await more.focus();
+    await more.press('Enter');
     expect(await page.locator('.management-nav').isVisible()).toBe(true);
     const search = page.getByRole('searchbox', { name: 'কাজ খুঁজুন' });
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await search.press('Escape');
+    expect(await more.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await page.locator('.management-nav').isVisible()).toBe(false);
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    expect(await page.locator('.management-nav').isVisible()).toBe(true);
     expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
     await search.fill('not-a-module');
     expect(await page.getByText('কোনো কাজ পাওয়া যায়নি').isVisible()).toBe(true);
@@ -642,7 +669,6 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     );
     expect(overflow).toBe(false);
-    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     holdAttendance = new Promise<void>((resolve) => {
       releaseAttendance = resolve;
     });
@@ -651,7 +677,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
         request.url().includes('/auth/v1/attendance/daily') &&
         request.url().includes('view=sections'),
     );
-    await page.locator('.management-nav a[href="/admin/attendance"]').click();
+    await shortcuts.locator('a[href="/admin/attendance"]').click();
     await attendanceRequest;
     try {
       expect(await page.locator('.management-topbar').isVisible()).toBe(true);
