@@ -29,7 +29,11 @@ const RELEASE_STATUS = 'NOT_VERIFIED';
 function requireRegularPrivate(path, name) {
   if (!path || !path.startsWith('/')) throw Error(name + ' must be an absolute private path');
   const stat = lstatSync(path);
-  if (!stat.isFile() || (stat.mode & 0o077) !== 0) {
+  if (
+    !stat.isFile() ||
+    (stat.mode & 0o077) !== 0 ||
+    (typeof process.getuid === 'function' && stat.uid !== process.getuid())
+  ) {
     throw Error(name + ' must be a regular owner-only file (no symlink)');
   }
   return resolve(path);
@@ -281,7 +285,10 @@ export async function checkEncryptedOffsiteTransport() {
   }
 }
 
-export async function exportEncryptedBackup(config) {
+export async function exportEncryptedBackup(
+  config,
+  { exportArchive = dockerExport, transferArchive = transferR2 } = {},
+) {
   const temporary = await fs.mkdtemp(join(tmpdir(), 'school-prod-backup-'));
   await fs.chmod(temporary, 0o700);
   const key = readFileSync(config.keyFile);
@@ -289,17 +296,26 @@ export async function exportEncryptedBackup(config) {
   const remotePrefix = 'pg17/' + generation;
   const summary = [];
   try {
+    // Fail closed on either dump failure *before any remote upload*.
+    // This prevents publishing a database-only generation if role/global export fails.
+    const prepared = [];
     for (const [filename, roles] of [
       ['database.pgcustom.aesgcm', false],
       ['roles.sql.aesgcm', true],
     ]) {
       const local = join(temporary, filename);
       const remote = remotePrefix + '/' + filename;
-      const exported = await dockerExport(local, key, config, roles);
-      const before = await authenticateEncryptedFile(local, key);
+      const exported = await exportArchive(local, key, config, roles);
+      const authenticated = await authenticateEncryptedFile(local, key);
+      if (exported.sha256 !== (await sha256(local)) || authenticated.plaintextBytes === 0) {
+        fail('an encrypted source archive failed local integrity verification');
+      }
+      prepared.push({ filename, local, remote, exported, authenticated });
+    }
+    for (const { filename, local, remote, exported, authenticated: before } of prepared) {
       const copied = join(temporary, filename + '.retrieved');
-      await transferR2(config.bucket, remote, local, 'upload');
-      await transferR2(config.bucket, remote, copied, 'download');
+      await transferArchive(config.bucket, remote, local, 'upload');
+      await transferArchive(config.bucket, remote, copied, 'download');
       const remoteHash = await sha256(copied);
       const authenticated = await authenticateEncryptedFile(copied, key);
       if (
