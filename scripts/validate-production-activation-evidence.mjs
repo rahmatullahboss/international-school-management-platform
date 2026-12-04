@@ -9,7 +9,8 @@ const TEMPLATE_PATH = fileURLToPath(
 const REQUIRED_GATES = [
   'nativePasswordJwtAuth',
   'productionRuntimeCredential',
-  'deployedSevenPersonaE2e',
+  'deployedManagementV1E2e',
+  'deferredPortalAccessDenial',
   'projectionCredentialsAndSchedule',
   'alertDestinationsAndOwners',
   'monitorAlertRehearsal',
@@ -109,6 +110,9 @@ function validateEvidenceRecord(record, path) {
   if (!ALLOWED_ROLES.has(record.verifiedByRole)) {
     fail(`${path}.verifiedByRole is not an allowed verifier role`);
   }
+  if (path === 'gates.deferredPortalAccessDenial' && record.status === 'verified' && record.verifiedByRole !== 'security') {
+    fail('deferred-portal denial requires independent security evidence');
+  }
   if (ownerBackupWaiver) {
     if (record.verifiedByRole !== 'owner') {
       fail('backup waiver requires an owner-signed risk acceptance record');
@@ -164,9 +168,9 @@ export function validateProductionActivationEvidence(manifest, options = {}) {
     'manifest',
   );
 
-  if (manifest.schemaVersion !== 1) fail('schemaVersion must be 1');
-  if (manifest.contractId !== 'production-activation-evidence-v1') {
-    fail('contractId must be production-activation-evidence-v1');
+  if (manifest.schemaVersion !== 2) fail('schemaVersion must be 2');
+  if (manifest.contractId !== 'production-activation-evidence-management-v2') {
+    fail('contractId must be production-activation-evidence-management-v2');
   }
   if (manifest.environment !== 'production') fail('environment must be production');
   if (typeof manifest.productionAuthorized !== 'boolean') {
@@ -211,6 +215,14 @@ export function validateProductionActivationEvidence(manifest, options = {}) {
     }
     if (!allRecordsVerified(manifest.authorizations, REQUIRED_AUTHORIZATIONS)) {
       fail('productionAuthorized requires owner and security authorization');
+    }
+    const management = manifest.gates.deployedManagementV1E2e;
+    const deferred = manifest.gates.deferredPortalAccessDenial;
+    if (
+      management.evidenceRef === deferred.evidenceRef ||
+      management.evidenceSha256 === deferred.evidenceSha256
+    ) {
+      fail('management E2E and deferred-portal denial require distinct evidence');
     }
     if (ownerAuthorization.evidenceRef === securityAuthorization.evidenceRef) {
       fail('owner and security authorization must use different evidence references');
@@ -260,7 +272,10 @@ function buildAuthorizedCandidate(template) {
       evidenceRef: `evidence://release/gates/${name}`,
       evidenceSha256: digestFor(`gate:${name}`),
       verifiedAt: '2026-08-12T10:00:00Z',
-      verifiedByRole: name === 'securityPrivacyReview' ? 'security' : 'engineering',
+      verifiedByRole:
+        name === 'securityPrivacyReview' || name === 'deferredPortalAccessDenial'
+          ? 'security'
+          : 'engineering',
     };
   }
   candidate.authorizations.ownerAuthorization = {
@@ -297,6 +312,36 @@ function runSelfTests(template) {
   const authorized = buildAuthorizedCandidate(template);
   validateProductionActivationEvidence(authorized, { expectedCommit: 'a'.repeat(40) });
 
+  expectRejected(authorized, 'legacy seven-persona contract key rejected', (candidate) => {
+    candidate.gates.deployedSevenPersonaE2e = clone(candidate.gates.deployedManagementV1E2e);
+    delete candidate.gates.deployedManagementV1E2e;
+  });
+  expectRejected(authorized, 'deferred-portal deny gate missing', (candidate) => {
+    delete candidate.gates.deferredPortalAccessDenial;
+  });
+  expectRejected(authorized, 'deferred-portal deny gate pending', (candidate) => {
+    candidate.gates.deferredPortalAccessDenial = clone(template.gates.deferredPortalAccessDenial);
+  });
+  expectRejected(authorized, 'deferred-portal denial cannot be waived', (candidate) => {
+    candidate.gates.deferredPortalAccessDenial.status = 'waived-by-owner';
+  });
+  expectRejected(authorized, 'deferred-portal denial requires security review', (candidate) => {
+    candidate.gates.deferredPortalAccessDenial.verifiedByRole = 'engineering';
+  });
+  expectRejected(authorized, 'independent management and denial evidence reference', (candidate) => {
+    candidate.gates.deferredPortalAccessDenial.evidenceRef =
+      candidate.gates.deployedManagementV1E2e.evidenceRef;
+  });
+  expectRejected(authorized, 'independent management and denial evidence digest', (candidate) => {
+    candidate.gates.deferredPortalAccessDenial.evidenceSha256 =
+      candidate.gates.deployedManagementV1E2e.evidenceSha256;
+  });
+  expectRejected(authorized, 'old contract id rejected', (candidate) => {
+    candidate.contractId = 'production-activation-evidence-v1';
+  });
+  expectRejected(authorized, 'old schema version rejected', (candidate) => {
+    candidate.schemaVersion = 1;
+  });
   expectRejected(authorized, 'pending gate with production authorization', (candidate) => {
     candidate.gates.nativePasswordJwtAuth = clone(template.gates.nativePasswordJwtAuth);
   });
