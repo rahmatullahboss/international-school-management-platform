@@ -596,6 +596,15 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.locator('.management-nav').isVisible()).toBe(false);
     const shortcuts = page.locator('.management-mobile-shortcuts');
     const more = shortcuts.getByRole('button', { name: 'আরও' });
+    const reviewQueue = page.locator('.management-review-queue');
+    await reviewQueue.waitFor();
+    expect(await reviewQueue.locator('dl > div[data-pending="true"]').count()).toBe(2);
+    expect(await reviewQueue.locator('dl > div').first().getAttribute('data-pending')).toBe('true');
+    expect(await reviewQueue.locator('dl > div').last().getAttribute('data-pending')).toBe('false');
+    const homeLinks = await page
+      .locator('.management-priority-actions a, .management-home-group a')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+    expect(new Set(homeLinks).size).toBe(homeLinks.length);
     await page.screenshot({ path: 'test-results/adaptive-mobile-dashboard.png' });
     await page.setViewportSize({ width: 1366, height: 900 });
     expect(await shortcuts.isVisible()).toBe(false);

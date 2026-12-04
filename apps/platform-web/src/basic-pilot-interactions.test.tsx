@@ -593,6 +593,39 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('Basic V1 mounted UI interactions', () => {
+  it('shows each authorized task once in the dashboard shortcuts and remaining groups', async () => {
+    await render(<ManagementHome home="/admin" links={links} />);
+    const taskLinks = Array.from(
+      host.querySelectorAll('.management-priority-actions a, .management-home-group a'),
+    ).map((link) => link.getAttribute('href'));
+    expect(taskLinks.sort()).toEqual(links.map((link) => link.href).sort());
+    expect(
+      host.querySelector('.management-priority-actions a[href="/admin/students"]'),
+    ).not.toBeNull();
+    expect(host.querySelector('.management-priority-actions a[href="/admin/expenses"]')).toBeNull();
+  });
+
+  it('prioritizes known pending approvals without inventing missing counts or routes', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ ok: true, date: day, attendanceReview: 0, marksReview: 2 }),
+    );
+    await render(<ManagementCampusSnapshot links={links} />);
+    await vi.waitFor(async () => {
+      await act(settle);
+      expect(host.querySelector('.management-review-queue')).not.toBeNull();
+    });
+    const queue = element('.management-review-queue');
+    const items = Array.from(queue.querySelectorAll('dl > div'));
+    expect(items).toHaveLength(2);
+    expect(items[0]?.textContent).toContain('নম্বর সংশোধন অনুমোদন বাকি');
+    expect(items[0]?.querySelector('dd')?.textContent).toBe('2');
+    expect(items[0]?.querySelector('a')).toBeNull();
+    expect(items[1]?.querySelector('dd')?.textContent).toBe('0');
+    expect(items[1]?.querySelector('a')?.getAttribute('href')).toBe('/admin/attendance');
+    expect(queue.textContent).not.toContain('রিফান্ড');
+    expect(host.textContent).not.toContain('সারাংশ লোড হচ্ছে');
+  });
+
   it('selects at most three authorized role-local mobile shortcuts', () => {
     const candidates = [
       ...links,
