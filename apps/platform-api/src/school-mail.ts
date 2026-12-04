@@ -13,7 +13,12 @@ export interface SchoolMailMessage {
 
 export type SchoolMailResult =
   | { readonly ok: true; readonly messageId: string }
-  | { readonly ok: false; readonly code: 'not-configured' | 'invalid-message' | 'delivery-failed'; readonly reason?: 'provider-rejected' | 'invalid-response' | 'transport-error'; readonly status?: number };
+  | {
+      readonly ok: false;
+      readonly code: 'not-configured' | 'invalid-message' | 'delivery-failed';
+      readonly reason?: 'provider-rejected' | 'invalid-response' | 'transport-error';
+      readonly status?: number;
+    };
 
 export async function sendSchoolMail(
   bindings: SchoolMailBindings,
@@ -53,7 +58,12 @@ export async function sendSchoolMail(
     });
     if (!response.ok) {
       // Return the provider status without logging recipient, message or credential data.
-      return { ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: response.status };
+      return {
+        ok: false,
+        code: 'delivery-failed',
+        reason: 'provider-rejected',
+        status: response.status,
+      };
     }
     const data: unknown = await response.json();
     if (
