@@ -673,6 +673,50 @@ describe('Basic V1 mounted UI interactions', () => {
     await submit(correction);
     expect(lastBody()).toMatchObject({ studentId: pupil.id, givenName: 'Updated' });
   });
+  it('denies student-list reads without exposing prior rows and recovers on explicit retry', async () => {
+    deny = true;
+    await render(<BasicOfficeStudents />);
+    expect(element('[role="alert"]').textContent).toContain('শিক্ষার্থীর তালিকা পাওয়া যায়নি');
+    expect(host.textContent).not.toContain('QA Pupil');
+    expect(host.querySelector('table[aria-label="শিক্ষার্থী তালিকা"]')).toBeNull();
+    expect(requests).toHaveLength(0);
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA Pupil');
+  });
+  it('locks student correction on refresh and rejects a stale roster revision', async () => {
+    await render(<BasicOfficeStudents />);
+    await click('সংশোধন');
+    const correction = formByButton('সংশোধন সংরক্ষণ');
+    fill(correction, { givenName: 'No stale writes' });
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('খুঁজুন / রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('সংশোধন সংরক্ষণ').closest('fieldset')?.disabled).toBe(true);
+    await submit(correction);
+    expect(requests).toHaveLength(0);
+    const fresh = fixture(new URL('https://school.fixture.test/auth/v1/office/students')) as {
+      ok: boolean;
+      sections: unknown[];
+      students: { version: string }[];
+    };
+    fresh.students[0]!.version = '2';
+    await act(async () => {
+      resolveRead(Response.json(fresh));
+      await settle();
+    });
+    await submit(formByButton('সংশোধন সংরক্ষণ'));
+    expect(host.textContent).toContain('শিক্ষার্থীর তথ্য পরিবর্তিত হয়েছে');
+    expect(requests).toHaveLength(0);
+    expect(host.querySelector('button[type="submit"][disabled]')).toBeNull();
+  });
   it('creates and links staff only after explicit confirmation', async () => {
     await render(<BasicStaff />);
     expect(host.textContent).toContain(person.name);
