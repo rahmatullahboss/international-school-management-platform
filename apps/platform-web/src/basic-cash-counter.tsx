@@ -605,6 +605,7 @@ export function BasicCashCounter({
               <label>
                 রশিদ
                 <select
+                  aria-label="সংশোধনের রশিদ"
                   value={reversePayment?.paymentId ?? ''}
                   onChange={(event) =>
                     setReversePayment(

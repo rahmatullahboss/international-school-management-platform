@@ -1,0 +1,7 @@
+# Management-first — cashier browser acceptance
+
+Base 96db852; existing PR #222. Management-first plan remains authoritative.
+
+Built Chromium now exercises the cash collection chain against a deliberately isolated in-memory HTTP fixture: exact 12345 minor units, failed receipt GET and explicit successful GET retry without a second collection, print media visibility (receipt only, header/actions hidden), receipt reprint, refund request, no own approval action, separate synthetic admin role approval, cashier confirmation of cash return, refund settlement, day close and reopen. Six distinct mutation commands and six distinct idempotency keys asserted. Existing navigation continuity assertions remain. Refund receipt select has a specific accessible name. No live data or traffic; the route fixture intercepts all requests.
+
+Evidence: built browser suite 3/3 PASS, focused API/web tests 32/32 PASS, TypeScript, touched-file ESLint, production web build, architecture/reachability and experience build integrity PASS. Earlier browser failure was an ambiguous select label; explicit label and rerun resolved it. Print-media check is not physical printer/PDF pagination acceptance. Synthetic approval is not a substitute for independently authenticated database acceptance. Actual database ledger reconciliation, independent approval and concurrent-write verification, further management workstreams and exact-candidate full release gates remain open. No merge or deployment.

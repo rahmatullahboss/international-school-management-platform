@@ -122,6 +122,12 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       },
     ];
     let role: 'admin' | 'finance' = 'admin';
+    let cashOpen = true;
+    let cashPaid = false;
+    let refundState = '';
+    let failReceipt = false;
+    const cashWrites: { action: string; key: string | undefined; body: Record<string, unknown> }[] =
+      [];
     const errors: string[] = [];
     let releaseAttendance: (() => void) | undefined;
     let holdAttendance: Promise<void> | undefined;
@@ -153,11 +159,13 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                     'attendance.daily.approve',
                     'academics.exam.manage',
                     'academics.exam.approve',
+                    'billing.refund.approve',
                   ]
                 : [
                     'billing.payment.verify',
                     'billing.allocation.write',
                     'billing.refund.request',
+                    'billing.refund.settle',
                     'cashier.session.open',
                     'cashier.session.close',
                   ],
@@ -208,23 +216,116 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
           students,
         });
       if (url.pathname === '/auth/v1/finance/cash-counter') {
-        if (route.request().method() !== 'GET') throw Error('unexpected cash write');
+        if (route.request().method() === 'POST') {
+          const body = route.request().postDataJSON() as Record<string, unknown>;
+          const action = typeof body.action === 'string' ? body.action : '';
+          const key = route.request().headers()['idempotency-key'];
+          expect(key).toBeTruthy();
+          cashWrites.push({ action, key, body });
+          if (action === 'collect' && role === 'finance' && cashOpen && !cashPaid) {
+            expect(body.amountMinor).toBe('12345');
+            expect(body.invoiceId).toBe('invoice-1');
+            expect(body.cashierSessionId).toBe('cash-1');
+            cashPaid = true;
+            return json({ ok: true, paymentId: 'pay-1', balanceMinor: '0' });
+          }
+          if (action === 'reverse-request' && role === 'finance' && cashPaid && !refundState) {
+            expect(body.paymentId).toBe('pay-1');
+            refundState = 'pending-approval';
+            return json({ ok: true });
+          }
+          if (
+            action === 'reverse-approve' &&
+            role === 'admin' &&
+            refundState === 'pending-approval'
+          ) {
+            expect(body.refundId).toBe('refund-1');
+            refundState = 'approved';
+            return json({ ok: true });
+          }
+          if (action === 'reverse-settle' && role === 'finance' && refundState === 'approved') {
+            expect(body.confirmedCashReturn).toBe(true);
+            refundState = 'settled';
+            cashPaid = false;
+            return json({ ok: true, balanceMinor: '12345', paymentId: 'pay-1' });
+          }
+          if (action === 'close' && role === 'finance' && cashOpen) {
+            expect(body.amountMinor).toBe('5000');
+            cashOpen = false;
+            return json({ ok: true, varianceMinor: '0' });
+          }
+          if (action === 'open' && role === 'finance' && !cashOpen) {
+            expect(body.amountMinor).toBe('5000');
+            cashOpen = true;
+            return json({ ok: true });
+          }
+          throw Error('unexpected synthetic cashier command ' + action);
+        }
+        if (route.request().method() !== 'GET') throw Error('unexpected cash method');
+        if (url.searchParams.has('paymentId')) {
+          if (failReceipt)
+            return route.fulfill({
+              status: 503,
+              contentType: 'application/json',
+              body: JSON.stringify({ ok: false }),
+            });
+          return json({
+            ok: true,
+            paymentId: 'pay-1',
+            receiptNumber: 'QA-RC-1',
+            amountMinor: '12345',
+            status: refundState === 'settled' ? 'reversed' : 'settled',
+            currency: 'BDT',
+            receivedAt: day + 'T08:00:00Z',
+            invoiceNumber: 'QA-INV-1',
+            studentName: 'পরীক্ষামূলক শিক্ষার্থী',
+            schoolName: school,
+          });
+        }
         return json({
           ok: true,
           date: day,
-          cashierSession: { id: 'cash-1', expectedMinor: '5000', openingMinor: '5000' },
-          invoices: [
-            {
-              invoiceId: 'invoice-1',
-              invoiceNumber: 'QA-INV-1',
-              studentName: 'পরীক্ষামূলক শিক্ষার্থী',
-              totalMinor: '12345',
-              balanceMinor: '12345',
-              dueDate: day,
-            },
-          ],
-          receipts: [],
-          refunds: [],
+          cashierSession:
+            cashOpen && role === 'finance'
+              ? { id: 'cash-1', expectedMinor: cashPaid ? '17345' : '5000', openingMinor: '5000' }
+              : null,
+          invoices: cashPaid
+            ? []
+            : [
+                {
+                  invoiceId: 'invoice-1',
+                  invoiceNumber: 'QA-INV-1',
+                  studentName: 'পরীক্ষামূলক শিক্ষার্থী',
+                  totalMinor: '12345',
+                  balanceMinor: '12345',
+                  dueDate: day,
+                },
+              ],
+          receipts:
+            cashPaid || refundState === 'settled'
+              ? [
+                  {
+                    paymentId: 'pay-1',
+                    receiptNumber: 'QA-RC-1',
+                    amountMinor: '12345',
+                    status: refundState === 'settled' ? 'reversed' : 'settled',
+                  },
+                ]
+              : [],
+          refunds: refundState
+            ? [
+                {
+                  refundId: 'refund-1',
+                  refundNumber: 'QA-RF-1',
+                  paymentId: 'pay-1',
+                  receiptNumber: 'QA-RC-1',
+                  amountMinor: '12345',
+                  reason: 'পরীক্ষামূলক ভুল আদায়',
+                  status: refundState,
+                  own: role === 'finance',
+                },
+              ]
+            : [],
         });
       }
       if (url.pathname === '/auth/v1/academics/exams') {
@@ -461,6 +562,65 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.getByRole('button', { name: 'নগদ', exact: true }).waitFor();
     expect(documentRequests).toBe(beforeDocuments);
     expect(workspaceRequests).toBe(beforeWorkspaces);
+    await page.getByRole('button', { name: 'নগদ', exact: true }).click();
+    await page.getByRole('button', { name: 'সম্পূর্ণ বকেয়া' }).click();
+    failReceipt = true;
+    await page.getByRole('button', { name: 'জমা গ্রহণ ও রশিদ' }).click();
+    await page.getByText(/আদায় সফল/).waitFor();
+    await page.getByText(/রশিদ পাওয়া যায়নি/).waitFor();
+    failReceipt = false;
+    await page.getByRole('button', { name: 'আবার চেষ্টা করুন' }).click();
+    const receipt = page.getByRole('region', { name: 'নগদ রশিদ' });
+    await receipt.getByText('রশিদ নং: QA-RC-1').waitFor();
+    expect(cashWrites.map((w) => w.action)).toEqual(['collect']);
+    await page.emulateMedia({ media: 'print' });
+    expect(await receipt.isVisible()).toBe(true);
+    expect(await page.locator('.management-topbar').isVisible()).toBe(false);
+    expect(await receipt.getByRole('button', { name: 'প্রিন্ট / PDF' }).isVisible()).toBe(false);
+    await page.emulateMedia({ media: 'screen' });
+    await receipt.getByRole('button', { name: 'বন্ধ', exact: true }).click();
+    await page.getByRole('button', { name: 'রশিদ', exact: true }).click();
+    await page.getByRole('button', { name: 'রশিদ দেখুন' }).click();
+    await receipt.getByText('রশিদ নং: QA-RC-1').waitFor();
+    await receipt.getByRole('button', { name: 'বন্ধ', exact: true }).click();
+    await page.getByRole('button', { name: 'সংশোধন ও অনুমোদন', exact: true }).click();
+    await page.getByText('ভুল আদায় সংশোধনের আবেদন', { exact: true }).click();
+    await page.getByLabel('সংশোধনের রশিদ', { exact: true }).selectOption('pay-1');
+    await page.getByLabel('সংশোধনের কারণ').fill('পরীক্ষামূলক ভুল আদায়');
+    await page.getByRole('button', { name: 'অনুমোদনের অনুরোধ' }).click();
+    await page.getByText(/সংশোধনের অনুরোধ অনুমোদনের জন্য/).waitFor();
+    expect(await page.getByRole('button', { name: 'অনুমোদন', exact: true }).count()).toBe(0);
+    role = 'admin';
+    await page.goto('https://' + host + '/admin/refunds');
+    await page.getByRole('button', { name: 'অনুমোদন', exact: true }).click();
+    await page.getByText(/সংশোধন অনুমোদিত/).waitFor();
+    role = 'finance';
+    await page.goto('https://' + host + '/finance/cashier');
+    await page.getByRole('button', { name: 'সংশোধন ও অনুমোদন', exact: true }).click();
+    const settle = page.getByRole('button', { name: 'ফেরত সম্পন্ন করুন' });
+    expect(await settle.isDisabled()).toBe(true);
+    await page.getByLabel('নগদ ফেরত দিয়েছি').check();
+    await settle.click();
+    await page.getByText(/নগদ ফেরত সম্পন্ন/).waitFor();
+    await receipt.getByText('রশিদ নং: QA-RC-1').waitFor();
+    await receipt.getByRole('button', { name: 'বন্ধ', exact: true }).click();
+    await page.getByRole('button', { name: 'কাউন্টার হিসাব', exact: true }).click();
+    await page.getByText('দিনের হিসাব বন্ধ করুন', { exact: true }).click();
+    await page.getByLabel('গণনাকৃত নগদ (টাকা)').fill('50.00');
+    await page.getByRole('button', { name: 'কাউন্টার বন্ধ করুন' }).click();
+    await page.getByText(/কাউন্টার বন্ধ। নগদ পার্থক্য/).waitFor();
+    await page.getByLabel('প্রারম্ভিক নগদ (টাকা)').fill('50.00');
+    await page.getByRole('button', { name: 'কাউন্টার খুলুন' }).click();
+    await page.getByText('কাউন্টার খোলা হয়েছে।', { exact: true }).waitFor();
+    expect(cashWrites.map((w) => w.action)).toEqual([
+      'collect',
+      'reverse-request',
+      'reverse-approve',
+      'reverse-settle',
+      'close',
+      'open',
+    ]);
+    expect(new Set(cashWrites.map((w) => w.key)).size).toBe(6);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();
