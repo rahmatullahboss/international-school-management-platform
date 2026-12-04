@@ -126,6 +126,12 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     let cashPaid = false;
     let refundState = '';
     let failReceipt = false;
+    let expenseState: '' | 'pending' | 'approved' | 'paid' = '';
+    const expenseWrites: {
+      action: string;
+      key: string | undefined;
+      body: Record<string, unknown>;
+    }[] = [];
     const cashWrites: { action: string; key: string | undefined; body: Record<string, unknown> }[] =
       [];
     const errors: string[] = [];
@@ -160,12 +166,14 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                     'academics.exam.manage',
                     'academics.exam.approve',
                     'billing.refund.approve',
+                    'billing.expense.approve',
                   ]
                 : [
                     'billing.payment.verify',
                     'billing.allocation.write',
                     'billing.refund.request',
                     'billing.refund.settle',
+                    'billing.expense.write',
                     'cashier.session.open',
                     'cashier.session.close',
                   ],
@@ -215,6 +223,73 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
           sections: [{ id: branch.id, label: branch.name, year: '2026' }],
           students,
         });
+      if (url.pathname === '/auth/v1/finance/expenses') {
+        if (route.request().method() === 'POST') {
+          const body = route.request().postDataJSON() as Record<string, unknown>;
+          const action = typeof body.action === 'string' ? body.action : '';
+          const key = route.request().headers()['idempotency-key'];
+          expect(key).toBeTruthy();
+          expenseWrites.push({ action, key, body });
+          if (action === 'request' && role === 'finance' && !expenseState) {
+            expect(body.amountMinor).toBe('2345');
+            expect(body.accountId).toBe('expense-account');
+            expenseState = 'pending';
+            return json({ ok: true });
+          }
+          if (action === 'review' && role === 'admin' && expenseState === 'pending') {
+            expect(body.decision).toBe('approve');
+            expect(body.expenseId).toBe('expense-fixture');
+            expenseState = 'approved';
+            return json({ ok: true });
+          }
+          if (action === 'pay' && role === 'finance' && expenseState === 'approved') {
+            expect(body.confirmedCashPaid).toBe(true);
+            expect(body.cashierSessionId).toBe('cash-1');
+            expenseState = 'paid';
+            return json({ ok: true });
+          }
+          throw Error('unexpected synthetic expense command ' + action);
+        }
+        if (route.request().method() !== 'GET') throw Error('unexpected expense method');
+        return json({
+          ok: true,
+          date: day,
+          reportDate: day,
+          canWrite: role === 'finance',
+          canReview: role === 'admin',
+          canSetup: false,
+          salaryWrite: false,
+          salaryReview: false,
+          staff: [],
+          totals: {
+            cashInMinor: '12345',
+            cashOutMinor: expenseState === 'paid' ? '2345' : '0',
+            feeCollectionsMinor: '12345',
+            refundsMinor: '0',
+            cashExpensesMinor: expenseState === 'paid' ? '2345' : '0',
+            incomeMinor: '12345',
+            expenseMinor: expenseState === 'paid' ? '2345' : '0',
+          },
+          accounts: [{ id: 'expense-account', code: 'SUPPLIES', name: 'পরীক্ষামূলক খাত' }],
+          cashierSession: role === 'finance' ? { id: 'cash-1', expectedMinor: '20000' } : null,
+          expenses: expenseState
+            ? [
+                {
+                  id: 'expense-fixture',
+                  number: 'EXP-QA-1',
+                  date: day,
+                  description: 'পরীক্ষামূলক অফিস খরচ',
+                  category: 'পরীক্ষামূলক খাত',
+                  amountMinor: '2345',
+                  own: role === 'finance',
+                  salary: false,
+                  ownReversal: false,
+                  state: expenseState,
+                },
+              ]
+            : [],
+        });
+      }
       if (url.pathname === '/auth/v1/finance/cash-counter') {
         if (route.request().method() === 'POST') {
           const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -621,6 +696,36 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       'open',
     ]);
     expect(new Set(cashWrites.map((w) => w.key)).size).toBe(6);
+    const beforeExpenseDocuments = documentRequests;
+    const beforeExpenseWorkspaces = workspaceRequests;
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/finance/expenses"]').click();
+    await page.getByText('এই তারিখে কোনো খরচ বা বেতনের অনুরোধ নেই।').waitFor();
+    expect(documentRequests).toBe(beforeExpenseDocuments);
+    expect(workspaceRequests).toBe(beforeExpenseWorkspaces);
+    await page.getByLabel('খরচের খাত', { exact: true }).selectOption('expense-account');
+    await page.getByLabel('বিবরণ / প্রাপক').fill('পরীক্ষামূলক অফিস খরচ');
+    await page.getByLabel('পরিমাণ (টাকা)').fill('23.45');
+    await page.getByRole('button', { name: 'অনুমোদনের জন্য পাঠান' }).click();
+    await page.getByText('সংরক্ষণ সফল।', { exact: true }).waitFor();
+    expect(expenseWrites.map((w) => w.action)).toEqual(['request']);
+    expect(await page.getByRole('button', { name: 'পর্যালোচনা', exact: true }).count()).toBe(0);
+    role = 'admin';
+    await page.goto('https://' + host + '/admin/expenses');
+    await page.getByRole('button', { name: 'পর্যালোচনা', exact: true }).click();
+    await page.getByLabel('কারণ', { exact: true }).fill('পরীক্ষামূলক নথি যাচাই');
+    await page.getByRole('button', { name: 'সিদ্ধান্ত সংরক্ষণ' }).click();
+    await page.getByText('সংরক্ষণ সফল।', { exact: true }).waitFor();
+    role = 'finance';
+    await page.goto('https://' + host + '/finance/expenses');
+    await page.getByRole('button', { name: 'পরিশোধ নিশ্চিত' }).waitFor();
+    page.once('dialog', (dialog) => {
+      void dialog.accept();
+    });
+    await page.getByRole('button', { name: 'পরিশোধ নিশ্চিত' }).click();
+    await page.getByText('সংরক্ষণ সফল।', { exact: true }).waitFor();
+    expect(expenseWrites.map((w) => w.action)).toEqual(['request', 'review', 'pay']);
+    expect(new Set(expenseWrites.map((w) => w.key)).size).toBe(3);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

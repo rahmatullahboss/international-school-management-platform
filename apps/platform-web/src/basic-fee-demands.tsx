@@ -111,7 +111,7 @@ export function BasicFeeDemands({
     return () => controller.abort();
   }, [revision]);
   async function execute(action: Action, body: string): Promise<void> {
-    if (inFlight.current || (loading && !retry.current)) return;
+    if (inFlight.current || loading) return;
     if (retry.current && retry.current.body !== body) {
       setMessage('আগের অনিশ্চিত অনুরোধ পুনরায় যাচাই করুন।');
       return;
@@ -407,7 +407,7 @@ export function BasicFeeDemands({
         </details>
       ) : null}
       <p role="status">{message}</p>
-      {retry.current && !pending ? (
+      {retry.current && !pending && !loading ? (
         <button
           type="button"
           onClick={() => {
@@ -419,49 +419,59 @@ export function BasicFeeDemands({
         </button>
       ) : null}
       <h3>অনুমোদনের অপেক্ষায়</h3>
-      <div className="operator-register__table">
-        <table>
-          <thead>
-            <tr>
-              <th>শিক্ষার্থী</th>
-              <th>ইনভয়েস</th>
-              <th>খাত</th>
-              <th>টাকা</th>
-              <th>শেষ তারিখ</th>
-              <th>অনুমোদন</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.drafts.map((i) => (
-              <tr key={i.invoiceId}>
-                <td>{i.studentName}</td>
-                <td>{i.invoiceNumber}</td>
-                <td>{i.description}</td>
-                <td>৳{money(i.totalMinor)}</td>
-                <td>{i.dueDate}</td>
-                <td>
-                  {canPost && !i.own ? (
-                    <button
-                      type="button"
-                      disabled={loading || pending || !!retry.current}
-                      onClick={() =>
-                        void execute(
-                          'fee-post',
-                          JSON.stringify({ action: 'fee-post', invoiceId: i.invoiceId }),
-                        )
-                      }
-                    >
-                      চূড়ান্ত করুন
-                    </button>
-                  ) : (
-                    'পৃথক অনুমোদন প্রয়োজন'
-                  )}
-                </td>
+      {data && !loading && !data.drafts.length ? (
+        <p role="status">এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই।</p>
+      ) : null}
+      {data && data.drafts.length ? (
+        <div
+          className="operator-register__table"
+          role="region"
+          aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি"
+          tabIndex={0}
+        >
+          <table aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি">
+            <thead>
+              <tr>
+                <th>শিক্ষার্থী</th>
+                <th>ইনভয়েস</th>
+                <th>খাত</th>
+                <th>টাকা</th>
+                <th>শেষ তারিখ</th>
+                <th>অনুমোদন</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {data?.drafts.map((i) => (
+                <tr key={i.invoiceId}>
+                  <td>{i.studentName}</td>
+                  <td>{i.invoiceNumber}</td>
+                  <td>{i.description}</td>
+                  <td>৳{money(i.totalMinor)}</td>
+                  <td>{i.dueDate}</td>
+                  <td>
+                    {canPost && !i.own ? (
+                      <button
+                        type="button"
+                        disabled={loading || pending || !!retry.current}
+                        onClick={() =>
+                          void execute(
+                            'fee-post',
+                            JSON.stringify({ action: 'fee-post', invoiceId: i.invoiceId }),
+                          )
+                        }
+                      >
+                        চূড়ান্ত করুন
+                      </button>
+                    ) : (
+                      'পৃথক অনুমোদন প্রয়োজন'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       <a href="/finance/cashier">নগদ ফি আদায়</a>
     </section>
   );

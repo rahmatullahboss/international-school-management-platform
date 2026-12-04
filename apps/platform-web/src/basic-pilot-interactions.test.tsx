@@ -15,6 +15,7 @@ import { BasicOfficeStudents } from './basic-office-students';
 import { BasicStaff } from './basic-staff';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { BasicCashCounter } from './basic-cash-counter';
+import { BasicFeeDemands } from './basic-fee-demands';
 import { BasicStaffAttendance } from './basic-staff-attendance';
 import { BasicStudentLifecycle } from './basic-student-lifecycle';
 import { BasicTimetable } from './basic-timetable';
@@ -180,6 +181,18 @@ function fixture(url: URL): unknown {
       date: day,
       staff: [person],
       identities: [{ id: 'identity-1', email: 'teacher@example.test', role: 'teacher' }],
+    };
+  if (path.endsWith('/fee-demands'))
+    return {
+      ok: true,
+      date: day,
+      openingCutover: null,
+      students: [],
+      sections: [section],
+      items: [],
+      accounts: [],
+      schedules: [],
+      drafts: [],
     };
   if (path.endsWith('/finance-setup'))
     return {
@@ -734,6 +747,52 @@ describe('Basic V1 mounted UI interactions', () => {
     await submit(formByButton('হিসাব কাঠামো তৈরি'));
     expect(host.textContent).toContain('সেটআপ হয়নি');
   });
+  it('shows the authorized empty fee approval state without a blank table', async () => {
+    await render(
+      <BasicFeeDemands
+        capabilities={['billing.fee.write', 'billing.invoice.write', 'billing.invoice.post']}
+        assurance="aal2"
+      />,
+    );
+    expect(host.textContent).toContain('এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই');
+    expect(host.querySelector('table[aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি"]')).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+  it('blocks fee demand submission during refresh and retries a denied read', async () => {
+    await render(
+      <BasicFeeDemands
+        capabilities={['billing.fee.write', 'billing.invoice.write', 'billing.invoice.post']}
+        assurance="aal2"
+      />,
+    );
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('শ্রেণির দাবি তৈরি').disabled).toBe(true);
+    await submit(formByButton('শ্রেণির দাবি তৈরি'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/fee-demands'))),
+      );
+      await settle();
+    });
+    deny = true;
+    await click('রিফ্রেশ');
+    expect(element('[role="alert"]').textContent).toContain('ফি সেটআপের তথ্য পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('অনুমোদনের অপেক্ষায়');
+    expect(requests).toHaveLength(0);
+  });
   it('loads cash account and uses exact full balance before collecting', async () => {
     await render(
       <BasicCashCounter
@@ -832,6 +891,58 @@ describe('Basic V1 mounted UI interactions', () => {
       amountMinor: '2345',
       accountId: 'expense-1',
     });
+  });
+  it('distinguishes denied expense reads from empty data and retries without a write', async () => {
+    deny = true;
+    await render(<BasicExpenses />);
+    expect(element('[role="alert"]').textContent).toContain('হিসাব পাওয়া যায়নি');
+    expect(host.querySelector('form')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('দৈনিক হিসাব');
+    expect(requests).toHaveLength(0);
+  });
+  it('does not expose stale expense actions when refreshing finance data', async () => {
+    await render(<BasicExpenses />);
+    expect(host.textContent).toContain('QA paper');
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('table[aria-label="খরচ ও বেতন অনুরোধ তালিকা"]')).toBeNull();
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/expenses'))),
+      );
+      await settle();
+    });
+    expect(host.textContent).toContain('QA paper');
+    expect(requests).toHaveLength(0);
+  });
+  it('rechecks an uncertain expense write with the original idempotency key only', async () => {
+    await render(<BasicExpenses />);
+    const form = formByButton('অনুমোদনের জন্য পাঠান');
+    fill(form, { accountId: 'expense-1', description: 'QA books', amount: '23.45' });
+    let firstKey: string | null = null;
+    vi.mocked(fetch).mockImplementationOnce((_input, init) => {
+      firstKey = new Headers(init?.headers).get('idempotency-key');
+      return Promise.reject(new Error('synthetic network failure'));
+    });
+    await submit(form);
+    expect(host.textContent).toContain('আগের অনুরোধ পুনরায় যাচাই করুন');
+    expect(requests).toHaveLength(0);
+    await click('আগের অনুরোধ যাচাই');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.key).toBe(firstKey);
+    expect(requests[0]?.body).toMatchObject({ action: 'request', amountMinor: '2345' });
+    expect(host.textContent).toContain('সংরক্ষণ সফল');
   });
   it('records staff attendance and switches to the monthly report', async () => {
     await render(<BasicStaffAttendance />);

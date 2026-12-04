@@ -233,7 +233,7 @@ export function BasicCashCounter({
     action: 'open' | 'collect' | 'close' | 'reverse-request' | 'reverse-approve' | 'reverse-settle',
     body: string,
   ): Promise<void> {
-    if (inFlight.current || (loading && !retry.current)) return;
+    if (inFlight.current || loading) return;
     if (retry.current && retry.current.body !== body) {
       setMessage('আগের অনুরোধের ফল অনিশ্চিত। একই তথ্য দিয়ে পুনরায় চেষ্টা করুন।');
       return;
@@ -514,7 +514,7 @@ export function BasicCashCounter({
         </div>
       </div>
       <p role="status">{message}</p>
-      {retry.current && !pending ? (
+      {retry.current && !pending && !loading ? (
         <button
           type="button"
           onClick={() => {

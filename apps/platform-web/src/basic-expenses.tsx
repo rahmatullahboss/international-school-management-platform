@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
@@ -47,6 +48,8 @@ export function BasicExpenses(): ReactElement {
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
   const [review, setReview] = useState<Expense>();
   const [correction, setCorrection] = useState<{
     row: Expense;
@@ -57,6 +60,10 @@ export function BasicExpenses(): ReactElement {
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
+    setReview(undefined);
+    setCorrection(undefined);
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint + (day ? '?' + new URLSearchParams({ date: day }).toString() : ''), {
       credentials: 'include',
       cache: 'no-store',
@@ -69,12 +76,19 @@ export function BasicExpenses(): ReactElement {
       })
       .catch(() => {
         if (!c.signal.aborted)
-          setMessage('হিসাব পাওয়া যায়নি। অনুমতি ও প্রাথমিক হিসাব সেটআপ যাচাই করুন।');
+          setReadError('হিসাব পাওয়া যায়নি। অনুমতি ও প্রাথমিক হিসাব সেটআপ যাচাই করুন।');
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [day, rev]);
   async function send(body: string) {
-    if (active.current) return;
+    if (active.current || loading) return;
+    if (pending.current && pending.current.body !== body) {
+      setMessage('আগের অনিশ্চিত অনুরোধ আগে একই তথ্য দিয়ে যাচাই করুন।');
+      return;
+    }
     active.current = true;
     setBusy(true);
     const key = pending.current?.key ?? 'expense:' + crypto.randomUUID();
@@ -115,12 +129,13 @@ export function BasicExpenses(): ReactElement {
       setBusy(false);
     }
   }
-  const disabled = busy || !!pending.current;
+  const disabled = loading || busy || !!pending.current;
   function act(payload: object) {
     if (!disabled) void send(JSON.stringify(payload));
   }
   function submit(e: FormEvent<HTMLFormElement>, action: string) {
     e.preventDefault();
+    if (disabled || !data) return;
     const v = Object.fromEntries(new FormData(e.currentTarget));
     if (action === 'request' || action === 'salary-request') {
       const amount = typeof v.amount === 'string' ? v.amount : '';
@@ -157,6 +172,11 @@ export function BasicExpenses(): ReactElement {
           onChange={(e) => setDay(e.target.value)}
         />
       </label>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={busy || pending.current ? undefined : () => setRev((x) => x + 1)}
+      />
       {data ? (
         <>
           <h3>দৈনিক হিসাব — {data.reportDate}</h3>
@@ -282,7 +302,7 @@ export function BasicExpenses(): ReactElement {
                   ) : null}
                   <label>
                     খাত
-                    <select name="accountId" required>
+                    <select name="accountId" aria-label="খরচের খাত" required>
                       <option value="">নির্বাচন করুন</option>
                       {data.accounts.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -304,124 +324,138 @@ export function BasicExpenses(): ReactElement {
               </form>
             </>
           ) : null}
-          <table>
-            <thead>
-              <tr>
-                <th>নম্বর</th>
-                <th>তারিখ</th>
-                <th>খাত</th>
-                <th>বিবরণ</th>
-                <th>টাকা</th>
-                <th>অবস্থা</th>
-                <th>কাজ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.expenses.map((x) => (
-                <tr key={x.id}>
-                  <td>{x.number}</td>
-                  <td>{x.date}</td>
-                  <td>{x.category}</td>
-                  <td>{x.description}</td>
-                  <td>{money(x.amountMinor)}</td>
-                  <td>{states[x.state] ?? x.state}</td>
-                  <td>
-                    {(x.salary ? data.salaryReview : data.canReview) &&
-                    !x.own &&
-                    ['pending', 'approved'].includes(x.state) ? (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => setCorrection({ row: x, action: 'cancel' })}
-                      >
-                        বাতিল
-                      </button>
-                    ) : null}
-                    {(x.salary ? data.salaryWrite : data.canWrite) && x.state === 'paid' ? (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => setCorrection({ row: x, action: 'reverse-request' })}
-                      >
-                        ফেরত অনুরোধ
-                      </button>
-                    ) : null}
-                    {(x.salary ? data.salaryReview : data.canReview) &&
-                    !x.own &&
-                    !x.ownReversal &&
-                    x.state === 'reverse-pending' ? (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => {
-                          if (window.confirm('ফেরত অনুমোদন করবেন?'))
-                            act({ action: 'reverse-approve', expenseId: x.id });
-                        }}
-                      >
-                        ফেরত অনুমোদন
-                      </button>
-                    ) : null}
-                    {(x.salary ? data.salaryWrite : data.canWrite) &&
-                    x.ownReversal &&
-                    x.state === 'reverse-approved' &&
-                    data.cashierSession ? (
-                      <button
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => {
-                          if (data.cashierSession && window.confirm('প্রকৃত নগদ ফেরত পাওয়া গেছে?'))
-                            act({
-                              action: 'reverse-settle',
-                              expenseId: x.id,
-                              cashierSessionId: data.cashierSession.id,
-                              confirmedCashReturned: true,
-                            });
-                        }}
-                      >
-                        নগদ ফেরত নিশ্চিত
-                      </button>
-                    ) : null}
-                    {(x.salary ? data.salaryReview : data.canReview) &&
-                    !x.own &&
-                    x.state === 'pending' ? (
-                      <button type="button" disabled={disabled} onClick={() => setReview(x)}>
-                        পর্যালোচনা
-                      </button>
-                    ) : null}
-                    {(x.salary ? data.salaryWrite : data.canWrite) &&
-                    x.own &&
-                    x.state === 'approved' &&
-                    x.date === data.date &&
-                    data.cashierSession ? (
-                      <button
-                        type="button"
-                        disabled={
-                          disabled ||
-                          BigInt(data.cashierSession.expectedMinor) < BigInt(x.amountMinor)
-                        }
-                        onClick={() => {
-                          if (
-                            data.cashierSession &&
-                            window.confirm(
-                              'প্রকৃত নগদ ' + money(x.amountMinor) + ' প্রদান করা হয়েছে?',
-                            )
-                          )
-                            act({
-                              action: 'pay',
-                              expenseId: x.id,
-                              cashierSessionId: data.cashierSession.id,
-                              confirmedCashPaid: true,
-                            });
-                        }}
-                      >
-                        পরিশোধ নিশ্চিত
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {data.expenses.length ? (
+            <div
+              className="operator-register__table"
+              role="region"
+              aria-label="খরচ ও বেতন অনুরোধ তালিকা"
+              tabIndex={0}
+            >
+              <table aria-label="খরচ ও বেতন অনুরোধ তালিকা">
+                <thead>
+                  <tr>
+                    <th>নম্বর</th>
+                    <th>তারিখ</th>
+                    <th>খাত</th>
+                    <th>বিবরণ</th>
+                    <th>টাকা</th>
+                    <th>অবস্থা</th>
+                    <th>কাজ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.expenses.map((x) => (
+                    <tr key={x.id}>
+                      <td>{x.number}</td>
+                      <td>{x.date}</td>
+                      <td>{x.category}</td>
+                      <td>{x.description}</td>
+                      <td>{money(x.amountMinor)}</td>
+                      <td>{states[x.state] ?? x.state}</td>
+                      <td>
+                        {(x.salary ? data.salaryReview : data.canReview) &&
+                        !x.own &&
+                        ['pending', 'approved'].includes(x.state) ? (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => setCorrection({ row: x, action: 'cancel' })}
+                          >
+                            বাতিল
+                          </button>
+                        ) : null}
+                        {(x.salary ? data.salaryWrite : data.canWrite) && x.state === 'paid' ? (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => setCorrection({ row: x, action: 'reverse-request' })}
+                          >
+                            ফেরত অনুরোধ
+                          </button>
+                        ) : null}
+                        {(x.salary ? data.salaryReview : data.canReview) &&
+                        !x.own &&
+                        !x.ownReversal &&
+                        x.state === 'reverse-pending' ? (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              if (window.confirm('ফেরত অনুমোদন করবেন?'))
+                                act({ action: 'reverse-approve', expenseId: x.id });
+                            }}
+                          >
+                            ফেরত অনুমোদন
+                          </button>
+                        ) : null}
+                        {(x.salary ? data.salaryWrite : data.canWrite) &&
+                        x.ownReversal &&
+                        x.state === 'reverse-approved' &&
+                        data.cashierSession ? (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              if (
+                                data.cashierSession &&
+                                window.confirm('প্রকৃত নগদ ফেরত পাওয়া গেছে?')
+                              )
+                                act({
+                                  action: 'reverse-settle',
+                                  expenseId: x.id,
+                                  cashierSessionId: data.cashierSession.id,
+                                  confirmedCashReturned: true,
+                                });
+                            }}
+                          >
+                            নগদ ফেরত নিশ্চিত
+                          </button>
+                        ) : null}
+                        {(x.salary ? data.salaryReview : data.canReview) &&
+                        !x.own &&
+                        x.state === 'pending' ? (
+                          <button type="button" disabled={disabled} onClick={() => setReview(x)}>
+                            পর্যালোচনা
+                          </button>
+                        ) : null}
+                        {(x.salary ? data.salaryWrite : data.canWrite) &&
+                        x.own &&
+                        x.state === 'approved' &&
+                        x.date === data.date &&
+                        data.cashierSession ? (
+                          <button
+                            type="button"
+                            disabled={
+                              disabled ||
+                              BigInt(data.cashierSession.expectedMinor) < BigInt(x.amountMinor)
+                            }
+                            onClick={() => {
+                              if (
+                                data.cashierSession &&
+                                window.confirm(
+                                  'প্রকৃত নগদ ' + money(x.amountMinor) + ' প্রদান করা হয়েছে?',
+                                )
+                              )
+                                act({
+                                  action: 'pay',
+                                  expenseId: x.id,
+                                  cashierSessionId: data.cashierSession.id,
+                                  confirmedCashPaid: true,
+                                });
+                            }}
+                          >
+                            পরিশোধ নিশ্চিত
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p role="status">এই তারিখে কোনো খরচ বা বেতনের অনুরোধ নেই।</p>
+          )}
           {correction ? (
             <form
               key={correction.row.id + correction.action}
@@ -474,7 +508,7 @@ export function BasicExpenses(): ReactElement {
         </>
       ) : null}
       <p role="status">{message}</p>
-      {pending.current && !busy ? (
+      {pending.current && !busy && !loading ? (
         <button
           type="button"
           onClick={() => {
