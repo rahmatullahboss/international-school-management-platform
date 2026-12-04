@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 const endpoint = '/auth/v1/school/finance-setup';
@@ -20,12 +21,16 @@ type State = {
 export function BasicFinanceSetup(): ReactElement {
   const [data, setData] = useState<State>();
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const pending = useRef<{ body: string; key: string } | undefined>(undefined);
   const running = useRef(false);
   useEffect(() => {
     const c = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
         const v = await readBasicJson<State>(r);
@@ -40,8 +45,11 @@ export function BasicFinanceSetup(): ReactElement {
       .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
+          setReadError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [version]);
@@ -81,7 +89,7 @@ export function BasicFinanceSetup(): ReactElement {
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending.current || !data?.eligible || !data.empty) return;
+    if (loading || pending.current || !data?.eligible || !data.empty) return;
     const body = JSON.stringify({
       action: 'bootstrap',
       ...Object.fromEntries(new FormData(e.currentTarget)),
@@ -102,11 +110,16 @@ export function BasicFinanceSetup(): ReactElement {
       </p>
       <button
         type="button"
-        disabled={busy || !!pending.current}
+        disabled={loading || busy || !!pending.current}
         onClick={() => setVersion((x) => x + 1)}
       >
         যাচাই করুন
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={loading || busy || !!pending.current ? undefined : () => setVersion((x) => x + 1)}
+      />
       {data ? (
         <>
           <p>
@@ -118,7 +131,7 @@ export function BasicFinanceSetup(): ReactElement {
           </p>
           {data.eligible && data.empty ? (
             <form onSubmit={submit}>
-              <fieldset disabled={busy || !!pending.current}>
+              <fieldset disabled={loading || busy || !!pending.current}>
                 <label>
                   হিসাবকাল শুরু
                   <input
@@ -172,7 +185,7 @@ export function BasicFinanceSetup(): ReactElement {
                   );
               }}
             >
-              <fieldset disabled={busy || !!pending.current}>
+              <fieldset disabled={loading || busy || !!pending.current}>
                 <legend>পরবর্তী হিসাবকাল</legend>
                 <p>
                   সর্বশেষ হিসাবকাল: {data.lastPeriod.startsOn} – {data.lastPeriod.endsOn}

@@ -676,6 +676,51 @@ describe('Basic V1 mounted UI interactions', () => {
       accountId: 'identity-1',
     });
   });
+  it('keeps staff visible but locks stale mutation controls during refresh', async () => {
+    await render(<BasicStaff />);
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain(person.name);
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('কর্মচারী নিবন্ধন').closest('fieldset')?.disabled).toBe(true);
+    await submit(formByButton('কর্মচারী নিবন্ধন'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/school/staff'))),
+      );
+      await settle();
+    });
+    expect(host.textContent).not.toContain('তথ্য লোড হচ্ছে');
+    expect(button('কর্মচারী নিবন্ধন').closest('fieldset')?.disabled).toBe(false);
+  });
+  it('shows a staff empty-filter state and restores the authorized list', async () => {
+    await render(<BasicStaff />);
+    const status = element<HTMLSelectElement>('select', host);
+    await select(status, 'ended');
+    expect(host.textContent).toContain('কোনো কর্মচারী পাওয়া যায়নি');
+    expect(host.querySelector('table[aria-label="কর্মচারী তালিকা"]')).toBeNull();
+    await select(status, '');
+    expect(host.textContent).toContain(person.name);
+    expect(element('table[aria-label="কর্মচারী তালিকা"]')).toBeTruthy();
+  });
+  it('recovers denied finance setup reads without enabling mutations', async () => {
+    deny = true;
+    await render(<BasicFinanceSetup />);
+    expect(element('[role="alert"]').textContent).toContain('পৃথক অনুমতি');
+    expect(host.querySelector('form')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button('হিসাব কাঠামো তৈরি')).toBeTruthy();
+    expect(requests).toHaveLength(0);
+  });
   it('submits finance bootstrap and handles an independent conflict', async () => {
     await render(<BasicFinanceSetup />);
     const form = formByButton('হিসাব কাঠামো তৈরি');
@@ -855,6 +900,17 @@ describe('Basic V1 mounted UI interactions', () => {
     });
     await render(<ProductionBasicPortal workspace={workspace} path="/admin/settings" />);
     expect(host.textContent).toContain('এই কাজের অনুমতি নেই।');
+  });
+  it('recovers denied school setup reads without displaying unauthorized data', async () => {
+    deny = true;
+    await render(<BasicSchoolSetup />);
+    expect(element('[role="alert"]').textContent).toBeTruthy();
+    expect(host.textContent).not.toContain('QA School');
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA School');
+    expect(requests).toHaveLength(0);
   });
   it('loads complete school settings and role-scoped master data', async () => {
     await render(<BasicSchoolSetup />);
