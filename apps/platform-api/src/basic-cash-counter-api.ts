@@ -492,6 +492,14 @@ export function parseBasicStaffMutation(
       return undefined;
   } else if (action === 'link') {
     if (!exact('staffId', 'accountId') || !uuid(p.staffId) || !uuid(p.accountId)) return undefined;
+  } else if (action === 'assign-role') {
+    if (
+      !exact('staffId', 'version', 'expectedRoleId', 'roleId', 'reason') ||
+      !uuid(p.staffId) || !uuid(p.expectedRoleId) || !uuid(p.roleId) ||
+      p.expectedRoleId === p.roleId ||
+      !Number.isSafeInteger(p.version) || Number(p.version) < 1 ||
+      typeof p.reason !== 'string' || p.reason.trim().length < 3 || p.reason.length > 500
+    ) return undefined;
   } else if (action === 'reactivate-login') {
     if (!exact('staffId','version','reason') || !uuid(p.staffId) || !Number.isSafeInteger(p.version) || Number(p.version)<1 || typeof p.reason!=='string' || p.reason.trim().length<3 || p.reason.length>500) return undefined;
   } else if (action === 'update') {
