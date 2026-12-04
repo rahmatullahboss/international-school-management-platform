@@ -22,7 +22,7 @@ BEGIN
  IF iam.school_native_invitation_admin(so,'issue',sid,'teacher',t1,NULL,NULL)->>'ok' IS DISTINCT FROM 'true' OR NOT iam.school_native_invitation_accept(t1,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'teacher invite'; END IF;
  IF iam.school_native_invitation_admin(so,'issue',fid,'teacher',t2,NULL,NULL)->>'ok' IS DISTINCT FROM 'true' OR NOT iam.school_native_invitation_accept(t2,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'finance invite'; END IF;
  SELECT * INTO worker FROM iam.school_native_lookup('assign-teacher@example.test');
- SELECT * INTO other_staff FROM iam.school_native_lookup('assign-finance@example.test');
+ SELECT * INTO other_staff FROM iam.school_native_lookup('assign-peer@example.test');
  SELECT * INTO mw FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',worker.subject);
  SELECT * INTO mf FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',other_staff.subject);
  old_role:=mw.role_ids[1];
