@@ -52,8 +52,7 @@ export async function sendSchoolMail(
       }),
     });
     if (!response.ok) {
-      // Only numeric provider status is logged; response bodies may contain private data.
-      console.warn('school-mail-provider-rejected', { status: response.status });
+      // Return the provider status without logging recipient, message or credential data.
       return { ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: response.status };
     }
     const data: unknown = await response.json();
@@ -64,12 +63,10 @@ export async function sendSchoolMail(
       typeof data.id !== 'string' ||
       !data.id.trim()
     ) {
-      console.warn('school-mail-invalid-response');
       return { ok: false, code: 'delivery-failed', reason: 'invalid-response' };
     }
     return { ok: true, messageId: data.id };
   } catch {
-    console.warn('school-mail-transport-error');
     return { ok: false, code: 'delivery-failed', reason: 'transport-error' };
   }
 }
