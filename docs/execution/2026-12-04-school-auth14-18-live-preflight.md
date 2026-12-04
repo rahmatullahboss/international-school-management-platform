@@ -41,4 +41,6 @@ The owner explicitly accepted **possible permanent data loss** from running thes
 
 Before a live migration the exact candidate still requires an independently reviewed release-policy/risk exception in the existing activation contract; successful final exact-source tests; migration ordering/admission with a viable fail-closed mechanism; and distinct security review. After migration, enforce ledger, new session/role permission security checks, verified Owner/Staff browser acceptance and coordinated Worker deployment. These remain **OPEN**.
 
+**Post-apply verifier added:** See [AUTH-14–18 read-only postflight](2026-12-04-school-auth14-18-postflight.md) for exact receipt/privilege checks, tested on isolated PG18 after all five migrations and on live PG17.12 prior to apply. It never claims Production authorization.
+
 **Conclusion:** Engineering source prerequisites PASS; **production admission NOT VERIFIED** and live AUTH-14–18 **NOT APPLIED**. Track in [issue #227](https://github.com/rahmatullahboss/international-school-management-platform/issues/227).
