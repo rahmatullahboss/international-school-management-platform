@@ -1,6 +1,8 @@
 # School Production DB — Owner-controlled backup and restore operator runbook
 
-**Current release state: NO-GO.** This is a runbook, not a backup or admission receipt. Production source code is merged, but AUTH-14–18 must not be applied until a verified recovery path and owner/security admission exist. Never perform this work through a public chat, CI build log, browser SQL result export or the production Worker.
+**Owner choice (2026-12-04):** The owner does **not** want a separate manual backup by default and prefers Supabase-managed **Time Travel/PITR**. See [the recorded decision and verification status](2026-12-04-supabase-managed-recovery-owner-decision.md). This manual backup runbook is now an **optional fallback**, not a new task assigned to the owner. The project's Supabase organization has been verified as **Free**, which is not eligible for the current paid PITR add-on under documented provider rules; no recovery window is verified. Do not substitute this preference for a recovery receipt.
+
+**Current release state: NO-GO.** This is an optional runbook, not a backup or admission receipt. Production source code is merged, but AUTH-14–18 must not be applied until an owner/security-approved, verified recovery path exists. Never perform this work through a public chat, CI build log, browser SQL result export or the production Worker.
 
 ## Verified environment, 2026-12-04
 
