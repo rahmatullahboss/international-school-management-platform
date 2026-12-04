@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
@@ -55,6 +56,8 @@ export function BasicStaffAttendance(): ReactElement {
   const [rev, setRev] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [readError, setReadError] = useState('');
+  const [loading, setLoading] = useState(true);
   const pending = useRef<{ body: string; key: string } | undefined>(undefined);
   const active = useRef(false);
   useEffect(() => {
@@ -62,7 +65,12 @@ export function BasicStaffAttendance(): ReactElement {
     setEdits({});
     setData(undefined);
     setMonthly(undefined);
-    if (mode === 'month' && !month) return;
+    setReadError('');
+    if (mode === 'month' && !month) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     const query =
       mode === 'month'
         ? '?' + new URLSearchParams({ month }).toString()
@@ -79,7 +87,10 @@ export function BasicStaffAttendance(): ReactElement {
         } else setMonthly(v);
       })
       .catch(() => {
-        if (!c.signal.aborted) setMessage('হাজিরা পাওয়া যায়নি। অনুমতি যাচাই করুন।');
+        if (!c.signal.aborted) setReadError('হাজিরা পাওয়া যায়নি। অনুমতি বা সংযোগ যাচাই করুন।');
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [day, month, mode, rev]);
@@ -184,10 +195,20 @@ export function BasicStaffAttendance(): ReactElement {
     <section className="operator-register">
       <h2>শিক্ষক ও কর্মচারীর হাজিরা</h2>
       <p>যাদের হাজিরা দেওয়া হয়নি তাদের অনুপস্থিত ধরা হয় না।</p>
-      <button type="button" disabled={disabled} onClick={() => switchMode('day')}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={mode === 'day'}
+        onClick={() => switchMode('day')}
+      >
         দৈনিক
       </button>
-      <button type="button" disabled={disabled} onClick={() => switchMode('month')}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={mode === 'month'}
+        onClick={() => switchMode('month')}
+      >
         মাসিক
       </button>
       <button
@@ -200,6 +221,18 @@ export function BasicStaffAttendance(): ReactElement {
       >
         রিফ্রেশ
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        empty={
+          mode === 'day' && data?.rows.length === 0
+            ? 'এই তারিখে কোনো কর্মচারী নেই।'
+            : mode === 'month' && monthly?.rows.length === 0
+              ? 'এই মাসে কোনো রেকর্ড নেই।'
+              : undefined
+        }
+        onRetry={disabled ? undefined : () => setRev((x) => x + 1)}
+      />
       {mode === 'day' ? (
         <>
           <label>
@@ -232,85 +265,94 @@ export function BasicStaffAttendance(): ReactElement {
               আগের রেকর্ড সংশোধন
             </label>
           ) : null}
-          <table>
-            <thead>
-              <tr>
-                <th>নম্বর</th>
-                <th>নাম</th>
-                <th>অবস্থা</th>
-                <th>কাজের মিনিট</th>
-                <th>মন্তব্য / কারণ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.rows.map((r) => {
-                const e = edits[r.id];
-                const mark = e?.status ?? r.status ?? '';
-                return (
-                  <tr key={r.id}>
-                    <td>{r.number}</td>
-                    <td>{r.name}</td>
-                    <td>
-                      {editable(r) ? (
-                        <select
-                          aria-label={r.name + ' অবস্থা'}
-                          disabled={disabled}
-                          value={mark}
-                          onChange={(v) =>
-                            change(r, {
-                              status: v.target.value as Mark | '',
-                              ...(['absent', 'leave'].includes(v.target.value)
-                                ? { minutes: '0' }
-                                : {}),
-                            })
-                          }
-                        >
-                          <option value="">হাজিরা বাকি</option>
-                          {Object.entries(labels).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      ) : r.status ? (
-                        labels[r.status]
-                      ) : (
-                        'হাজিরা বাকি'
-                      )}
-                    </td>
-                    <td>
-                      {editable(r) ? (
-                        <input
-                          aria-label={r.name + ' মিনিট'}
-                          type="number"
-                          min="0"
-                          max="1440"
-                          disabled={disabled || mark === 'absent' || mark === 'leave'}
-                          value={e?.minutes ?? String(r.minutes ?? 0)}
-                          onChange={(v) => change(r, { minutes: v.target.value })}
-                        />
-                      ) : (
-                        (r.minutes ?? '—')
-                      )}
-                    </td>
-                    <td>
-                      {editable(r) ? (
-                        <input
-                          aria-label={r.name + ' কারণ'}
-                          maxLength={500}
-                          disabled={disabled}
-                          value={e?.note ?? ''}
-                          onChange={(v) => change(r, { note: v.target.value })}
-                        />
-                      ) : (
-                        (r.note ?? '—')
-                      )}
-                    </td>
+          {data && data.rows.length ? (
+            <div
+              className="operator-register__table"
+              role="region"
+              aria-label="দৈনিক কর্মচারী হাজিরা"
+              tabIndex={0}
+            >
+              <table aria-label="দৈনিক কর্মচারী হাজিরা">
+                <thead>
+                  <tr>
+                    <th>নম্বর</th>
+                    <th>নাম</th>
+                    <th>অবস্থা</th>
+                    <th>কাজের মিনিট</th>
+                    <th>মন্তব্য / কারণ</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {data?.rows.map((r) => {
+                    const e = edits[r.id];
+                    const mark = e?.status ?? r.status ?? '';
+                    return (
+                      <tr key={r.id}>
+                        <td>{r.number}</td>
+                        <td>{r.name}</td>
+                        <td>
+                          {editable(r) ? (
+                            <select
+                              aria-label={r.name + ' অবস্থা'}
+                              disabled={disabled}
+                              value={mark}
+                              onChange={(v) =>
+                                change(r, {
+                                  status: v.target.value as Mark | '',
+                                  ...(['absent', 'leave'].includes(v.target.value)
+                                    ? { minutes: '0' }
+                                    : {}),
+                                })
+                              }
+                            >
+                              <option value="">হাজিরা বাকি</option>
+                              {Object.entries(labels).map(([k, v]) => (
+                                <option key={k} value={k}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          ) : r.status ? (
+                            labels[r.status]
+                          ) : (
+                            'হাজিরা বাকি'
+                          )}
+                        </td>
+                        <td>
+                          {editable(r) ? (
+                            <input
+                              aria-label={r.name + ' মিনিট'}
+                              type="number"
+                              min="0"
+                              max="1440"
+                              disabled={disabled || mark === 'absent' || mark === 'leave'}
+                              value={e?.minutes ?? String(r.minutes ?? 0)}
+                              onChange={(v) => change(r, { minutes: v.target.value })}
+                            />
+                          ) : (
+                            (r.minutes ?? '—')
+                          )}
+                        </td>
+                        <td>
+                          {editable(r) ? (
+                            <input
+                              aria-label={r.name + ' কারণ'}
+                              maxLength={500}
+                              disabled={disabled}
+                              value={e?.note ?? ''}
+                              onChange={(v) => change(r, { note: v.target.value })}
+                            />
+                          ) : (
+                            (r.note ?? '—')
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           <button type="button" disabled={disabled || !Object.keys(edits).length} onClick={save}>
             {correction ? 'সংশোধন সংরক্ষণ' : 'হাজিরা সংরক্ষণ'}
           </button>
@@ -354,34 +396,43 @@ export function BasicStaffAttendance(): ReactElement {
               ]}
             />
           ) : null}
-          <table>
-            <thead>
-              <tr>
-                <th>নম্বর</th>
-                <th>নাম</th>
-                <th>উপস্থিত</th>
-                <th>দেরি</th>
-                <th>অনুপস্থিত</th>
-                <th>ছুটি</th>
-                <th>রেকর্ড করা দিন</th>
-                <th>মোট মিনিট</th>
-              </tr>
-            </thead>
-            <tbody>
-              {monthly?.rows.map((r) => (
-                <tr key={r.id}>
-                  <td>{r.number}</td>
-                  <td>{r.name}</td>
-                  <td>{r.present}</td>
-                  <td>{r.late}</td>
-                  <td>{r.absent}</td>
-                  <td>{r.leave}</td>
-                  <td>{r.recorded}</td>
-                  <td>{r.minutes}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {monthly && monthly.rows.length ? (
+            <div
+              className="operator-register__table"
+              role="region"
+              aria-label="মাসিক কর্মচারী হাজিরা"
+              tabIndex={0}
+            >
+              <table aria-label="মাসিক কর্মচারী হাজিরা">
+                <thead>
+                  <tr>
+                    <th>নম্বর</th>
+                    <th>নাম</th>
+                    <th>উপস্থিত</th>
+                    <th>দেরি</th>
+                    <th>অনুপস্থিত</th>
+                    <th>ছুটি</th>
+                    <th>রেকর্ড করা দিন</th>
+                    <th>মোট মিনিট</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {monthly?.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td>{r.number}</td>
+                      <td>{r.name}</td>
+                      <td>{r.present}</td>
+                      <td>{r.late}</td>
+                      <td>{r.absent}</td>
+                      <td>{r.leave}</td>
+                      <td>{r.recorded}</td>
+                      <td>{r.minutes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </>
       )}
       <p role="status">{message}</p>

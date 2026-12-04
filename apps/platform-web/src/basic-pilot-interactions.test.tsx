@@ -759,6 +759,28 @@ describe('Basic V1 mounted UI interactions', () => {
       reason: 'QA withdrawal',
     });
   });
+  it('distinguishes denied reads from empty staff attendance and retries successfully', async () => {
+    deny = true;
+    await render(<BasicStaffAttendance />);
+    expect(element('[role="alert"]').textContent).toContain('হাজিরা পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain(person.name);
+    expect(element('table').getAttribute('aria-label')).toBe('দৈনিক কর্মচারী হাজিরা');
+  });
+  it('recovers a denied student lifecycle read without showing a misleading empty table', async () => {
+    deny = true;
+    await render(<BasicStudentLifecycle />);
+    expect(element('[role="alert"]').textContent).toContain('তালিকা পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA Pupil');
+    expect(element('table').getAttribute('aria-label')).toBe('শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা');
+  });
   it('loads a timetable and displays its weekly grid', async () => {
     await render(<BasicTimetable />);
     const versionSelect = Array.from(host.querySelectorAll('select')).find((s) =>
@@ -767,6 +789,14 @@ describe('Basic V1 mounted UI interactions', () => {
     if (!versionSelect) throw Error('Version missing');
     await select(versionSelect, version.id);
     expect(host.textContent).toContain('সাপ্তাহিক রুটিন');
+    expect(host.textContent).toContain(course.name);
+    deny = true;
+    await click('রিফ্রেশ');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('রুটিনের তথ্য পাওয়া যায়নি');
+    expect(host.textContent).not.toContain(course.name);
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain(course.name);
   });
   it('loads an exam, switches candidate and question stages, and selects a subject', async () => {

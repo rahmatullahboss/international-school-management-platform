@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/student-lifecycle';
@@ -37,11 +38,15 @@ export function BasicStudentLifecycle(): ReactElement {
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [readError, setReadError] = useState('');
+  const [loading, setLoading] = useState(true);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const running = useRef(false);
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
+    setReadError('');
+    setLoading(true);
     void fetch(endpoint + '?' + new URLSearchParams({ search }).toString(), {
       credentials: 'include',
       cache: 'no-store',
@@ -53,7 +58,10 @@ export function BasicStudentLifecycle(): ReactElement {
         if (!c.signal.aborted) setData(v);
       })
       .catch(() => {
-        if (!c.signal.aborted) setMessage('তালিকা পাওয়া যায়নি। অনুমতি ও ক্যাম্পাস যাচাই করুন।');
+        if (!c.signal.aborted) setReadError('তালিকা পাওয়া যায়নি। অনুমতি ও ক্যাম্পাস যাচাই করুন।');
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [search, revision]);
@@ -140,6 +148,7 @@ export function BasicStudentLifecycle(): ReactElement {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (disabled) return;
           setSelected('');
           setSearch(query.trim());
           setRevision((x) => x + 1);
@@ -153,48 +162,63 @@ export function BasicStudentLifecycle(): ReactElement {
           খুঁজুন
         </button>
       </form>
-      <table>
-        <thead>
-          <tr>
-            <th>আইডি</th>
-            <th>নাম</th>
-            <th>শ্রেণি</th>
-            <th>রোল</th>
-            <th>অবস্থা</th>
-            <th>বকেয়া</th>
-            <th>কাজ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data?.students.map((s) => (
-            <tr key={s.id}>
-              <td>{s.number}</td>
-              <td>{s.name}</td>
-              <td>{s.section}</td>
-              <td>{s.roll}</td>
-              <td>{s.status === 'withdrawn' ? 'স্কুল ত্যাগ' : s.status}</td>
-              <td>৳{(Number(s.dueMinor) / 100).toFixed(2)}</td>
-              <td>
-                <button
-                  type="button"
-                  disabled={
-                    disabled ||
-                    s.status !== 'active' ||
-                    s.enrollmentStatus !== 'active' ||
-                    !!s.leftOn
-                  }
-                  onClick={() => {
-                    setSelected(s.id);
-                    setMode('move');
-                  }}
-                >
-                  পরিবর্তন
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        empty={data?.students.length === 0 ? 'কোনো শিক্ষার্থী পাওয়া যায়নি।' : undefined}
+        onRetry={disabled ? undefined : () => setRevision((x) => x + 1)}
+      />
+      {data && data.students.length ? (
+        <div
+          className="operator-register__table"
+          role="region"
+          aria-label="শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা"
+          tabIndex={0}
+        >
+          <table aria-label="শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা">
+            <thead>
+              <tr>
+                <th>আইডি</th>
+                <th>নাম</th>
+                <th>শ্রেণি</th>
+                <th>রোল</th>
+                <th>অবস্থা</th>
+                <th>বকেয়া</th>
+                <th>কাজ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.students.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.number}</td>
+                  <td>{s.name}</td>
+                  <td>{s.section}</td>
+                  <td>{s.roll}</td>
+                  <td>{s.status === 'withdrawn' ? 'স্কুল ত্যাগ' : s.status}</td>
+                  <td>৳{(Number(s.dueMinor) / 100).toFixed(2)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      disabled={
+                        disabled ||
+                        s.status !== 'active' ||
+                        s.enrollmentStatus !== 'active' ||
+                        !!s.leftOn
+                      }
+                      onClick={() => {
+                        setSelected(s.id);
+                        setMode('move');
+                      }}
+                    >
+                      পরিবর্তন
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {current ? (
         <form key={current.id + ':' + current.version + ':' + mode} onSubmit={submit}>
           <fieldset disabled={disabled}>
