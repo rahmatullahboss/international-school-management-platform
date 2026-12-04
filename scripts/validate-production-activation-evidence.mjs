@@ -21,6 +21,7 @@ const REQUIRED_GATES = [
   'incidentOperationsAcceptance',
 ];
 
+const BACKUP_WAIVER_GATE = 'backupRestoreRollback';
 const REQUIRED_AUTHORIZATIONS = ['ownerAuthorization', 'securityAuthorization'];
 const RECORD_KEYS = ['status', 'evidenceRef', 'evidenceSha256', 'verifiedAt', 'verifiedByRole'];
 const ALLOWED_ROLES = new Set([
@@ -80,8 +81,10 @@ function validateUtcTimestamp(value, path) {
 
 function validateEvidenceRecord(record, path) {
   assertExactKeys(record, RECORD_KEYS, path);
-  if (record.status !== 'pending-external' && record.status !== 'verified') {
-    fail(`${path}.status must be pending-external or verified`);
+  const ownerBackupWaiver =
+    path === `gates.${BACKUP_WAIVER_GATE}` && record.status === 'waived-by-owner';
+  if (record.status !== 'pending-external' && record.status !== 'verified' && !ownerBackupWaiver) {
+    fail(`${path}.status must be pending-external, verified, or an authorized backup waiver`);
   }
 
   if (record.status === 'pending-external') {
@@ -106,6 +109,14 @@ function validateEvidenceRecord(record, path) {
   if (!ALLOWED_ROLES.has(record.verifiedByRole)) {
     fail(`${path}.verifiedByRole is not an allowed verifier role`);
   }
+  if (ownerBackupWaiver) {
+    if (record.verifiedByRole !== 'owner') {
+      fail('backup waiver requires an owner-signed risk acceptance record');
+    }
+    if (!record.evidenceRef.startsWith('evidence://release/waivers/backup/')) {
+      fail('backup waiver requires a dedicated risk-acceptance evidence reference');
+    }
+  }
 }
 
 function scanForSecretLikeStrings(value, path = 'manifest') {
@@ -129,7 +140,11 @@ function scanForSecretLikeStrings(value, path = 'manifest') {
 }
 
 function allRecordsVerified(records, names) {
-  return names.every((name) => records[name].status === 'verified');
+  return names.every(
+    (name) =>
+      records[name].status === 'verified' ||
+      (name === BACKUP_WAIVER_GATE && records[name].status === 'waived-by-owner'),
+  );
 }
 
 export function validateProductionActivationEvidence(manifest, options = {}) {

@@ -2,13 +2,13 @@
 
 **Date:** 2026-12-04  
 **Project:** International School Management Platform, production Supabase `school-management` (`fzwvenbipiaqgexkpuhb`)  
-**Decision type:** Owner preference / release planning; **NOT** a verified backup or approval to migrate/deploy.
+**Decision type:** Owner-authorized change to the backup prerequisite; **NOT** proof that recovery is available, nor approval to migrate/deploy.
 
 ## Owner's direction
 
 > "backup lagbe na eta supabes e ache sekhane time travel ache eta doc e sabe rakho"
 
-**Recorded interpretation:** The owner does **not** want an additional manual `pg_dump`, private-R2 backup, or separate backup-host setup as a default prerequisite. The owner wants recovery to rely on Supabase's managed **Time Travel / Point-in-Time Recovery (PITR)** instead. Retain the existing backup tooling as an optional fallback; do not start new manual backup work merely because older runbooks recommend it.
+**Updated owner direction:** A separate manual backup is **not mandatory** for this release. The owner has asked to change that rule, not to provision a backup host. Supabase PITR is a possible recovery path only if independently verified; it is **not** required to claim the owner requested no backup. If no recoverable copy exists, an explicit owner-signed **no-backup/data-loss-risk waiver** may satisfy only the backup gate. This does not assert that the data can be restored. Backup tools remain optional and are not to be run without a separate request.
 
 ## Verified facts versus assumption
 
@@ -21,14 +21,14 @@ Source: [Supabase — Database Backups / PITR](https://supabase.com/docs/guides/
 
 ## Release decision and evidence expected
 
-1. **No additional manual-backup job is requested.** Do not treat the existing `scripts/school-production-backup.mjs` / R2 operator runbook as a mandatory owner workflow while this direction stands.
-2. Before replacing the repository's existing `backupRestoreRollback` admission gate with **managed PITR evidence**, an authorized owner/operator must verify directly in the project dashboard under **Database → Backups → Point in Time** that the correct project has an active recoverable range. Record only the project ref, plan/entitlement, earliest/latest restore points, access control and reviewed provider evidence reference — **no secrets, no customer data and no actual restore** during this read-only check.
-3. Security/owner release reviewers must approve the **managed-recovery path and rollback procedure** against the exact migration/release candidate, including expected downtime, data-loss window, and any Supabase Storage/Cloudflare dependencies. An actual rehearsal or an equivalent independently reviewed recovery proof is still needed before classifying the current release gate PASS.
-4. If PITR is **not active or not available**, the owner's no-manual-backup preference remains documented, but it is **not equivalent to verified recoverability**. Record the remaining risk explicitly and obtain a separately reviewed change to the required release policy if accepting this risk. Do not infer approval or set `productionAuthorized=true` from this owner message alone.
+1. **No additional manual-backup job is requested.** Do not treat the existing `scripts/school-production-backup.mjs` / R2 operator runbook as a mandatory owner workflow while this direction stands. The activation validator now supports `backupRestoreRollback.status = waived-by-owner`, only with an owner-verified and independently referenced risk-acceptance evidence record. All other release gates remain required.
+2. If the owner later elects **managed PITR as actual recovery**, an authorized operator must confirm that the exact project has an active recoverable window and record non-secret evidence. If instead the owner elects **no backup and no verified recovery**, the signed no-backup waiver path is available without representing PITR as active.
+3. The release owner must document the selected path (verified recovery or explicit waiver), exact candidate, possible irreversible data loss, downtime and any Supabase Storage/Cloudflare dependencies. Security must independently approve the overall release. Migration forward-only integrity, authorization and `controlledRecoveryRehearsal` remain mandatory; a synthetic rehearsal is not a genuine production rollback guarantee.
+4. If PITR is **not active or not available**, the owner may choose the `waived-by-owner` gate with evidence of accepting **possible permanent loss of live student/finance/account data, irreversible schema damage and lack of point-in-time rollback**. The waiver must be signed by the owner with a separate immutable evidence reference, SHA-256 and UTC timestamp and remain subject to the independent security authorization, `controlledRecoveryRehearsal` and all other gates. It never certifies a restore or alters `productionAuthorized` by itself.
 5. AUTH-14–18, authenticated Owner/Staff acceptance and live Worker deployment remain **not completed**. The committed `config/production/activation-evidence.template.json` must keep all pending verification statuses unchanged until genuine evidence exists.
 
 ## Status
 
-**OWNER PREFERENCE RECORDED — CURRENT SUPABASE PLAN IS FREE; PITR NOT AVAILABLE UNDER DOCUMENTED ELIGIBILITY — PRODUCTION ADMISSION NOT VERIFIED.** The goal is to avoid unnecessary duplicate manual backups when a real Supabase-managed recovery capability is already provisioned, without mistaking a desired feature for an active one.
+**NO-MANUAL-BACKUP RELEASE RULE RECORDED — BACKUP GATE MAY BE EXPLICITLY WAIVED BY OWNER — CURRENT SUPABASE PLAN IS FREE AND PITR IS UNVERIFIED — PRODUCTION ADMISSION NOT VERIFIED.** The owner can accept recovery risk without requiring a manual backup; that decision alone does not authorize a migration or deployment.
 
 Tracking: [Production recovery gate #227](https://github.com/rahmatullahboss/international-school-management-platform/issues/227).

@@ -46,7 +46,7 @@ A production authorization candidate must verify all of the following:
 7. `controlledRecoveryRehearsal` — one isolated production-like transient dead-letter recovery using the reviewed PROD-06/07 boundary;
 8. `credentialRotationRevocation` — runtime/projection credential rotation and revocation rehearsal;
 9. `securityPrivacyReview` — targeted identity, finance, support, student/guardian and projection-recovery review plus deployed redaction/boundary verification;
-10. `backupRestoreRollback` — accepted backup, restore-integrity and rollback rehearsal;
+10. `backupRestoreRollback` — accepted backup/restore evidence **or** an explicit owner-signed `waived-by-owner` risk-acceptance record. A waiver does not certify recoverability;
 11. `ownerUat` — representative owner-led UAT across required production workflows;
 12. `incidentOperationsAcceptance` — on-call/escalation/runbook/evidence-retention acceptance.
 
@@ -54,8 +54,8 @@ A production authorization candidate must verify all of the following:
 
 A manifest may set `productionAuthorized: true` only when:
 
-- every required gate is `verified`;
-- every verified gate has a valid opaque evidence reference, SHA-256 digest, UTC timestamp and allowed verifier role;
+- every required gate is `verified`, **except** `backupRestoreRollback` may be `waived-by-owner` with a dedicated owner-signed risk-acceptance evidence reference, SHA-256 and UTC timestamp;
+- every verified gate and the allowed backup waiver has a valid opaque evidence reference, SHA-256 digest, UTC timestamp and allowed verifier role; no other gate may be waived;
 - the manifest is bound to an exact 40-hex Git commit through `releaseCommit`;
 - `ownerAuthorization` is verified by the `owner` role;
 - `securityAuthorization` is verified by the `security` role;
