@@ -28,6 +28,14 @@ describe('first-party password policy', () => {
     expect(await verifySchoolPassword(password, 'malformed')).toBe(false);
   }, 20000);
 
+  it('verifies a fixed legacy scrypt credential without rehashing or trimming Unicode', async () => {
+    const fixture =
+      'scrypt:32768:8:3:000102030405060708090a0b0c0d0e0f:d678add6376cd25c822dd86c7e7d7c5fde54decf1e5110c0f8ee760489bb7955';
+    expect(await verifySchoolPassword('বাংলা test password ', fixture)).toBe(true);
+    expect(await verifySchoolPassword('বাংলা test password', fixture)).toBe(false);
+    expect(isSchoolPasswordAcceptable('অ'.repeat(342))).toBe(false);
+  }, 20000);
+
   it('refuses to hash passwords outside the admission policy', async () => {
     await expect(hashSchoolPassword('aBcd123')).rejects.toThrow('Password policy not met.');
   });

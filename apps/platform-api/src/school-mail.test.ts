@@ -54,18 +54,26 @@ describe('school transactional mail', () => {
         if (this !== globalThis) throw new TypeError('Illegal invocation');
         return Promise.resolve(Response.json({ id: 'bound-mail' }));
       });
-      expect(await sendSchoolMail(bindings, message)).toEqual({ ok: true, messageId: 'bound-mail' });
+      expect(await sendSchoolMail(bindings, message)).toEqual({
+        ok: true,
+        messageId: 'bound-mail',
+      });
     } finally {
       vi.stubGlobal('fetch', original);
     }
   });
 
   it('rejects a provider redirect without following it', async () => {
-    const transport = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(null, { status: 307, headers: { Location: 'https://example.com/redirect' } }),
-    );
+    const transport = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(null, { status: 307, headers: { Location: 'https://example.com/redirect' } }),
+      );
     expect(await sendSchoolMail(bindings, message, transport)).toEqual({
-      ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: 307,
+      ok: false,
+      code: 'delivery-failed',
+      reason: 'provider-rejected',
+      status: 307,
     });
     expect(transport).toHaveBeenCalledTimes(1);
     expect(transport.mock.calls[0]?.[1]?.redirect).toBe('manual');
@@ -87,9 +95,21 @@ describe('school transactional mail', () => {
     transport.mockResolvedValueOnce(Response.json({ message: 'private data' }, { status: 429 }));
     transport.mockResolvedValueOnce(Response.json({}));
     transport.mockRejectedValueOnce(new Error('private data'));
-    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'provider-rejected', status: 429});
-    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'invalid-response'});
-    expect(await sendSchoolMail(bindings, message, transport)).toEqual({ok: false, code: 'delivery-failed', reason: 'transport-error'});
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+      ok: false,
+      code: 'delivery-failed',
+      reason: 'provider-rejected',
+      status: 429,
+    });
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+      ok: false,
+      code: 'delivery-failed',
+      reason: 'invalid-response',
+    });
+    expect(await sendSchoolMail(bindings, message, transport)).toEqual({
+      ok: false,
+      code: 'delivery-failed',
+      reason: 'transport-error',
+    });
   });
 });
-

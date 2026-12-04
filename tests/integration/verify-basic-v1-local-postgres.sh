@@ -143,6 +143,16 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-optional-mfa.sql
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030005_AUTH-13_native_owner_cashier_access.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-owner-cashier.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030006_AUTH-14_staff_login_reactivation.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-login-reactivation.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030007_AUTH-15_school_role_creation.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-school-role-creation.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030008_AUTH-16_staff_role_reassignment.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-role-reassignment.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030009_AUTH-17_custom_staff_workspace.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-custom-staff-workspace.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030010_AUTH-18_personal_staff_permissions.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-personal-staff-permissions.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
                 fi

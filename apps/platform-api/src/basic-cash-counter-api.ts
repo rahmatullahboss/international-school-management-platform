@@ -359,6 +359,18 @@ export function parseBasicSchoolSetupMutation(
     if (!exact('code', 'name') || !code(p.code) || !text(p.name, 160)) return undefined;
   } else if (action === 'policy-select') {
     if (!exact('policyId') || !uuid(p.policyId)) return undefined;
+  } else if (action === 'role-create') {
+    if (
+      !exact('code', 'name', 'preset') ||
+      typeof p.code !== 'string' ||
+      !/^custom-[a-z0-9][a-z0-9-]{0,31}$/u.test(p.code) ||
+      !text(p.name, 160) ||
+      (p.preset !== 'blank' &&
+        p.preset !== 'principal' &&
+        p.preset !== 'manager' &&
+        p.preset !== 'hr')
+    )
+      return undefined;
   } else if (action === 'permission') {
     if (
       !exact('roleId', 'permission', 'enabled', 'expectedEnabled') ||
@@ -483,6 +495,56 @@ export function parseBasicStaffMutation(
       return undefined;
   } else if (action === 'link') {
     if (!exact('staffId', 'accountId') || !uuid(p.staffId) || !uuid(p.accountId)) return undefined;
+  } else if (action === 'personal-permission') {
+    if (
+      !exact(
+        'staffId',
+        'version',
+        'expectedRoleId',
+        'permission',
+        'enabled',
+        'expectedEnabled',
+        'reason',
+      ) ||
+      !uuid(p.staffId) ||
+      !uuid(p.expectedRoleId) ||
+      typeof p.permission !== 'string' ||
+      !/^[a-z][a-z0-9._-]{0,127}$/u.test(p.permission) ||
+      typeof p.enabled !== 'boolean' ||
+      typeof p.expectedEnabled !== 'boolean' ||
+      p.enabled === p.expectedEnabled ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 3 ||
+      p.reason.length > 500
+    )
+      return undefined;
+  } else if (action === 'assign-role') {
+    if (
+      !exact('staffId', 'version', 'expectedRoleId', 'roleId', 'reason') ||
+      !uuid(p.staffId) ||
+      !uuid(p.expectedRoleId) ||
+      !uuid(p.roleId) ||
+      p.expectedRoleId === p.roleId ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 3 ||
+      p.reason.length > 500
+    )
+      return undefined;
+  } else if (action === 'reactivate-login') {
+    if (
+      !exact('staffId', 'version', 'reason') ||
+      !uuid(p.staffId) ||
+      !Number.isSafeInteger(p.version) ||
+      Number(p.version) < 1 ||
+      typeof p.reason !== 'string' ||
+      p.reason.trim().length < 3 ||
+      p.reason.length > 500
+    )
+      return undefined;
   } else if (action === 'update') {
     if (
       !exact('staffId', 'version', 'name', 'email', 'status', 'reason') ||

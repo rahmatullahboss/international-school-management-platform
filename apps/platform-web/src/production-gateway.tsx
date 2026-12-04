@@ -13,7 +13,7 @@ const LEGACY_PRODUCTION_WEB_HOST =
   'international-school-platform-web-production.rahmatullahzisan.workers.dev';
 
 type ProductionRole =
-  'admin' | 'teacher' | 'guardian' | 'student' | 'admissions' | 'finance' | 'support';
+  'admin' | 'teacher' | 'guardian' | 'student' | 'admissions' | 'finance' | 'support' | 'staff';
 
 export interface ProductionWorkspace {
   readonly role: ProductionRole;
@@ -40,7 +40,8 @@ function isProductionRole(value: unknown): value is ProductionRole {
     value === 'student' ||
     value === 'admissions' ||
     value === 'finance' ||
-    value === 'support'
+    value === 'support' ||
+    value === 'staff'
   );
 }
 

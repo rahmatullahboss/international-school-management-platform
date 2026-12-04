@@ -25,6 +25,16 @@ describe('database workspace store', () => {
     );
   });
 
+  it('resolves the restricted custom staff workspace without promoting to admin', async () => {
+    const store = new DatabaseWorkspaceStore(
+      databaseWith([{ roleKey: 'staff', capabilities: ['hr.attendance.manage'] }]),
+    );
+    await expect(store.resolve(sessionId)).resolves.toEqual({
+      role: 'staff',
+      capabilities: ['hr.attendance.manage'],
+    });
+  });
+
   it('returns undefined when no current workspace resolves', async () => {
     const store = new DatabaseWorkspaceStore(databaseWith([]));
     await expect(store.resolve(sessionId)).resolves.toBeUndefined();

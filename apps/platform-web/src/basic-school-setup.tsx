@@ -24,7 +24,8 @@ type Action =
   | 'teacher'
   | 'policy'
   | 'policy-select'
-  | 'permission';
+  | 'permission'
+  | 'role-create';
 type Option = { id: string; name: string };
 type Setup = {
   ok: true;
@@ -734,6 +735,51 @@ export function BasicSchoolSetup(): ReactElement {
               ভূমিকা ও অনুমতি পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা</a>{' '}
               চালু করে পুনরায় লগইন করুন।
             </p>
+          ) : null}
+          {data.canRoles ? (
+            <details className="management-settings-group">
+              <summary>নতুন দায়িত্ব ও Permission Preset</summary>
+              <div className="management-settings-body">
+                <p>
+                  নতুন দায়িত্ব তৈরি করলে কারও লগইন বা অনুমতি স্বয়ংক্রিয়ভাবে বদলাবে না। নিচের অনুমতি
+                  তালিকা থেকে পরে পরিবর্তন করতে পারবেন।
+                </p>
+                {form(
+                  'নিজস্ব দায়িত্ব তৈরি',
+                  'role-create',
+                  <>
+                    <label>
+                      Role Code (custom- দিয়ে শুরু)
+                      <input
+                        name="code"
+                        required
+                        maxLength={39}
+                        pattern="custom-[a-z0-9][a-z0-9-]{0,31}"
+                        placeholder="custom-principal"
+                      />
+                    </label>
+                    <label>
+                      দায়িত্বের নাম
+                      <input
+                        name="name"
+                        required
+                        maxLength={160}
+                        placeholder="Principal / HR Manager"
+                      />
+                    </label>
+                    <label>
+                      প্রাথমিক Permission Preset
+                      <select name="preset" defaultValue="blank" required>
+                        <option value="blank">ফাঁকা — নিজে নির্বাচন করব</option>
+                        <option value="principal">Principal</option>
+                        <option value="manager">Manager</option>
+                        <option value="hr">HR</option>
+                      </select>
+                    </label>
+                  </>,
+                )}
+              </div>
+            </details>
           ) : null}
           {data.canRoles ? (
             <details className="management-settings-group">

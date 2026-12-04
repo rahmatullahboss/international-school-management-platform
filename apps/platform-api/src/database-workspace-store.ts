@@ -9,10 +9,11 @@ const WORKSPACE_ROLES = new Set([
   'admissions',
   'finance',
   'support',
+  'staff',
 ]);
 
 export type DatabaseWorkspaceRole =
-  'admin' | 'teacher' | 'guardian' | 'student' | 'admissions' | 'finance' | 'support';
+  'admin' | 'teacher' | 'guardian' | 'student' | 'admissions' | 'finance' | 'support' | 'staff';
 
 export interface DatabaseBrowserWorkspace {
   readonly role: DatabaseWorkspaceRole;

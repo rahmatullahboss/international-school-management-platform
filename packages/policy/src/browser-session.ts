@@ -204,9 +204,23 @@ export async function issueBrowserSession(
   };
   const jwt = input.format === 'jwt';
   const encodedClaims = encodeBase64Url(
-    JSON.stringify(jwt ? { ...claims, iss: claims.issuer, aud: claims.audience, sub: claims.principalId, jti: claims.sessionId, iat: claims.issuedAt, exp: claims.expiresAt } : claims),
+    JSON.stringify(
+      jwt
+        ? {
+            ...claims,
+            iss: claims.issuer,
+            aud: claims.audience,
+            sub: claims.principalId,
+            jti: claims.sessionId,
+            iat: claims.issuedAt,
+            exp: claims.expiresAt,
+          }
+        : claims,
+    ),
   );
-  const signedContent = jwt ? `${encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${encodedClaims}` : encodedClaims;
+  const signedContent = jwt
+    ? `${encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${encodedClaims}`
+    : encodedClaims;
   const key = await importSecret(input.secret);
   const signature = new Uint8Array(
     await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signedContent)),
@@ -273,7 +287,17 @@ export async function verifyBrowserSession(
     if (!verified) throw new Error('Invalid signature');
     const payload: unknown = JSON.parse(new TextDecoder().decode(decodeBase64Url(encodedClaims)));
     const claims = parseClaims(payload);
-    if (jwt && (!isRecord(payload) || claims === undefined || payload.iss !== claims.issuer || payload.aud !== claims.audience || payload.sub !== claims.principalId || payload.jti !== claims.sessionId || payload.iat !== claims.issuedAt || payload.exp !== claims.expiresAt)) {
+    if (
+      jwt &&
+      (!isRecord(payload) ||
+        claims === undefined ||
+        payload.iss !== claims.issuer ||
+        payload.aud !== claims.audience ||
+        payload.sub !== claims.principalId ||
+        payload.jti !== claims.sessionId ||
+        payload.iat !== claims.issuedAt ||
+        payload.exp !== claims.expiresAt)
+    ) {
       throw new Error('Invalid JWT registered claims');
     }
     if (claims === undefined || claims.issuedAt > Math.floor(now / 1000) + 60) {
