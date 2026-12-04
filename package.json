@@ -40,7 +40,7 @@
     "typecheck": "tsc -b",
     "validate:artifacts": "python3 scripts/validate_execution_artifacts.py",
     "validate:incident-response-evidence-retention": "node scripts/validate-incident-response-evidence-retention-policy.mjs --self-test",
-    "validate:production-activation-evidence": "node scripts/validate-production-activation-evidence.mjs --template --self-test",
+    "validate:production-activation-evidence": "node scripts/validate-production-activation-evidence.mjs --template --self-test && node scripts/validate-owner-pilot-admission.mjs --template",
     "validate:projection-operations-policy": "node scripts/validate-projection-operations-policy.mjs --self-test",
     "validate:runtime-secret-boundary": "node scripts/validate-runtime-secret-boundary.mjs",
     "verify:database-recovery": "bash tests/integration/verify-database-backup-restore-rollback.sh",
