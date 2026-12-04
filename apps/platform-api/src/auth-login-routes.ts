@@ -42,6 +42,7 @@ const workspaceByRole: Readonly<Record<DatabaseWorkspaceRole, string>> = {
   admissions: '/admissions',
   finance: '/finance',
   support: '/support',
+  staff: '/staff',
 };
 
 function configuredValue(value: string | undefined): string | undefined {
