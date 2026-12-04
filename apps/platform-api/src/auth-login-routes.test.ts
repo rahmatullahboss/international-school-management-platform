@@ -57,6 +57,24 @@ describe('durable OIDC login routes', () => {
     });
   });
 
+  it('fails closed for external login and callback when production native JWT is enabled', async () => {
+    const nativeOnly: AuthLoginBindings = { ...configured, AUTH_NATIVE_ENABLED: 'true' };
+    for (const route of ['/auth/v1/login?returnTo=%2Fadmin', '/auth/v1/callback?state=x']) {
+      const response = await handleAuthLoginRequest(new Request('https://api.example.com' + route), nativeOnly);
+      expect(response?.status).toBe(410);
+      expect(response?.headers.get('cache-control')).toBe('no-store');
+      await expect(response?.json()).resolves.toMatchObject({
+        error: { code: 'external_login_disabled' },
+      });
+    }
+    const readiness = await handleAuthLoginRequest(
+      new Request('https://api.example.com/auth/v1/readiness'),
+      nativeOnly,
+    );
+    expect(readiness?.status).toBe(200);
+    await expect(readiness?.json()).resolves.toMatchObject({ loginEnabled: false });
+  });
+
   it('fails closed before contacting a provider when login configuration is absent', async () => {
     const response = await handleAuthLoginRequest(
       new Request('https://api.example.com/auth/v1/login?returnTo=%2Fadmin'),
