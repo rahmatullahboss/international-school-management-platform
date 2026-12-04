@@ -19,7 +19,7 @@ The production evidence gate is `nativePasswordJwtAuth` instead of `realExternal
 - Actual mailbox-confirmed owner sign-up, password setup and login to the correct school workspace.
 - Authorized invited staff password setup/login, permitted routes and denied routes; wrong-school/other-tenant access rejected.
 - MFA/AAL2 where required, incorrect credentials rejected, rate limits enforced, logout and password/role change revoke old sessions, JWT signature and expiry tampering rejected, secret values not exposed.
-- Runtime credential/permission controls, seven-persona smoke as contract requires, monitored operations, owner UAT and **separate** authorized security approval.
+- Runtime credential/permission controls, **Management V1** authenticated E2E and independent Teacher/Guardian/Student unauthorized-management-access denial, monitored operations, owner UAT and **separate** authorized security approval. See the [current Management V2 release contract](../execution/59-basic-v1-management-production-activation-contract-v2.md).
 - Existing owner-approved no-backup risk waiver is retained only for `backupRestoreRollback`. It does not establish a real rollback or waive other release gates.
 
 The committed `config/production/activation-evidence.template.json` stays `productionAuthorized=false`. Real evidence must be verified externally against the exact merge/release SHA; no placeholders and no copied user passwords or JWTs in reports.

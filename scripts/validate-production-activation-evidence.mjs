@@ -110,7 +110,11 @@ function validateEvidenceRecord(record, path) {
   if (!ALLOWED_ROLES.has(record.verifiedByRole)) {
     fail(`${path}.verifiedByRole is not an allowed verifier role`);
   }
-  if (path === 'gates.deferredPortalAccessDenial' && record.status === 'verified' && record.verifiedByRole !== 'security') {
+  if (
+    path === 'gates.deferredPortalAccessDenial' &&
+    record.status === 'verified' &&
+    record.verifiedByRole !== 'security'
+  ) {
     fail('deferred-portal denial requires independent security evidence');
   }
   if (ownerBackupWaiver) {
@@ -328,10 +332,14 @@ function runSelfTests(template) {
   expectRejected(authorized, 'deferred-portal denial requires security review', (candidate) => {
     candidate.gates.deferredPortalAccessDenial.verifiedByRole = 'engineering';
   });
-  expectRejected(authorized, 'independent management and denial evidence reference', (candidate) => {
-    candidate.gates.deferredPortalAccessDenial.evidenceRef =
-      candidate.gates.deployedManagementV1E2e.evidenceRef;
-  });
+  expectRejected(
+    authorized,
+    'independent management and denial evidence reference',
+    (candidate) => {
+      candidate.gates.deferredPortalAccessDenial.evidenceRef =
+        candidate.gates.deployedManagementV1E2e.evidenceRef;
+    },
+  );
   expectRejected(authorized, 'independent management and denial evidence digest', (candidate) => {
     candidate.gates.deferredPortalAccessDenial.evidenceSha256 =
       candidate.gates.deployedManagementV1E2e.evidenceSha256;

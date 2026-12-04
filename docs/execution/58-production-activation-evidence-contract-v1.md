@@ -1,4 +1,6 @@
-# Production Activation Evidence Contract v1
+# Production Activation Evidence Contract v1 (historical)
+
+**Superseded for new Basic V1 Management-first releases:** [Versioned Management V2 contract](59-basic-v1-management-production-activation-contract-v2.md) replaces the seven-persona E2E gate with required Management E2E and independent deferred-persona access-denial evidence. Preserve this v1 document as historical context; the current validator and committed template accept **only V2**.
 
 **Program:** `international-school-platform-v1`  
 **Status:** repository contract in implementation; production activation is not authorized
