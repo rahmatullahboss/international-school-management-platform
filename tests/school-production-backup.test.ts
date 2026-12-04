@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import {
   authenticateEncryptedFile,
   encryptStreamToFile,
+  exportEncryptedBackup,
   inspectBackupConfiguration,
 } from '../scripts/school-production-backup.mjs';
 
@@ -94,6 +95,65 @@ describe('production database backup guardrails', () => {
     service = service.replace('sslmode=verify-full', 'sslmode=require');
     writeFileSync(serviceFile, service, { mode: 0o600 });
     expect(() => inspectBackupConfiguration(env)).toThrow();
+  });
+
+  it('never uploads a database-only generation when the role inventory export fails', async () => {
+    const { env } = files();
+    const config = inspectBackupConfiguration(env);
+    const transfers: string[] = [];
+    await expect(
+      exportEncryptedBackup(config, {
+        exportArchive: (file: string, key: Uint8Array, _config: unknown, roles: boolean) => {
+          void _config;
+          if (roles) return Promise.reject(new Error('roles unavailable'));
+          return encryptStreamToFile(Readable.from(['synthetic-database']), key, file);
+        },
+        transferArchive: (_bucket: string, remote: string) => {
+          void _bucket;
+          transfers.push(remote);
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow('roles unavailable');
+    expect(transfers).toEqual([]);
+  });
+
+  it('marks independently retrieved synthetic paired archives as unverified production recovery', async () => {
+    const { env } = files();
+    const config = inspectBackupConfiguration(env);
+    const objects = new Map<string, Uint8Array>();
+    const uploaded: string[] = [];
+    const receipt = await exportEncryptedBackup(config, {
+      exportArchive: (file: string, key: Uint8Array, _config: unknown, roles: boolean) => {
+        void _config;
+        return encryptStreamToFile(
+          Readable.from([roles ? 'synthetic-roles' : 'synthetic-database']),
+          key,
+          file,
+        );
+      },
+      transferArchive: (_bucket: string, remote: string, file: string, direction: string) => {
+        void _bucket;
+        if (direction === 'upload') {
+          objects.set(remote, readFileSync(file));
+          uploaded.push(remote);
+        } else {
+          const object = objects.get(remote);
+          if (!object) throw Error('missing synthetic R2 object');
+          writeFileSync(file, object, { mode: 0o600 });
+        }
+        return Promise.resolve();
+      },
+    });
+    expect(uploaded).toHaveLength(2);
+    expect(receipt.objects).toHaveLength(2);
+    expect(
+      receipt.objects.every(
+        (object: { retrievedAndAuthenticated: boolean }) => object.retrievedAndAuthenticated,
+      ),
+    ).toBe(true);
+    expect(receipt.independentDatabaseRestore).toBe('NOT_VERIFIED');
+    expect(receipt.productionAdmission).toBe('NOT_VERIFIED');
   });
 
   it('roundtrips large streaming ciphertext without retaining plaintext on disk', async () => {
