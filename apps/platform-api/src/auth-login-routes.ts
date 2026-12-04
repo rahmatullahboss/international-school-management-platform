@@ -223,7 +223,9 @@ export async function handleAuthLoginRequest(
       {
         ...readiness,
         loginEnabled:
-          readiness.state === 'provider-test-ready' && hasDurableLoginConfiguration(environment),
+          !(environment.APP_ENV === 'production' && environment.AUTH_NATIVE_ENABLED === 'true') &&
+          readiness.state === 'provider-test-ready' &&
+          hasDurableLoginConfiguration(environment),
       },
       200,
     );
