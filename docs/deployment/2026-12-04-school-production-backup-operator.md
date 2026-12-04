@@ -1,4 +1,6 @@
-# School production database — encrypted backup operator runbook
+# School production database — encrypted R2 streaming backup supplement
+
+This supplements the [canonical School backup admission runbook](school-production-backup-operator-runbook.md). It provides one tested encrypted transport implementation, not a separate migration approval path. Choose either this AES-256-GCM/R2 method or the canonical age/rclone operator procedure for an archive generation; never mix formats or infer release admission from transport checks alone.
 
 **Status:** Backup transport and operator tooling prepared. No real production database backup or restoration has been completed. This is **not** a production deployment or migration admission.
 

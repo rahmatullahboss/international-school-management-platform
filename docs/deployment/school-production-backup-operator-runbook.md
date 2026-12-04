@@ -12,6 +12,14 @@
 
 Supabase documentation: [Database backups](https://supabase.com/docs/guides/platform/backups), [CLI dump behavior](https://supabase.com/docs/reference/cli/global-flags). Free-tier projects have no included automatic daily backups. Supabase CLI v3 `db dump` **defaults to schema-only** and excludes Supabase-managed schemas; a default CLI dump **is not a complete production backup**. Use direct compatible PostgreSQL tools with fully reviewed schema, data, roles and privileges, or an independently validated vendor backup. Do not claim success if managed objects cannot be recovered.
 
+## Tested private-R2 streaming export option
+
+A second, **supplemental transport implementation** is available at [AES-256-GCM streaming backup operator instructions](2026-12-04-school-production-backup-operator.md) and `scripts/school-production-backup.mjs`. This is not a competing migration policy: both paths follow the same mandatory independent restore and DBA/owner/security admission below. Select **one** reviewed backup encryption and transport method for a generation; never mix `age` archives with AES-256-GCM archives or treat a transport checksum as restoration parity.
+
+The streaming runner uses a restricted `0600` libpq service and passfile, a separately held raw AES-256 key, pinned PostgreSQL 17 via Docker and Cloudflare's dedicated private bucket `school-management-private-backups` (APAC, no public domain or r2.dev access). A live **synthetic-only** encrypted R2 upload/retrieval/deletion test passed. It does not write plaintext database dumps to disk; it also **does not** currently perform an independent database restore or grant production authorization. The script's receipts explicitly retain `independentDatabaseRestore=NOT_VERIFIED` and `productionAdmission=NOT_VERIFIED`.
+
+The original `age`/`rclone` manual operator path below remains valid when independently reviewed and tested on the chosen owner-controlled host. Its `verify-school-backup-operator-host.mjs` preflight checks only that path's prerequisites; it is not evidence that the separate streaming runner has operated against production.
+
 ## 1. On the owner-controlled host
 
 Obtain reviewed short-lived **read-only backup access** through the private owner/DBA password manager. Do not paste credentials into chat, Git, an issue, CI or a command argument. Install PostgreSQL **17** client tools (`pg_dump`, `pg_restore`, `pg_dumpall`), `age` and `rclone`; configure an independently controlled encrypted off-site destination.
