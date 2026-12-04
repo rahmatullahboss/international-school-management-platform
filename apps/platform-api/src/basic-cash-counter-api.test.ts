@@ -109,3 +109,30 @@ describe('explicit staff login restoration',()=>{
     for(const invalid of [{...request,tenantId:invoiceId},{...request,version:0},{...request,reason:'x'},{...request,staffId:'invalid'},{...request,role:'admin'}]) expect(parseBasicStaffMutation(invalid)).toBeUndefined();
   });
 });
+
+describe('governed staff access changes', () => {
+  const assignment = { action: 'assign-role', staffId: invoiceId, version: 2, expectedRoleId: paymentId, roleId: refundId, reason: 'Approved staff role change' };
+  const personal = { action: 'personal-permission', staffId: invoiceId, version: 2, expectedRoleId: paymentId, permission: 'attendance.take', enabled: false, expectedEnabled: true, reason: 'Approved individual access change' };
+  it('requires distinct role IDs, optimistic revision and scoped assignment fields', () => {
+    expect(parseBasicStaffMutation(assignment)).toBeDefined();
+    for (const invalid of [
+      { ...assignment, roleId: paymentId },
+      { ...assignment, expectedRoleId: 'bad' },
+      { ...assignment, version: 1.5 },
+      { ...assignment, campusId: invoiceId },
+    ]) expect(parseBasicStaffMutation(invalid)).toBeUndefined();
+  });
+  it('requires a real permission change with explicit previous state and audit reason', () => {
+    expect(parseBasicStaffMutation(personal)).toBeDefined();
+    expect(parseBasicStaffMutation({ ...personal, enabled: true, expectedEnabled: false })).toBeDefined();
+    for (const invalid of [
+      { ...personal, enabled: true },
+      { ...personal, expectedEnabled: 'true' },
+      { ...personal, expectedRoleId: 'bad' },
+      { ...personal, permission: 'invalid permission' },
+      { ...personal, version: 0 },
+      { ...personal, reason: ' ' },
+      { ...personal, tenantId: invoiceId },
+    ]) expect(parseBasicStaffMutation(invalid)).toBeUndefined();
+  });
+});
