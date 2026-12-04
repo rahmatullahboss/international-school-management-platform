@@ -801,6 +801,19 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(host.textContent).toContain('এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই');
     expect(host.querySelector('table[aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি"]')).toBeNull();
     expect(requests).toHaveLength(0);
+    expect(host.querySelector('a[href="/finance/cashier"]')).toBeNull();
+    expect(host.querySelector('a[href="/admin/cashier"]')).toBeNull();
+  });
+  it('links admin fee approval to authorized admin cashier instead of finance workspace', async () => {
+    await render(
+      <BasicFeeDemands
+        capabilities={['billing.invoice.post', 'billing.payment.verify']}
+        assurance="aal2"
+        cashierHref="/admin/cashier"
+      />,
+    );
+    expect(host.querySelector('a[href="/admin/cashier"]')?.textContent).toBe('নগদ ফি আদায়');
+    expect(host.querySelector('a[href="/finance/cashier"]')).toBeNull();
   });
   it('blocks fee demand submission during refresh and retries a denied read', async () => {
     await render(
