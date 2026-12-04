@@ -149,6 +149,8 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-school-role-creation.sql
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030008_AUTH-16_staff_role_reassignment.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-role-reassignment.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612030009_AUTH-17_custom_staff_workspace.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-custom-staff-workspace.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
                 fi
