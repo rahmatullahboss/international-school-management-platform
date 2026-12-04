@@ -62,6 +62,15 @@ describe('production database backup guardrails', () => {
     expect(() =>
       inspectBackupConfiguration({ ...env, SCHOOL_BACKUP_BUCKET: 'public-assets' }),
     ).toThrow();
+    expect(() =>
+      inspectBackupConfiguration({ ...env, SCHOOL_BACKUP_BUCKET: 'school-public-assets' }),
+    ).toThrow();
+    expect(() =>
+      inspectBackupConfiguration({
+        ...env,
+        SCHOOL_BACKUP_BUCKET: 'school-management-private-backups-copy',
+      }),
+    ).toThrow();
   });
 
   it('rejects world-readable credential files and non-32-byte encryption keys', () => {
