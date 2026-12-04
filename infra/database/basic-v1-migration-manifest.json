@@ -201,6 +201,12 @@
       "id": "202612030009_AUTH-17_custom_staff_workspace",
       "stream": "AUTH-17",
       "path": "infra/database/post-integration-migrations/202612030009_AUTH-17_custom_staff_workspace.sql"
+    },
+    {
+      "order": 34,
+      "id": "202612030010_AUTH-18_personal_staff_permissions",
+      "stream": "AUTH-18",
+      "path": "infra/database/post-integration-migrations/202612030010_AUTH-18_personal_staff_permissions.sql"
     }
   ]
 }
