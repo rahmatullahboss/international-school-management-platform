@@ -1,6 +1,6 @@
 # ADR-008: Persistent client navigation and data continuity
 
-- **Status:** Accepted for UX continuity v1
+- **Status:** Accepted; updated 2026-12-04 by owner decision. `DESIGN.md` Experience quality policy is authoritative.
 - **Date:** 2026-07-30
 - **Decision owners:** Platform experience and integration
 - **Related gate:** `GATE-UX-CONTINUITY-V1`
@@ -22,7 +22,7 @@ Keep React 19 and Vite. Introduce an application-owned client navigation control
 - uses the History API and handles `popstate`;
 - preloads role bundles on pointer intent, focus and suitable idle time;
 - commits route state only when the target role bundle is ready;
-- keeps the current screen mounted while preparation runs;
+- keeps the authorized shell mounted while preparation runs; old interactive task forms must not be usable under a different route or identity;
 - reports progress through a non-blocking visual line and polite status region;
 - uses the View Transition API when available and motion is permitted;
 - moves focus to the new task heading after route completion.
@@ -32,14 +32,14 @@ Keep React 19 and Vite. Introduce an application-owned client navigation control
 - In-app navigation must not replace the whole interface with a loading page.
 - Initial direct navigation to an unloaded role may use a skeleton that occupies the final shell layout.
 - Same-role navigation is synchronous after the role bundle is loaded.
-- Background refresh never removes last successful authorized data.
+- Background refresh retains last successful data only within the same verified identity, tenant, permission and record scope; denial, expiry or identity change removes it.
 - Localized skeletons are allowed only when a task region has no safe cached or previous data.
 
 ### Data layer
 
 The current synthetic pilot remains dependency-light. A query library is not added solely to mask static data.
 
-When permission-aware Worker APIs are connected, the implementation should use a governed stale-while-revalidate cache contract. TanStack Query is the preferred candidate because it explicitly distinguishes initial pending from background fetching, supports cached/previous data, prefetch, cancellation and optimistic updates. Adoption requires a separate review of query-key tenant isolation, bundle budget, offline replay and mutation safety.
+When permission-aware Worker APIs are connected, the implementation should use a governed stale-while-revalidate cache contract. TanStack Query is the preferred candidate because it explicitly distinguishes initial pending from background fetching, supports cached/previous data, prefetch, cancellation and optimistic updates. Adoption requires a separate review of query-key tenant and principal isolation, observed interaction quality, offline replay and mutation safety.
 
 ## Alternatives considered
 
@@ -80,5 +80,5 @@ Rejected for in-app transitions because it destroys context, produces a perceive
 
 - Browser tests cover no-reload navigation, active route changes, back/forward, intent prefetch and native-link exemptions.
 - Accessibility checks cover focus restoration, status announcements and reduced motion.
-- Build budgets verify that route continuity does not regress constrained-device delivery.
+- Validate real built-browser workflows under representative device/network conditions; investigate traces and regressions. No fixed size or timing UX budget; verify required build assets and route integrity.
 - Cloudflare smoke tests verify deep links and the live SPA fallback.

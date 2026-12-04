@@ -43,4 +43,3 @@ export function schoolInvitationLink(token: string, publicOrigin: string): strin
   // The acceptance UI must strip it immediately and redeem via a protected POST.
   return new URL(`/invite#token=${token}`, origin).href;
 }
-

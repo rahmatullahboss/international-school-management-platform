@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@school/documents-experience": "*",
-    "react": "^19.0.0"
+    "react": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0"

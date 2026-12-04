@@ -2,7 +2,7 @@
 
 ## Scope
 
-This milestone completes the installable web application shell, explicit low-bandwidth operation, approved offline-draft handling, privacy-safe telemetry, performance budgets, mobile/RTL/accessibility/browser evidence and operational recovery guidance for the administration, teacher, guardian and student experiences.
+This milestone completes the installable web application shell, explicit low-bandwidth operation, approved offline-draft handling, privacy-safe telemetry, interaction quality, mobile/RTL/accessibility/browser evidence and operational recovery guidance for the administration, teacher, guardian and student experiences.
 
 The PWA is a recovery and continuity layer. It does not authorize sensitive or final workflows to run offline.
 
@@ -21,7 +21,7 @@ The PWA is a recovery and continuity layer. It does not authorize sensitive or f
 - **Audience:** school operators, teachers, guardians and students using shared or personal desktops, tablets and phones across intermittent or expensive networks.
 - **Job:** understand connectivity, choose low-bandwidth mode, continue only approved drafts, see pending-device state, recover safely and install/update the application without losing work.
 - **Primary action:** sync or finish pending approved drafts before refresh, sign-out or update activation.
-- **Constraints:** tenant/principal scope, idempotency, bounded local payloads, seven-day expiry, no restricted or financial content, no sensitive-route caching, RTL, keyboard use, reduced motion, narrow screens and measurable bundle limits.
+- **Constraints:** tenant/principal scope, idempotency, bounded local payloads, seven-day expiry, no restricted or financial content, no sensitive-route caching, RTL, keyboard use, reduced motion, narrow screens and measured real-world interaction quality.
 - **Memorable moment:** a user can lose connectivity, retain an explicitly approved draft, see exactly what remains on the device and replay it once without exposing secrets or duplicating the server action.
 
 ## Offline contract
@@ -46,18 +46,9 @@ An installed update is announced but never forced while drafts may remain pendin
 
 Low-bandwidth mode disables optional media, route prefetch and background polling, prefers text summaries and limits normal list pages to 20 records. Privacy-safe telemetry accepts only named operational events, route templates and allowlisted attributes; concrete record URLs, names, email addresses, phone-like values, identifiers, payloads and secrets are rejected. The local buffer is bounded and records dropped-event evidence.
 
-## Performance budget
+## Experience quality policy (updated 2026-12-04)
 
-The production build gate enforces:
-
-- initial platform-web JavaScript: at most 250,000 bytes;
-- initial platform-web CSS: at most 50,000 bytes;
-- required manifest, offline page, service worker and icons in build output;
-- first contentful paint target: 2,500 ms;
-- interaction latency target: 200 ms;
-- low-bandwidth list size: 20 records.
-
-Implementation checkpoint output was 201,022 bytes of JavaScript and 4,054 bytes of CSS with no violations.
+Follow the current owner-approved policy in `DESIGN.md`: validate real user journeys and required PWA/build artifacts, not fixed asset size or arbitrary latency budgets. Security and offline queue limits remain mandatory. Earlier numerical UX gates are retired.
 
 ## Implementation checkpoint
 
@@ -68,7 +59,7 @@ Implementation checkpoint output was 201,022 bytes of JavaScript and 4,054 bytes
 - Tenant/principal-scoped offline draft storage and idempotent replay.
 - Expiry, attempt, count, classification, payload-size and forbidden-field controls.
 - Privacy-safe bounded telemetry.
-- CI-enforced production bundle and PWA-asset budget.
+- Required production build and PWA-asset integrity verification (historical fixed size policy superseded).
 - Mobile RTL, keyboard, reduced-motion and overflow browser evidence.
 - PWA/offline/low-bandwidth operational support runbook.
 

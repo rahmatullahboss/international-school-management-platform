@@ -26,6 +26,14 @@ Success means each principal persona can complete the full daily job through per
 
 The product combines relationship-aware student and guardian access, finance-grade immutable accounting, international country/curriculum configuration, open integration and migration tooling, and stricter controls for sensitive student-support records. Reporting is evidence-led: metrics must define their meaning, scope, timestamp and drill-down path rather than appearing as disconnected dashboard numbers.
 
+## Experience acceptance (owner decision, 2026-12-04)
+
+The canonical experience quality policy in `DESIGN.md` governs all new work and supersedes fixed UI asset-size and arbitrary latency targets. Optimize actual interaction continuity, clarity, task completion, accessibility and reliability across devices and network conditions. No KB/byte or fixed timing UX release gate. Preserve security, data integrity, business workflows and required build integrity checks.
+
+## Release priority (owner decision, 2026-12-04)
+
+Management-first: complete Admin, Cashier, Admissions, Finance and authorized school operations before separate Guardian, Student and Teacher portal redesign. Follow `docs/execution/2026-12-04-management-first-release-plan.md` for acceptance and release order. Existing non-management functionality and security remain intact.
+
 ## Operating Context
 
 - Administration uses dense forms, tables, filters, exception queues, print/export and approval workflows.

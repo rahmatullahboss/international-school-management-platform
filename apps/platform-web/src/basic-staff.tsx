@@ -1,4 +1,6 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
+import { BasicStaffAccess } from './basic-staff-access';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff';
 type State = {
@@ -13,22 +15,34 @@ type State = {
     joinedOn: string;
     linked: boolean;
     version: number;
+    roleId?: string | null;
+    loginStatus?: string;
   }[];
   identities: { id: string; email: string; role: string }[];
 };
-export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2' }): ReactElement {
+export function BasicStaff({
+  assurance = 'aal2',
+  canManageRoles = false,
+}: {
+  assurance?: 'aal1' | 'aal2';
+  canManageRoles?: boolean;
+}): ReactElement {
   const [staffQuery, setStaffQuery] = useState('');
   const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
   const [selected, setSelected] = useState('');
   const current = data?.staff.find((s) => s.id === selected);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const pending = useRef<{ body: string; key: string } | undefined>(undefined);
   const active = useRef(false);
   useEffect(() => {
     const c = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
         const v = await readBasicJson<State>(r);
@@ -38,8 +52,11 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
       .catch((e: unknown) => {
         if (!c.signal.aborted) {
           setData(undefined);
-          setError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
+          setReadError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [revision]);
@@ -81,9 +98,34 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
       setBusy(false);
     }
   }
+  function submitReactivation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      assurance !== 'aal2' ||
+      !canManageRoles ||
+      loading ||
+      busy ||
+      pending.current ||
+      !current?.linked ||
+      current.status !== 'active' ||
+      current.loginStatus !== 'suspended'
+    )
+      return;
+    const reason = new FormData(event.currentTarget).get('reason');
+    if (typeof reason !== 'string' || reason.trim().length < 3) return;
+    if (!window.confirm('স্থগিত কর্মচারীর লগইন পুনরায় চালু করবেন? আগের সেশন ফিরবে না।')) return;
+    void save(
+      JSON.stringify({
+        action: 'reactivate-login',
+        staffId: current.id,
+        version: current.version,
+        reason: reason.trim(),
+      }),
+    );
+  }
   function submit(e: FormEvent<HTMLFormElement>, action: string) {
     e.preventDefault();
-    if (pending.current) return;
+    if (loading || pending.current || (action !== 'create' && assurance !== 'aal2')) return;
     const values = Object.fromEntries(new FormData(e.currentTarget));
     if (
       action === 'link' &&
@@ -105,28 +147,56 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
     }
     void save(JSON.stringify({ action, ...values }));
   }
+  const visibleStaff =
+    data?.staff.filter(
+      (s) =>
+        (!staffQuery.trim() ||
+          [s.name, s.number, s.email].some((v) =>
+            v
+              .normalize('NFKC')
+              .toLocaleLowerCase()
+              .includes(staffQuery.normalize('NFKC').trim().toLocaleLowerCase()),
+          )) &&
+        (!staffStatus || s.status === staffStatus),
+    ) ?? [];
   return (
-    <section className="operator-register">
+    <section className="operator-register" aria-label="শিক্ষক ও কর্মচারী">
       <h2>শিক্ষক ও কর্মচারী</h2>
       <p>
         নতুন কর্মচারীর প্রোফাইল তৈরি করুন। পরিচয় প্রদানকারীর অনুমোদিত, একই স্কুলের অ্যাকাউন্ট
         আলাদাভাবে সংযুক্ত করুন। এতে নতুন লগইন বা ভূমিকা তৈরি হয় না।
       </p>
-      <p><a href="/admin/invitations">কর্মচারী যোগ ও লগইন আমন্ত্রণ</a></p>
-      {assurance === 'aal1' && <p>লগইন সংযোগ, সংশোধন ও চাকরির অবস্থা পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা চালু করুন</a>।</p>}
+      <p>
+        <a href="/admin/invitations">কর্মচারী যোগ ও লগইন আমন্ত্রণ</a>
+      </p>
+      {assurance === 'aal1' && (
+        <p>
+          লগইন সংযোগ, সংশোধন ও চাকরির অবস্থা পরিবর্তনের জন্য{' '}
+          <a href="/account-security">অতিরিক্ত নিরাপত্তা চালু করুন</a>।
+        </p>
+      )}
       <button
         type="button"
-        disabled={busy || !!pending.current}
+        disabled={loading || busy || !!pending.current}
         onClick={() => setRevision((x) => x + 1)}
       >
         রিফ্রেশ
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={loading || busy || !!pending.current ? undefined : () => setRevision((x) => x + 1)}
+      />
       {data ? (
         <>
           <div className="management-student-actions">
             <label>
               নাম, কর্মচারী নম্বর বা ইমেইল
-              <input value={staffQuery} onChange={(e) => setStaffQuery(e.target.value)} />
+              <input
+                type="search"
+                value={staffQuery}
+                onChange={(e) => setStaffQuery(e.target.value)}
+              />
             </label>
             <label>
               চাকরির অবস্থা
@@ -142,7 +212,7 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
           <details>
             <summary>+ নতুন কর্মচারী</summary>{' '}
             <form onSubmit={(e) => submit(e, 'create')}>
-              <fieldset disabled={busy || !!pending.current}>
+              <fieldset disabled={loading || busy || !!pending.current}>
                 <legend>নতুন কর্মচারী</legend>
                 <label>
                   কর্মচারী নম্বর
@@ -170,63 +240,69 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
               </fieldset>
             </form>
           </details>
-          {assurance === 'aal2' && <details>
-            <summary>লগইন সংযোগ</summary>{' '}
-            <form onSubmit={(e) => submit(e, 'link')}>
-              <fieldset disabled={busy || !!pending.current || !data.identities.length}>
-                <legend>অনুমোদিত লগইন সংযোগ</legend>
-                <label>
-                  কর্মচারী
-                  <select name="staffId" required>
-                    <option value="">নির্বাচন করুন</option>
-                    {data.staff
-                      .filter((s) => !s.linked && s.status === 'active')
-                      .map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} · {s.email}
+          {assurance === 'aal2' && (
+            <details>
+              <summary>লগইন সংযোগ</summary>{' '}
+              <form onSubmit={(e) => submit(e, 'link')}>
+                <fieldset
+                  disabled={loading || busy || !!pending.current || !data.identities.length}
+                >
+                  <legend>অনুমোদিত লগইন সংযোগ</legend>
+                  <label>
+                    কর্মচারী
+                    <select name="staffId" required>
+                      <option value="">নির্বাচন করুন</option>
+                      {data.staff
+                        .filter((s) => !s.linked && s.status === 'active')
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} · {s.email}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    বিদ্যমান পরিচয়
+                    <select name="accountId" required>
+                      <option value="">নির্বাচন করুন</option>
+                      {data.identities.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.email} · {i.role}
                         </option>
                       ))}
-                  </select>
-                </label>
-                <label>
-                  বিদ্যমান পরিচয়
-                  <select name="accountId" required>
-                    <option value="">নির্বাচন করুন</option>
-                    {data.identities.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.email} · {i.role}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="submit">সংযোগ করুন</button>
-              </fieldset>
-            </form>
-          </details>}
-          <div className="operator-register__table">
-            {' '}
-            <table>
-              <thead>
-                <tr>
-                  <th>নম্বর</th>
-                  <th>নাম</th>
-                  <th>ইমেইল</th>
-                  <th>অবস্থা</th>
-                  <th>লগইন</th>
-                  <th>পরিবর্তন</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.staff
-                  .filter(
-                    (s) =>
-                      (!staffQuery.trim() ||
-                        [s.name, s.number, s.email].some((v) =>
-                          v.toLocaleLowerCase().includes(staffQuery.trim().toLocaleLowerCase()),
-                        )) &&
-                      (!staffStatus || s.status === staffStatus),
-                  )
-                  .map((s) => (
+                    </select>
+                  </label>
+                  <button type="submit">সংযোগ করুন</button>
+                </fieldset>
+              </form>
+            </details>
+          )}
+          <p role="status">
+            {visibleStaff.length
+              ? visibleStaff.length.toLocaleString('bn-BD') + ' জন কর্মচারী পাওয়া গেছে'
+              : 'কোনো কর্মচারী পাওয়া যায়নি।'}
+          </p>
+          {visibleStaff.length ? (
+            <div
+              className="operator-register__table"
+              role="region"
+              aria-label="কর্মচারী তালিকা"
+              tabIndex={0}
+            >
+              {' '}
+              <table aria-label="কর্মচারী তালিকা">
+                <thead>
+                  <tr>
+                    <th>নম্বর</th>
+                    <th>নাম</th>
+                    <th>ইমেইল</th>
+                    <th>অবস্থা</th>
+                    <th>লগইন</th>
+                    <th>পরিবর্তন</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleStaff.map((s) => (
                     <tr key={s.id}>
                       <td>{s.number}</td>
                       <td>{s.name}</td>
@@ -243,7 +319,13 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
                       <td>
                         <button
                           type="button"
-                          disabled={assurance !== 'aal2' || busy || !!pending.current || s.status === 'ended'}
+                          disabled={
+                            assurance !== 'aal2' ||
+                            loading ||
+                            busy ||
+                            !!pending.current ||
+                            s.status === 'ended'
+                          }
                           onClick={() => setSelected(s.id)}
                         >
                           সংশোধন
@@ -251,12 +333,13 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
                       </td>
                     </tr>
                   ))}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           {assurance === 'aal2' && current && current.status !== 'ended' ? (
             <form key={current.id + ':' + current.version} onSubmit={(e) => submit(e, 'update')}>
-              <fieldset disabled={busy || !!pending.current}>
+              <fieldset disabled={loading || busy || !!pending.current}>
                 <legend>কর্মচারী সংশোধন — {current.number}</legend>
                 <label>
                   নাম
@@ -293,6 +376,38 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
                 </button>
               </fieldset>
             </form>
+          ) : null}
+          {assurance === 'aal2' &&
+          canManageRoles &&
+          current?.linked &&
+          current.status === 'active' &&
+          current.loginStatus === 'suspended' ? (
+            <form
+              key={'reactivate:' + current.id + ':' + current.version}
+              onSubmit={submitReactivation}
+            >
+              <fieldset disabled={loading || busy || !!pending.current}>
+                <legend>স্থগিত লগইন পুনরায় চালু — {current.number}</legend>
+                <p>কর্মচারীর প্রোফাইল সক্রিয় থাকলেও লগইন আলাদাভাবে অনুমোদন করতে হবে।</p>
+                <label>
+                  অনুমোদনের কারণ
+                  <input name="reason" minLength={3} maxLength={500} required />
+                </label>
+                <button type="submit">লগইন পুনরায় চালু</button>
+              </fieldset>
+            </form>
+          ) : null}
+          {assurance === 'aal2' &&
+          canManageRoles &&
+          current?.linked &&
+          current.roleId &&
+          current.status === 'active' ? (
+            <BasicStaffAccess
+              key={current.id + ':' + current.version}
+              staff={current}
+              disabled={loading || busy || !!pending.current}
+              onMutation={(payload) => void save(JSON.stringify(payload))}
+            />
           ) : null}
         </>
       ) : null}

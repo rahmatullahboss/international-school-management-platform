@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import {
   useEffect,
@@ -23,7 +24,8 @@ type Action =
   | 'teacher'
   | 'policy'
   | 'policy-select'
-  | 'permission';
+  | 'permission'
+  | 'role-create';
 type Option = { id: string; name: string };
 type Setup = {
   ok: true;
@@ -86,7 +88,12 @@ function Choice({
   return (
     <label>
       {label}
-      <select name={name} required defaultValue={autoSelect ? singleChoice(items) : ""} key={autoSelect ? singleChoice(items) : name}>
+      <select
+        name={name}
+        required
+        defaultValue={autoSelect ? singleChoice(items) : ''}
+        key={autoSelect ? singleChoice(items) : name}
+      >
         <option value="">নির্বাচন করুন</option>
         {items.map((o) => (
           <option key={o.id} value={o.id}>
@@ -97,21 +104,48 @@ function Choice({
     </label>
   );
 }
-function CodeName({ nameLabel = 'নাম', defaults }: { nameLabel?: string; defaults?: {code:string;name:string} | undefined }): ReactElement {
+function CodeName({
+  nameLabel = 'নাম',
+  defaults,
+}: {
+  nameLabel?: string;
+  defaults?: { code: string; name: string } | undefined;
+}): ReactElement {
   return (
     <>
       <label>
         কোড
-        <input name="code" key={defaults?.code ?? "custom-code"} defaultValue={defaults?.code ?? ""} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}" />
+        <input
+          name="code"
+          key={defaults?.code ?? 'custom-code'}
+          defaultValue={defaults?.code ?? ''}
+          required
+          maxLength={40}
+          pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}"
+        />
       </label>
       <label>
         {nameLabel}
-        <input name="name" key={defaults?.name ?? "custom-name"} defaultValue={defaults?.name ?? ""} required maxLength={160} />
+        <input
+          name="name"
+          key={defaults?.name ?? 'custom-name'}
+          defaultValue={defaults?.name ?? ''}
+          required
+          maxLength={160}
+        />
       </label>
     </>
   );
 }
-function Dates({ today, end = true, endsOn = '' }: { today: string; end?: boolean; endsOn?: string }): ReactElement {
+function Dates({
+  today,
+  end = true,
+  endsOn = '',
+}: {
+  today: string;
+  end?: boolean;
+  endsOn?: string;
+}): ReactElement {
   return (
     <>
       <label>
@@ -127,17 +161,54 @@ function Dates({ today, end = true, endsOn = '' }: { today: string; end?: boolea
     </>
   );
 }
-function CoursePreset({first}: {first:boolean}): ReactElement {
-  const [code,setCode]=useState(first?'BN':'');
-  const [name,setName]=useState(first?'বাংলা':'');
-  return <>
-    <label>বিষয়ের প্রস্তাবিত তালিকা<select value="" onChange={e=>{
-      const item=subjectPresets.find(p=>p.code===e.target.value);
-      if(item){setCode(item.code);setName(item.name);}
-    }}><option value="">বিষয় নির্বাচন করুন / নিজে লিখুন</option>{subjectPresets.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
-    <label>কোড<input name="code" value={code} onChange={e=>setCode(e.target.value)} required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}"/></label>
-    <label>বিষয়ের নাম<input name="name" value={name} onChange={e=>setName(e.target.value)} required maxLength={160}/></label>
-  </>;
+function CoursePreset({ first }: { first: boolean }): ReactElement {
+  const [code, setCode] = useState(first ? 'BN' : '');
+  const [name, setName] = useState(first ? 'বাংলা' : '');
+  return (
+    <>
+      <label>
+        বিষয়ের প্রস্তাবিত তালিকা
+        <select
+          value=""
+          onChange={(e) => {
+            const item = subjectPresets.find((p) => p.code === e.target.value);
+            if (item) {
+              setCode(item.code);
+              setName(item.name);
+            }
+          }}
+        >
+          <option value="">বিষয় নির্বাচন করুন / নিজে লিখুন</option>
+          {subjectPresets.map((p) => (
+            <option key={p.code} value={p.code}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        কোড
+        <input
+          name="code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          required
+          maxLength={40}
+          pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}"
+        />
+      </label>
+      <label>
+        বিষয়ের নাম
+        <input
+          name="name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          maxLength={160}
+        />
+      </label>
+    </>
+  );
 }
 function GradeChoice({ programs }: { programs: Setup['programs'] }): ReactElement {
   return (
@@ -205,12 +276,16 @@ export function BasicSchoolSetup(): ReactElement {
   const [data, setData] = useState<Setup>();
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
   const [pending, setPending] = useState(false);
   const [roleId, setRoleId] = useState('');
   const inFlight = useRef(false);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   useEffect(() => {
     const ctrl = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: ctrl.signal })
       .then(async (r) => {
         const v = await readBasicJson<Setup & { reason?: string }>(r);
@@ -223,8 +298,11 @@ export function BasicSchoolSetup(): ReactElement {
       .catch((e: unknown) => {
         if (!ctrl.signal.aborted) {
           setData(undefined);
-          setMessage(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
+          setReadError(e instanceof Error ? e.message : 'তথ্য পাওয়া যায়নি।');
         }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
   }, [revision]);
@@ -264,9 +342,9 @@ export function BasicSchoolSetup(): ReactElement {
     }
   }
   const send = (action: Action, payload: Record<string, unknown>) =>
-    void execute(JSON.stringify({ action, ...payload }));
-  const defaults = data ? schoolSetupDefaults(data.date,data.years,data.terms.length) : undefined;
-  const disabled = pending || !!retry.current;
+    !loading && void execute(JSON.stringify({ action, ...payload }));
+  const defaults = data ? schoolSetupDefaults(data.date, data.years, data.terms.length) : undefined;
+  const disabled = loading || pending || !!retry.current;
   const sharedDisabled = disabled || !data?.singleCampus;
   const role = data?.roles.find((r) => r.id === roleId);
   const form = (title: string, action: Action, children: ReactNode, shared = true) => (
@@ -288,6 +366,11 @@ export function BasicSchoolSetup(): ReactElement {
       <button type="button" disabled={disabled} onClick={() => setRevision((x) => x + 1)}>
         রিফ্রেশ
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={pending || !!retry.current ? undefined : () => setRevision((x) => x + 1)}
+      />
       {data ? (
         <>
           <p>
@@ -384,7 +467,10 @@ export function BasicSchoolSetup(): ReactElement {
                     'year',
                     <>
                       <CodeName defaults={defaults?.year} />
-                      <Dates today={defaults?.year?.startsOn ?? data.date} endsOn={defaults?.year?.endsOn ?? ''} />
+                      <Dates
+                        today={defaults?.year?.startsOn ?? data.date}
+                        endsOn={defaults?.year?.endsOn ?? ''}
+                      />
                     </>,
                   )}
                   {form(
@@ -393,7 +479,10 @@ export function BasicSchoolSetup(): ReactElement {
                     <>
                       <Choice name="yearId" label="শিক্ষাবর্ষ" items={data.years} autoSelect />
                       <CodeName defaults={defaults?.term} />
-                      <Dates today={defaults?.term?.startsOn ?? data.date} endsOn={defaults?.term?.endsOn ?? ''} />
+                      <Dates
+                        today={defaults?.term?.startsOn ?? data.date}
+                        endsOn={defaults?.term?.endsOn ?? ''}
+                      />
                       <label>
                         ক্রম
                         <input
@@ -411,7 +500,9 @@ export function BasicSchoolSetup(): ReactElement {
                     'পাঠ্যক্রম',
                     'curriculum',
                     <>
-                      <CodeName defaults={data.curricula.length === 0 ? defaults?.curriculum : undefined} />
+                      <CodeName
+                        defaults={data.curricula.length === 0 ? defaults?.curriculum : undefined}
+                      />
                       <Dates today={data.date} end={false} />
                     </>,
                   )}
@@ -419,11 +510,25 @@ export function BasicSchoolSetup(): ReactElement {
                     'প্রোগ্রাম ও শ্রেণি',
                     'program',
                     <>
-                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} autoSelect />
-                      <CodeName defaults={data.programs.length === 0 ? defaults?.program : undefined} />
+                      <Choice
+                        name="curriculumId"
+                        label="পাঠ্যক্রম"
+                        items={data.curricula}
+                        autoSelect
+                      />
+                      <CodeName
+                        defaults={data.programs.length === 0 ? defaults?.program : undefined}
+                      />
                       <label>
                         শ্রেণিগুলো (কমা দিয়ে লিখুন)
-                        <input name="grades" key={data.programs.length === 0 ? "preset" : "custom"} defaultValue={data.programs.length === 0 ? defaults?.program.grades : ""} placeholder="6, 7, 8" maxLength={819} required />
+                        <input
+                          name="grades"
+                          key={data.programs.length === 0 ? 'preset' : 'custom'}
+                          defaultValue={data.programs.length === 0 ? defaults?.program.grades : ''}
+                          placeholder="6, 7, 8"
+                          maxLength={819}
+                          required
+                        />
                       </label>
                     </>,
                   )}
@@ -431,7 +536,12 @@ export function BasicSchoolSetup(): ReactElement {
                     'বিষয়',
                     'course',
                     <>
-                      <Choice name="curriculumId" label="পাঠ্যক্রম" items={data.curricula} autoSelect />
+                      <Choice
+                        name="curriculumId"
+                        label="পাঠ্যক্রম"
+                        items={data.curricula}
+                        autoSelect
+                      />
                       <CoursePreset key={data.courses.length} first={data.courses.length === 0} />
                     </>,
                   )}
@@ -556,7 +666,10 @@ export function BasicSchoolSetup(): ReactElement {
                     'নতুন দৈনিক হাজিরা নীতি তৈরি',
                     'policy',
                     <>
-                      <CodeName nameLabel="সংস্করণ" defaults={data.policies.length === 0 ? defaults?.policy : undefined} />
+                      <CodeName
+                        nameLabel="সংস্করণ"
+                        defaults={data.policies.length === 0 ? defaults?.policy : undefined}
+                      />
                       <p>উপস্থিত, অনুপস্থিত ও ছুটি — এই তিনটি দৈনিক চিহ্ন থাকবে।</p>
                     </>,
                   )}
@@ -617,7 +730,57 @@ export function BasicSchoolSetup(): ReactElement {
               </details>
             </>
           ) : null}
-          {!data.canRoles && data.canSetup ? <p>ভূমিকা ও অনুমতি পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা</a> চালু করে পুনরায় লগইন করুন।</p> : null}
+          {!data.canRoles && data.canSetup ? (
+            <p>
+              ভূমিকা ও অনুমতি পরিবর্তনের জন্য <a href="/account-security">অতিরিক্ত নিরাপত্তা</a>{' '}
+              চালু করে পুনরায় লগইন করুন।
+            </p>
+          ) : null}
+          {data.canRoles ? (
+            <details className="management-settings-group">
+              <summary>নতুন দায়িত্ব ও Permission Preset</summary>
+              <div className="management-settings-body">
+                <p>
+                  নতুন দায়িত্ব তৈরি করলে কারও লগইন বা অনুমতি স্বয়ংক্রিয়ভাবে বদলাবে না। নিচের অনুমতি
+                  তালিকা থেকে পরে পরিবর্তন করতে পারবেন।
+                </p>
+                {form(
+                  'নিজস্ব দায়িত্ব তৈরি',
+                  'role-create',
+                  <>
+                    <label>
+                      Role Code (custom- দিয়ে শুরু)
+                      <input
+                        name="code"
+                        required
+                        maxLength={39}
+                        pattern="custom-[a-z0-9][a-z0-9-]{0,31}"
+                        placeholder="custom-principal"
+                      />
+                    </label>
+                    <label>
+                      দায়িত্বের নাম
+                      <input
+                        name="name"
+                        required
+                        maxLength={160}
+                        placeholder="Principal / HR Manager"
+                      />
+                    </label>
+                    <label>
+                      প্রাথমিক Permission Preset
+                      <select name="preset" defaultValue="blank" required>
+                        <option value="blank">ফাঁকা — নিজে নির্বাচন করব</option>
+                        <option value="principal">Principal</option>
+                        <option value="manager">Manager</option>
+                        <option value="hr">HR</option>
+                      </select>
+                    </label>
+                  </>,
+                )}
+              </div>
+            </details>
+          ) : null}
           {data.canRoles ? (
             <details className="management-settings-group">
               <summary>কাজের অনুমতি</summary>

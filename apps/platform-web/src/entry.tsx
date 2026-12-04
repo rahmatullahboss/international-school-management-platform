@@ -230,9 +230,9 @@ async function bootstrapProduction(): Promise<void> {
     mountProductionGate('denied', workspace);
     return;
   }
-  if (['admin', 'teacher', 'admissions', 'finance'].includes(workspace.role)) {
+  if (['admin', 'teacher', 'admissions', 'finance', 'staff'].includes(workspace.role)) {
     const basic = await import('./production-basic-portal');
-    if (basic.isBasicProductionPath(workspace, normalizedPath)) {
+    if (basic.canUseManagementShell(workspace, normalizedPath)) {
       basic.mountProductionBasicPortal(workspace, normalizedPath);
       return;
     }
@@ -244,6 +244,12 @@ async function bootstrapProduction(): Promise<void> {
   ) {
     const { mountProductionOperatorPortal } = await import('./production-operator-portal');
     mountProductionOperatorPortal(workspace, normalizedPath);
+    return;
+  }
+  if (workspace.role === 'staff') {
+    // Unknown staff routes must fail closed inside the capability-scoped management shell.
+    const { mountProductionBasicPortal } = await import('./production-basic-portal');
+    mountProductionBasicPortal(workspace, normalizedPath);
     return;
   }
   installHomeNavigationHandler();

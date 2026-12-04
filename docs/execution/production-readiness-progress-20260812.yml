@@ -185,9 +185,10 @@ active_workstream:
       owner/security acceptance and explicit production authorization. Do not fabricate or substitute
       repository-only evidence for external production-depth proof.
 
-performance_budget:
-  initial_javascript_bytes: 250000
-  total_javascript_bytes: 425000
+experience_quality_policy:
+  authority: DESIGN.md
+  fixed_numeric_ux_gates: retired
+  acceptance: observed_user_journeys_and_build_integrity
 
 dependabot:
   config_path: .github/dependabot.yml

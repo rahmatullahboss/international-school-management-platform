@@ -50,7 +50,7 @@ const adminWorkspace: ProductionWorkspaceFixture = {
   role: 'admin',
   path: '/admin',
   assurance: 'aal2',
-  expiresAt: '2026-08-20T08:00:00Z',
+  expiresAt: '2099-01-01T00:00:00Z',
   capabilities: ['sis.people.read'],
 };
 
@@ -212,7 +212,7 @@ describe('production entry bootstrap', () => {
     expect(gatewayMocks.mountProductionGate).toHaveBeenCalledWith('denied', adminWorkspace);
   });
 
-  it('mounts an authorized specialist workspace without loading the principal application', async () => {
+  it('preserves the legacy specialist denial path when the route is not permitted', async () => {
     const financeWorkspace: ProductionWorkspaceFixture = {
       ...adminWorkspace,
       role: 'finance',
@@ -234,6 +234,22 @@ describe('production entry bootstrap', () => {
       ),
     );
     expect(gatewayMocks.mountProductionGate).not.toHaveBeenCalled();
+  });
+
+  it('mounts a permitted specialist route through the persistent management shell', async () => {
+    const workspace: ProductionWorkspaceFixture = {
+      ...adminWorkspace,
+      role: 'finance',
+      path: '/finance',
+      capabilities: ['finance.invoice.read'],
+    };
+    installBrowser('/finance/invoices');
+    gatewayMocks.isProductionWebHost.mockReturnValue(true);
+    gatewayMocks.resolveProductionWorkspace.mockResolvedValue({ state: 'current', workspace });
+    await importEntry();
+    await vi.waitFor(() => expect(rootMocks.render).toHaveBeenCalledOnce());
+    expect(renderedHtml()).toContain('ফি ও ইনভয়েস');
+    expect(operatorMocks.mountProductionOperatorPortal).not.toHaveBeenCalled();
   });
 
   it('loads an authorized principal workspace and installs home navigation', async () => {

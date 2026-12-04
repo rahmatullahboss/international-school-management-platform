@@ -162,6 +162,7 @@ describe('production workspace resolution', () => {
       'admissions',
       'finance',
       'support',
+      'staff',
     ] as const) {
       const scopedWorkspace: ProductionWorkspace = { ...workspace, role, path: `/${role}` };
       vi.stubGlobal(
@@ -229,7 +230,10 @@ describe('login readiness deadline', () => {
   afterEach(() => vi.useRealTimers());
 
   it('keeps native signup available after the 10-second deadline once ready', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ schemaVersion: 1, ready: true })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ schemaVersion: 1, ready: true })),
+    );
     const result = vi.fn();
     const cleanup = startLoginReadinessCheck(result);
     await vi.advanceTimersByTimeAsync(0);
@@ -240,7 +244,10 @@ describe('login readiness deadline', () => {
   });
 
   it('fails closed only if the request is still pending at the deadline', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    );
     const result = vi.fn();
     const cleanup = startLoginReadinessCheck(result);
     await vi.advanceTimersByTimeAsync(10000);
@@ -250,7 +257,15 @@ describe('login readiness deadline', () => {
 
   it('ignores a cancelled request when a new readiness check starts', async () => {
     let resolve!: (response: Response) => void;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((done) => { resolve = done; })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((done) => {
+            resolve = done;
+          }),
+      ),
+    );
     const result = vi.fn();
     const cleanup = startLoginReadinessCheck(result);
     cleanup();

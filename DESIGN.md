@@ -90,6 +90,27 @@ This document records the implemented Wave 2 baseline rather than declaring a fi
 - Responsive, RTL-aware tables and workflows designed for keyboard, touch and weak networks.
 - Permission, publication, lock, assurance, offline and recovery states are explicit in text and semantics.
 
+## Experience quality policy — owner-approved 2026-12-04
+
+This is the current product and engineering authority for all web and mobile-browser experiences. It supersedes earlier fixed bundle, transfer, gzip, aggregate asset and arbitrary latency budgets, including all historical release checklists and handoffs. Do not add, enforce, report violations against, or block releases on numeric UX size/time targets. Diagnose real user friction instead. Security limits, authorization, offline safety, correctness and accessibility remain mandatory.
+
+- Preserve one persistent, responsive shell with clear active navigation, compact searchable groups, keyboard access, and stable scroll/focus; internal permitted links use client navigation, while native links and security boundaries retain normal browser behavior.
+- Provide immediate acknowledgement of input, keep authorized same-context content during background refresh, avoid full-page loading flashes and layout jumps, and use localized placeholders only when no safe content exists. Never expose or retain old tenant/identity data or interactive stale forms across a route or session boundary.
+- Prefetch code and safe reads based on intent, connectivity and actual use; parallelize independent work, avoid waterfalls, deduplicate and cancel obsolete requests. Use existing React/Vite, shared components and scoped TanStack Query where justified. Optimize based on profiling and user journeys, not byte counts. Do not introduce unnecessary rewrites or dependencies.
+- Design for real daily school tasks: readable Bengali and English typography, responsive density, accessible semantic tables/forms, clearly distinguished primary actions, visible status and inline error recovery. Follow WCAG 2.2 AA, including focus not obscured, keyboard operation and target accessibility. Respect reduced motion; animation must never delay work.
+- Preserve existing authorized workflows, data integrity, server-confirmed financial operations, and safe unsaved-work behavior. Never fake success or relax security to improve perceived speed.
+- Verify representative cold/warm navigation, back/forward, repeated tasks, search, form entry, slow/intermittent network, low-end mobile/desktop, keyboard, permissions and failure recovery using actual built browsers. Inspect traces, long tasks, rendering, request waterfalls and Core Web Vitals as diagnostic observations only, not numeric release gates. Compare real before/after workflows, document reproducible friction and resolve regressions. Distinguish synthetic evidence from authenticated live evidence.
+- Release acceptance requires functional, security, accessibility and actual user experience evidence; no feature may be removed just to satisfy a bundle metric. Required build assets and valid route manifests must still be checked.
+
+Research references (reviewed 2026-12-04):
+
+- https://web.dev/articles/vitals — user-centric responsiveness, loading and visual stability.
+- https://react.dev/reference/react/Suspense — localized loading and avoiding unnecessary fallback.
+- https://react.dev/reference/react/startTransition — non-blocking state transitions where safe.
+- https://tanstack.com/query/latest/docs/framework/react/guides/prefetching — intent prefetch and request waterfall reduction.
+- https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults — freshness, cache and refetch behavior.
+- https://www.w3.org/TR/WCAG22/ — accessibility and interaction standards.
+
 ## Colors
 
 The palette is calm and operational: dark blue ink anchors structure, neutral paper/canvas separates layers, teal marks actions and status surfaces carry their own text colours.

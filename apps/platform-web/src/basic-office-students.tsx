@@ -1,8 +1,9 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { BasicStudentCards } from './basic-student-cards';
-import { ManagementStudentHistory } from './management-reads';
+import { ManagementStudentHistory } from './management-student-history';
 import {
   parseOfficeStudentCsv,
   officeStudentCsvHeader,
@@ -58,6 +59,7 @@ export function BasicOfficeStudents(): ReactElement {
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const inFlight = useRef(false);
@@ -76,6 +78,7 @@ export function BasicOfficeStudents(): ReactElement {
   const importReadGeneration = useRef(0);
   useEffect(() => {
     const abort = new AbortController();
+    setLoading(true);
     setLoadError('');
     void fetch(endpoint + '?' + new URLSearchParams({ search: query }).toString(), {
       credentials: 'include',
@@ -98,12 +101,15 @@ export function BasicOfficeStudents(): ReactElement {
           setList(undefined);
           setLoadError('শিক্ষার্থীর তালিকা পাওয়া যায়নি। পুনরায় চেষ্টা করুন।');
         }
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
   }, [query, revision]);
   async function register(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || loading || !list || !!correctionRetry.current) return;
     const form = event.currentTarget;
     const fd = new FormData(form);
     const body = JSON.stringify({ ...Object.fromEntries(fd), roll: Number(fd.get('roll')) });
@@ -145,7 +151,14 @@ export function BasicOfficeStudents(): ReactElement {
   }
   async function correct(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (inFlight.current || !selected) return;
+    if (inFlight.current || loading || !list || !selected || !!retry.current) return;
+    if (
+      !list.students.some((s) => s.rosterId === selected.rosterId && s.version === selected.version)
+    ) {
+      setSelected(undefined);
+      setMessage('শিক্ষার্থীর তথ্য পরিবর্তিত হয়েছে। তালিকা যাচাই করে আবার সংশোধন করুন।');
+      return;
+    }
     const fd = new FormData(event.currentTarget);
     const body = JSON.stringify({
       ...Object.fromEntries(fd),
@@ -195,7 +208,15 @@ export function BasicOfficeStudents(): ReactElement {
     }
   }
   async function importStudents(): Promise<void> {
-    if (inFlight.current || !importRows.length) return;
+    if (
+      inFlight.current ||
+      loading ||
+      !list ||
+      retry.current ||
+      correctionRetry.current ||
+      !importRows.length
+    )
+      return;
     inFlight.current = true;
     setPending(true);
     setMessage('');
@@ -267,10 +288,23 @@ export function BasicOfficeStudents(): ReactElement {
           {showCards ? 'আইডি কার্ড বন্ধ করুন' : 'আইডি কার্ড ও ছবি'}
         </button>
       </div>
-      <p role="status">{message || loadError}</p>
+      <p role="status">{message}</p>
+      <ManagementReadStatus
+        loading={loading}
+        error={loadError}
+        onRetry={
+          pending || retry.current || correctionRetry.current
+            ? undefined
+            : () => setRevision((x) => x + 1)
+        }
+      />
       <div hidden={!showRegistration}>
         <form onSubmit={(event) => void register(event)}>
-          <fieldset disabled={pending || !list || list.sections.length === 0}>
+          <fieldset
+            disabled={
+              pending || loading || !!correctionRetry.current || !list || list.sections.length === 0
+            }
+          >
             <legend>নতুন শিক্ষার্থী</legend>
             <label>
               শিক্ষার্থী নম্বর
@@ -333,7 +367,16 @@ export function BasicOfficeStudents(): ReactElement {
       {list?.sections.length === 0 ? <p>প্রথমে অনুমোদিত শ্রেণি-শাখা সেটআপ করুন।</p> : null}
       <details>
         <summary>CSV দিয়ে শিক্ষার্থী আমদানি</summary>
-        <fieldset disabled={pending || !list || list.sections.length === 0}>
+        <fieldset
+          disabled={
+            pending ||
+            loading ||
+            !!retry.current ||
+            !!correctionRetry.current ||
+            !list ||
+            list.sections.length === 0
+          }
+        >
           <label>
             আমদানির শ্রেণি-শাখা
             <select
@@ -399,7 +442,7 @@ export function BasicOfficeStudents(): ReactElement {
       {showCards && list ? <BasicStudentCards sections={list.sections} /> : null}
       {selected ? (
         <form key={selected.id + selected.version} onSubmit={(event) => void correct(event)}>
-          <fieldset disabled={pending}>
+          <fieldset disabled={pending || loading || !!retry.current}>
             <legend>তথ্য সংশোধন — {selected.studentNumber}</legend>
             <label>
               নাম
@@ -469,15 +512,29 @@ export function BasicOfficeStudents(): ReactElement {
       <form
         onSubmit={(event) => {
           event.preventDefault();
+          if (pending || retry.current || correctionRetry.current) return;
+          if (query !== search.trim()) {
+            setSelected(undefined);
+            setProfileId(undefined);
+            setList(undefined);
+            setSectionFilter('');
+          }
           setQuery(search.trim());
           setRevision((x) => x + 1);
         }}
       >
         <label>
           নাম বা শিক্ষার্থী নম্বর
-          <input value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)} />
+          <input
+            type="search"
+            value={search}
+            maxLength={120}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </label>
-        <button type="submit">খুঁজুন / রিফ্রেশ</button>
+        <button type="submit" disabled={pending || !!retry.current || !!correctionRetry.current}>
+          খুঁজুন / রিফ্রেশ
+        </button>
         <label>
           লোড করা তালিকার শ্রেণি
           <select value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)}>
@@ -503,7 +560,6 @@ export function BasicOfficeStudents(): ReactElement {
           ]}
         />
       ) : null}
-      {!list && !loadError ? <p role="status">তালিকা লোড হচ্ছে…</p> : null}
       {list && visibleStudents.length === 0 ? (
         <p role="status">কোনো শিক্ষার্থী পাওয়া যায়নি।</p>
       ) : null}
@@ -549,7 +605,7 @@ export function BasicOfficeStudents(): ReactElement {
           {profile.editable ? (
             <button
               type="button"
-              disabled={pending || !!selected}
+              disabled={pending || loading || !!selected}
               onClick={() => {
                 setSelected(profile);
                 setProfileId(undefined);
@@ -569,60 +625,62 @@ export function BasicOfficeStudents(): ReactElement {
             : ''}
         </p>
       ) : null}
-      <div
-        className="operator-register__table management-student-list"
-        tabIndex={0}
-        role="region"
-        aria-label="শিক্ষার্থী তালিকা"
-      >
-        <table role="table" aria-label="শিক্ষার্থী তালিকা">
-          <thead role="rowgroup">
-            <tr role="row">
-              {['নম্বর', 'নাম', 'শ্রেণি-শাখা', 'রোল', 'অভিভাবক', 'ফোন', 'কাজ'].map((h) => (
-                <th key={h} scope="col" role="columnheader">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody role="rowgroup">
-            {visibleStudents.map((s) => (
-              <tr key={s.rosterId} role="row">
-                <td role="cell" data-field="নম্বর">
-                  {s.studentNumber}
-                </td>
-                <td role="cell" data-field="নাম">
-                  {s.givenName} {s.familyName}
-                </td>
-                <td role="cell" data-field="শ্রেণি-শাখা">
-                  {s.section}
-                </td>
-                <td role="cell" data-field="রোল">
-                  {s.roll}
-                </td>
-                <td role="cell" data-field="অভিভাবক">
-                  {s.guardianName}
-                </td>
-                <td role="cell" data-field="ফোন">
-                  {s.phone}
-                </td>
-                <td role="cell">
-                  <button type="button" onClick={() => setProfileId(s.rosterId)}>
-                    প্রোফাইল
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pending || !!selected || !s.editable}
-                    onClick={() => setSelected(s)}
-                  >
-                    সংশোধন
-                  </button>
-                </td>
+      {list && visibleStudents.length > 0 ? (
+        <div
+          className="operator-register__table management-student-list"
+          tabIndex={0}
+          role="region"
+          aria-label="শিক্ষার্থী তালিকা"
+        >
+          <table role="table" aria-label="শিক্ষার্থী তালিকা">
+            <thead role="rowgroup">
+              <tr role="row">
+                {['নম্বর', 'নাম', 'শ্রেণি-শাখা', 'রোল', 'অভিভাবক', 'ফোন', 'কাজ'].map((h) => (
+                  <th key={h} scope="col" role="columnheader">
+                    {h}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody role="rowgroup">
+              {visibleStudents.map((s) => (
+                <tr key={s.rosterId} role="row">
+                  <td role="cell" data-field="নম্বর">
+                    {s.studentNumber}
+                  </td>
+                  <td role="cell" data-field="নাম">
+                    {s.givenName} {s.familyName}
+                  </td>
+                  <td role="cell" data-field="শ্রেণি-শাখা">
+                    {s.section}
+                  </td>
+                  <td role="cell" data-field="রোল">
+                    {s.roll}
+                  </td>
+                  <td role="cell" data-field="অভিভাবক">
+                    {s.guardianName}
+                  </td>
+                  <td role="cell" data-field="ফোন">
+                    {s.phone}
+                  </td>
+                  <td role="cell">
+                    <button type="button" onClick={() => setProfileId(s.rosterId)}>
+                      প্রোফাইল
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending || loading || !!selected || !s.editable}
+                      onClick={() => setSelected(s)}
+                    >
+                      সংশোধন
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
 }

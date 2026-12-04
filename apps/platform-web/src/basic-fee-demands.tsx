@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { takaToMinor } from './basic-cash-counter';
@@ -69,6 +70,8 @@ export function BasicFeeDemands({
   const [data, setData] = useState<FeeData>();
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
   const [pending, setPending] = useState(false);
   const [openingSchedule, setOpeningSchedule] = useState('');
   const inFlight = useRef(false);
@@ -78,6 +81,8 @@ export function BasicFeeDemands({
   const canPost = capabilities.includes('billing.invoice.post') && assurance === 'aal2';
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         const value = await readBasicJson<FeeData>(response);
@@ -97,13 +102,16 @@ export function BasicFeeDemands({
       .catch(() => {
         if (!controller.signal.aborted) {
           setData(undefined);
-          setMessage('ফি সেটআপের তথ্য পাওয়া যায়নি।');
+          setReadError('ফি সেটআপের তথ্য পাওয়া যায়নি।');
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [revision]);
   async function execute(action: Action, body: string): Promise<void> {
-    if (inFlight.current) return;
+    if (inFlight.current || loading) return;
     if (retry.current && retry.current.body !== body) {
       setMessage('আগের অনিশ্চিত অনুরোধ পুনরায় যাচাই করুন।');
       return;
@@ -153,6 +161,7 @@ export function BasicFeeDemands({
   }
   function submit(event: FormEvent<HTMLFormElement>, action: Action): void {
     event.preventDefault();
+    if (loading || pending || retry.current || !data) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => {
       const entry = form.get(name);
@@ -206,9 +215,18 @@ export function BasicFeeDemands({
         শ্রেণির বিদ্যমান শিক্ষার্থী তালিকা থেকে ফি দাবি তৈরি হবে। একই ফি ও সময়ের দাবি পুনরায় তৈরি
         হবে না। অনুমোদনের পর নগদ আদায় করা যাবে।
       </p>
-      <button type="button" disabled={pending} onClick={() => setRevision((x) => x + 1)}>
+      <button
+        type="button"
+        disabled={loading || pending || !!retry.current}
+        onClick={() => setRevision((x) => x + 1)}
+      >
         রিফ্রেশ
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={pending || retry.current ? undefined : () => setRevision((x) => x + 1)}
+      />
       {data && canConfigure ? (
         <>
           <details>
@@ -242,7 +260,7 @@ export function BasicFeeDemands({
                   ))}
                 </select>
               </label>
-              <button disabled={pending}>ফি খাত সংরক্ষণ</button>
+              <button disabled={loading || pending || !!retry.current}>ফি খাত সংরক্ষণ</button>
             </form>
           </details>
           <details>
@@ -289,7 +307,7 @@ export function BasicFeeDemands({
                 মাসের শুরু থেকে পরিশোধের সময় (দিন)
                 <input name="dueDays" type="number" min={0} max={365} defaultValue={10} required />
               </label>
-              <button disabled={pending}>ফি নির্ধারণ করুন</button>
+              <button disabled={loading || pending || !!retry.current}>ফি নির্ধারণ করুন</button>
             </form>
           </details>
         </>
@@ -318,7 +336,7 @@ export function BasicFeeDemands({
               required
             />
           </label>
-          <button disabled={pending}>শ্রেণির দাবি তৈরি</button>
+          <button disabled={loading || pending || !!retry.current}>শ্রেণির দাবি তৈরি</button>
         </form>
       ) : null}
       {data && capabilities.includes('billing.opening-balance.write') ? (
@@ -379,7 +397,9 @@ export function BasicFeeDemands({
                 অনুমোদিত তালিকার সূত্র
                 <input name="reference" minLength={3} maxLength={160} required />
               </label>
-              <button disabled={pending}>পুরনো বকেয়ার খসড়া তৈরি</button>
+              <button disabled={loading || pending || !!retry.current}>
+                পুরনো বকেয়ার খসড়া তৈরি
+              </button>
             </form>
           ) : (
             <p>হিসাব শুরুর তারিখ ও Opening Equity Account আগে অনুমোদিতভাবে সেটআপ করতে হবে।</p>
@@ -387,7 +407,7 @@ export function BasicFeeDemands({
         </details>
       ) : null}
       <p role="status">{message}</p>
-      {retry.current && !pending ? (
+      {retry.current && !pending && !loading ? (
         <button
           type="button"
           onClick={() => {
@@ -399,49 +419,59 @@ export function BasicFeeDemands({
         </button>
       ) : null}
       <h3>অনুমোদনের অপেক্ষায়</h3>
-      <div className="operator-register__table">
-        <table>
-          <thead>
-            <tr>
-              <th>শিক্ষার্থী</th>
-              <th>ইনভয়েস</th>
-              <th>খাত</th>
-              <th>টাকা</th>
-              <th>শেষ তারিখ</th>
-              <th>অনুমোদন</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.drafts.map((i) => (
-              <tr key={i.invoiceId}>
-                <td>{i.studentName}</td>
-                <td>{i.invoiceNumber}</td>
-                <td>{i.description}</td>
-                <td>৳{money(i.totalMinor)}</td>
-                <td>{i.dueDate}</td>
-                <td>
-                  {canPost && !i.own ? (
-                    <button
-                      type="button"
-                      disabled={pending}
-                      onClick={() =>
-                        void execute(
-                          'fee-post',
-                          JSON.stringify({ action: 'fee-post', invoiceId: i.invoiceId }),
-                        )
-                      }
-                    >
-                      চূড়ান্ত করুন
-                    </button>
-                  ) : (
-                    'পৃথক অনুমোদন প্রয়োজন'
-                  )}
-                </td>
+      {data && !loading && !data.drafts.length ? (
+        <p role="status">এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই।</p>
+      ) : null}
+      {data && data.drafts.length ? (
+        <div
+          className="operator-register__table"
+          role="region"
+          aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি"
+          tabIndex={0}
+        >
+          <table aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি">
+            <thead>
+              <tr>
+                <th>শিক্ষার্থী</th>
+                <th>ইনভয়েস</th>
+                <th>খাত</th>
+                <th>টাকা</th>
+                <th>শেষ তারিখ</th>
+                <th>অনুমোদন</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {data?.drafts.map((i) => (
+                <tr key={i.invoiceId}>
+                  <td>{i.studentName}</td>
+                  <td>{i.invoiceNumber}</td>
+                  <td>{i.description}</td>
+                  <td>৳{money(i.totalMinor)}</td>
+                  <td>{i.dueDate}</td>
+                  <td>
+                    {canPost && !i.own ? (
+                      <button
+                        type="button"
+                        disabled={loading || pending || !!retry.current}
+                        onClick={() =>
+                          void execute(
+                            'fee-post',
+                            JSON.stringify({ action: 'fee-post', invoiceId: i.invoiceId }),
+                          )
+                        }
+                      >
+                        চূড়ান্ত করুন
+                      </button>
+                    ) : (
+                      'পৃথক অনুমোদন প্রয়োজন'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       <a href="/finance/cashier">নগদ ফি আদায়</a>
     </section>
   );

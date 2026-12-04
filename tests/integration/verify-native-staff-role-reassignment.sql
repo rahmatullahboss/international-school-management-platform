@@ -1,0 +1,54 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SET ROLE app_production_runtime;
+DO $test$
+DECLARE d text:=repeat('9',64); t1 text:=repeat('a',64); t2 text:=repeat('b',64);
+ envelope text:=repeat('b',24)||':'||repeat('c',64)||':'||repeat('d',32);
+ hash_value text:='scrypt:32768:8:3:'||repeat('e',32)||':'||repeat('f',64);
+ ctr bigint:=floor(extract(epoch from clock_timestamp())/30);
+ owner record; worker record; other_staff record; mo record; mw record; mf record;
+ so uuid:=gen_random_uuid(); sw uuid:=gen_random_uuid(); sn uuid:=gen_random_uuid();
+ sid uuid; fid uuid; old_role uuid; new_role uuid; r jsonb; row_value jsonb; req jsonb;
+BEGIN
+ IF NOT iam.school_native_begin('assign-owner@example.test','Assign QA School','Owner',d)
+ OR NOT iam.school_native_enrollment_mfa(d,envelope) OR NOT iam.school_native_complete(d,hash_value,envelope,ctr-1) THEN RAISE EXCEPTION 'owner'; END IF;
+ SELECT * INTO owner FROM iam.school_native_lookup('assign-owner@example.test');
+ SELECT * INTO mo FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',owner.subject);
+ IF NOT iam.school_native_admit_session(owner.subject,hash_value,envelope,ctr,so,mo.account_id,mo.tenant_id,mo.membership_id,mo.campus_id,mo.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'owner session'; END IF;
+ r:=platform.basic_staff(so,'create',jsonb_build_object('number','T01','name','Teacher','email','assign-teacher@example.test','joinedOn',current_date-1),'assign-create-teacher');
+ IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'teacher create %',r; END IF; sid:=(r->>'id')::uuid;
+ r:=platform.basic_staff(so,'create',jsonb_build_object('number','F01','name','Finance','email','assign-finance@example.test','joinedOn',current_date-1),'assign-create-finance');
+ IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'finance create %',r; END IF; fid:=(r->>'id')::uuid;
+ IF iam.school_native_invitation_admin(so,'issue',sid,'teacher',t1,NULL,NULL)->>'ok' IS DISTINCT FROM 'true' OR NOT iam.school_native_invitation_accept(t1,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'teacher invite'; END IF;
+ IF iam.school_native_invitation_admin(so,'issue',fid,'finance',t2,NULL,NULL)->>'ok' IS DISTINCT FROM 'true' OR NOT iam.school_native_invitation_accept(t2,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'finance invite'; END IF;
+ SELECT * INTO worker FROM iam.school_native_lookup('assign-teacher@example.test');
+ SELECT * INTO other_staff FROM iam.school_native_lookup('assign-finance@example.test');
+ SELECT * INTO mw FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',worker.subject);
+ SELECT * INTO mf FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',other_staff.subject);
+ old_role:=mw.role_ids[1]; new_role:=mf.role_ids[1];
+ IF NOT iam.school_native_admit_session(worker.subject,hash_value,NULL,NULL,sw,mw.account_id,mw.tenant_id,mw.membership_id,mw.campus_id,mw.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'old session'; END IF;
+ r:=platform.basic_staff(so,'list','{}',NULL);
+ SELECT x INTO row_value FROM jsonb_array_elements(r->'staff') x WHERE x->>'id'=sid::text;
+ IF row_value->>'roleId' IS DISTINCT FROM old_role::text THEN RAISE EXCEPTION 'role readback %',row_value; END IF;
+ req:=jsonb_build_object('staffId',sid,'version',(row_value->>'version')::bigint,'expectedRoleId',old_role,'roleId',new_role,'reason','QA role transition');
+ r:=platform.basic_staff(sw,'assign-role',req,'assign-denied');
+ IF r->>'reason' IS DISTINCT FROM 'permission-denied' THEN RAISE EXCEPTION 'staff denied %',r; END IF;
+ r:=platform.basic_staff(so,'assign-role',req||jsonb_build_object('roleId',mo.role_ids[1]),'assign-admin-denied');
+ IF r->>'reason' IS DISTINCT FROM 'permission-denied' THEN RAISE EXCEPTION 'admin escalation denied %',r; END IF;
+ r:=platform.basic_staff(so,'assign-role',req,'assign-success');
+ IF r->>'ok' IS DISTINCT FROM 'true' OR iam.is_browser_session_active(sw) THEN RAISE EXCEPTION 'assignment or revocation %',r; END IF;
+ r:=platform.basic_staff(so,'assign-role',req,'assign-success');
+ IF r->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'assignment replay %',r; END IF;
+ r:=platform.basic_staff(so,'assign-role',req,'assign-stale');
+ IF r->>'reason' IS DISTINCT FROM 'revision-conflict' THEN RAISE EXCEPTION 'stale %',r; END IF;
+ SELECT * INTO mw FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',worker.subject);
+ IF mw.role_ids IS DISTINCT FROM ARRAY[new_role] THEN RAISE EXCEPTION 'new membership role'; END IF;
+ IF NOT iam.school_native_admit_session(worker.subject,hash_value,NULL,NULL,sn,mw.account_id,mw.tenant_id,mw.membership_id,mw.campus_id,mw.role_ids,clock_timestamp(),clock_timestamp()+interval '30 minutes') THEN RAISE EXCEPTION 'new session'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM iam.resolve_browser_workspace(sn) WHERE role_key='finance' AND 'billing.payment.verify'=ANY(capabilities) AND NOT ('attendance.take'=ANY(capabilities))) THEN RAISE EXCEPTION 'new workspace capability parity'; END IF;
+ r:=platform.basic_staff(so,'list','{}',NULL);
+ SELECT x INTO row_value FROM jsonb_array_elements(r->'staff') x WHERE x->>'id'=sid::text;
+ IF row_value->>'roleId' IS DISTINCT FROM new_role::text OR (row_value->>'version')::bigint IS DISTINCT FROM (req->>'version')::bigint+1 THEN RAISE EXCEPTION 'new role readback %',row_value; END IF;
+END $test$;
+RESET ROLE;
+SELECT 'Ordinary staff role reassignment, version, audit command replay, privileged denial, revoked session and new workspace parity PASS' AS result;
+ROLLBACK;

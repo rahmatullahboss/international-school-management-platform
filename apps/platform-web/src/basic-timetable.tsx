@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
@@ -163,7 +164,15 @@ export function BasicTimetable(): ReactElement {
   const [lines, setLines] = useState<Line[]>([]);
   const [selected, setSelected] = useState('');
   const [replacement, setReplacement] = useState<Listing['versions'][number]>();
-  const [rows, setRows] = useState<Row[]>();
+  const [record, setRecord] = useState<{ versionId: string; rows: Row[] }>();
+  const rows =
+    data?.versions.some((version) => version.id === selected) && record?.versionId === selected
+      ? record.rows
+      : undefined;
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -172,6 +181,8 @@ export function BasicTimetable(): ReactElement {
   const { brand } = usePrintBrand();
   useEffect(() => {
     const c = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
       .then(async (r) => {
         const v = await readBasicJson<Listing>(r);
@@ -179,13 +190,25 @@ export function BasicTimetable(): ReactElement {
         if (!c.signal.aborted) setData(v);
       })
       .catch(() => {
-        if (!c.signal.aborted) setMessage('রুটিনের তথ্য পাওয়া যায়নি।');
+        if (!c.signal.aborted) {
+          setData(undefined);
+          setRecord(undefined);
+          setReadError('রুটিনের তথ্য পাওয়া যায়নি।');
+        }
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setLoading(false);
       });
     return () => c.abort();
   }, [revision]);
   useEffect(() => {
-    setRows(undefined);
-    if (!selected) return;
+    setRecord(undefined);
+    setDetailError('');
+    if (!selected) {
+      setDetailLoading(false);
+      return;
+    }
+    setDetailLoading(true);
     const c = new AbortController();
     void fetch(endpoint + '?' + new URLSearchParams({ versionId: selected }).toString(), {
       credentials: 'include',
@@ -195,10 +218,13 @@ export function BasicTimetable(): ReactElement {
       .then(async (r) => {
         const v = await readBasicJson<{ ok: boolean; rows: Row[] }>(r);
         if (!r.ok || !v.ok) throw Error();
-        if (!c.signal.aborted) setRows(v.rows);
+        if (!c.signal.aborted) setRecord({ versionId: selected, rows: v.rows });
       })
       .catch(() => {
-        if (!c.signal.aborted) setMessage('রুটিন পাওয়া যায়নি।');
+        if (!c.signal.aborted) setDetailError('নির্বাচিত রুটিন পাওয়া যায়নি।');
+      })
+      .finally(() => {
+        if (!c.signal.aborted) setDetailLoading(false);
       });
     return () => c.abort();
   }, [selected, revision]);
@@ -295,6 +321,11 @@ export function BasicTimetable(): ReactElement {
       <button type="button" disabled={disabled} onClick={() => setRevision((x) => x + 1)}>
         রিফ্রেশ
       </button>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={disabled ? undefined : () => setRevision((x) => x + 1)}
+      />
       {data?.canManage ? (
         <>
           <label>
@@ -482,7 +513,11 @@ export function BasicTimetable(): ReactElement {
       ) : null}
       <label>
         প্রকাশিত রুটিন
-        <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+        <select
+          value={selected}
+          disabled={!data || loading || disabled}
+          onChange={(e) => setSelected(e.target.value)}
+        >
           <option value="">নির্বাচন করুন</option>
           {data?.versions.map((v) => (
             <option key={v.id} value={v.id}>
@@ -491,6 +526,14 @@ export function BasicTimetable(): ReactElement {
           ))}
         </select>
       </label>
+      {selected && data ? (
+        <ManagementReadStatus
+          loading={detailLoading || (!rows && !detailError)}
+          error={detailError}
+          empty={rows?.length === 0 ? 'এই রুটিনে কোনো ক্লাস নেই।' : undefined}
+          onRetry={disabled ? undefined : () => setRevision((x) => x + 1)}
+        />
+      ) : null}
       {data?.canManage && rows && data.versions.some((v) => v.id === selected && v.canReplace) ? (
         <button
           type="button"

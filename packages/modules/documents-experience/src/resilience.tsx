@@ -426,41 +426,8 @@ export function buildLowBandwidthPolicy(mode: BandwidthMode): LowBandwidthPolicy
   });
 }
 
-export const EXPERIENCE_PERFORMANCE_BUDGET = Object.freeze({
-  initialJavaScriptBytes: 250_000,
-  initialCssBytes: 50_000,
-  firstContentfulPaintMs: 2_500,
-  interactionLatencyMs: 200,
-  lowBandwidthPageSize: 20,
-});
-
-export interface ExperiencePerformanceSnapshot {
-  readonly initialJavaScriptBytes: number;
-  readonly initialCssBytes: number;
-  readonly firstContentfulPaintMs: number;
-  readonly interactionLatencyMs: number;
-  readonly lowBandwidthPageSize: number;
-}
-
-export interface ExperiencePerformanceViolation {
-  readonly metric: keyof ExperiencePerformanceSnapshot;
-  readonly actual: number;
-  readonly budget: number;
-}
-
-export function validateExperiencePerformance(
-  snapshot: ExperiencePerformanceSnapshot,
-): readonly ExperiencePerformanceViolation[] {
-  const violations: ExperiencePerformanceViolation[] = [];
-  for (const metric of Object.keys(EXPERIENCE_PERFORMANCE_BUDGET) as Array<
-    keyof ExperiencePerformanceSnapshot
-  >) {
-    const actual = snapshot[metric];
-    const budget = EXPERIENCE_PERFORMANCE_BUDGET[metric];
-    if (actual > budget) violations.push({ metric, actual, budget });
-  }
-  return Object.freeze(violations.map((violation) => Object.freeze(violation)));
-}
+// Experience performance is diagnosed through observed user journeys; see DESIGN.md.
+// Low-bandwidth behavior and security controls are enforced separately.
 
 export type ExperienceTelemetryEventName =
   | 'connectivity.changed'

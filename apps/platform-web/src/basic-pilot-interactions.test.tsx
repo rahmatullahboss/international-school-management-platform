@@ -8,12 +8,14 @@ import {
   managementGroup,
   specialistManagementLinks,
 } from './management-shell';
-import { ManagementCampusSnapshot, ManagementStudentHistory } from './management-reads';
+import { ManagementCampusSnapshot } from './management-reads';
+import { ManagementStudentHistory } from './management-student-history';
 import { ManagementFinanceSnapshot, BasicExpenses } from './basic-expenses';
 import { BasicOfficeStudents } from './basic-office-students';
 import { BasicStaff } from './basic-staff';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { BasicCashCounter } from './basic-cash-counter';
+import { BasicFeeDemands } from './basic-fee-demands';
 import { BasicStaffAttendance } from './basic-staff-attendance';
 import { BasicStudentLifecycle } from './basic-student-lifecycle';
 import { BasicTimetable } from './basic-timetable';
@@ -179,6 +181,18 @@ function fixture(url: URL): unknown {
       date: day,
       staff: [person],
       identities: [{ id: 'identity-1', email: 'teacher@example.test', role: 'teacher' }],
+    };
+  if (path.endsWith('/fee-demands'))
+    return {
+      ok: true,
+      date: day,
+      openingCutover: null,
+      students: [],
+      sections: [section],
+      items: [],
+      accounts: [],
+      schedules: [],
+      drafts: [],
     };
   if (path.endsWith('/finance-setup'))
     return {
@@ -605,10 +619,17 @@ describe('Basic V1 mounted UI interactions', () => {
     ).toEqual(['/finance/cashier']);
     deny = true;
     await render(<ManagementCampusSnapshot links={links} />);
-    expect(host.textContent).toContain('দেখার অনুমতি নেই');
+    await vi.waitFor(async () => {
+      await act(settle);
+      expect(host.textContent).toContain('দেখার অনুমতি নেই');
+    });
+    expect(host.textContent).not.toContain('150');
     deny = false;
     await click('রিফ্রেশ');
-    expect(host.textContent).toContain('150');
+    await vi.waitFor(async () => {
+      await act(settle);
+      expect(host.textContent).toContain('150');
+    });
   });
   it('reads all four profile tabs and never displays a previous pupil after a failed scoped read', async () => {
     await render(<ManagementStudentHistory studentId={pupil.id} />);
@@ -652,6 +673,50 @@ describe('Basic V1 mounted UI interactions', () => {
     await submit(correction);
     expect(lastBody()).toMatchObject({ studentId: pupil.id, givenName: 'Updated' });
   });
+  it('denies student-list reads without exposing prior rows and recovers on explicit retry', async () => {
+    deny = true;
+    await render(<BasicOfficeStudents />);
+    expect(element('[role="alert"]').textContent).toContain('শিক্ষার্থীর তালিকা পাওয়া যায়নি');
+    expect(host.textContent).not.toContain('QA Pupil');
+    expect(host.querySelector('table[aria-label="শিক্ষার্থী তালিকা"]')).toBeNull();
+    expect(requests).toHaveLength(0);
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA Pupil');
+  });
+  it('locks student correction on refresh and rejects a stale roster revision', async () => {
+    await render(<BasicOfficeStudents />);
+    await click('সংশোধন');
+    const correction = formByButton('সংশোধন সংরক্ষণ');
+    fill(correction, { givenName: 'No stale writes' });
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('খুঁজুন / রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('সংশোধন সংরক্ষণ').closest('fieldset')?.disabled).toBe(true);
+    await submit(correction);
+    expect(requests).toHaveLength(0);
+    const fresh = fixture(new URL('https://school.fixture.test/auth/v1/office/students')) as {
+      ok: boolean;
+      sections: unknown[];
+      students: { version: string }[];
+    };
+    fresh.students[0]!.version = '2';
+    await act(async () => {
+      resolveRead(Response.json(fresh));
+      await settle();
+    });
+    await submit(formByButton('সংশোধন সংরক্ষণ'));
+    expect(host.textContent).toContain('শিক্ষার্থীর তথ্য পরিবর্তিত হয়েছে');
+    expect(requests).toHaveLength(0);
+    expect(host.querySelector('button[type="submit"][disabled]')).toBeNull();
+  });
   it('creates and links staff only after explicit confirmation', async () => {
     await render(<BasicStaff />);
     expect(host.textContent).toContain(person.name);
@@ -668,6 +733,51 @@ describe('Basic V1 mounted UI interactions', () => {
       accountId: 'identity-1',
     });
   });
+  it('keeps staff visible but locks stale mutation controls during refresh', async () => {
+    await render(<BasicStaff />);
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain(person.name);
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('কর্মচারী নিবন্ধন').closest('fieldset')?.disabled).toBe(true);
+    await submit(formByButton('কর্মচারী নিবন্ধন'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/school/staff'))),
+      );
+      await settle();
+    });
+    expect(host.textContent).not.toContain('তথ্য লোড হচ্ছে');
+    expect(button('কর্মচারী নিবন্ধন').closest('fieldset')?.disabled).toBe(false);
+  });
+  it('shows a staff empty-filter state and restores the authorized list', async () => {
+    await render(<BasicStaff />);
+    const status = element<HTMLSelectElement>('select', host);
+    await select(status, 'ended');
+    expect(host.textContent).toContain('কোনো কর্মচারী পাওয়া যায়নি');
+    expect(host.querySelector('table[aria-label="কর্মচারী তালিকা"]')).toBeNull();
+    await select(status, '');
+    expect(host.textContent).toContain(person.name);
+    expect(element('table[aria-label="কর্মচারী তালিকা"]')).toBeTruthy();
+  });
+  it('recovers denied finance setup reads without enabling mutations', async () => {
+    deny = true;
+    await render(<BasicFinanceSetup />);
+    expect(element('[role="alert"]').textContent).toContain('পৃথক অনুমতি');
+    expect(host.querySelector('form')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(button('হিসাব কাঠামো তৈরি')).toBeTruthy();
+    expect(requests).toHaveLength(0);
+  });
   it('submits finance bootstrap and handles an independent conflict', async () => {
     await render(<BasicFinanceSetup />);
     const form = formByButton('হিসাব কাঠামো তৈরি');
@@ -680,6 +790,52 @@ describe('Basic V1 mounted UI interactions', () => {
     failWrite = true;
     await submit(formByButton('হিসাব কাঠামো তৈরি'));
     expect(host.textContent).toContain('সেটআপ হয়নি');
+  });
+  it('shows the authorized empty fee approval state without a blank table', async () => {
+    await render(
+      <BasicFeeDemands
+        capabilities={['billing.fee.write', 'billing.invoice.write', 'billing.invoice.post']}
+        assurance="aal2"
+      />,
+    );
+    expect(host.textContent).toContain('এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই');
+    expect(host.querySelector('table[aria-label="অনুমোদনের অপেক্ষায় থাকা ফি দাবি"]')).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+  it('blocks fee demand submission during refresh and retries a denied read', async () => {
+    await render(
+      <BasicFeeDemands
+        capabilities={['billing.fee.write', 'billing.invoice.write', 'billing.invoice.post']}
+        assurance="aal2"
+      />,
+    );
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('শ্রেণির দাবি তৈরি').disabled).toBe(true);
+    await submit(formByButton('শ্রেণির দাবি তৈরি'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/fee-demands'))),
+      );
+      await settle();
+    });
+    deny = true;
+    await click('রিফ্রেশ');
+    expect(element('[role="alert"]').textContent).toContain('ফি সেটআপের তথ্য পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('অনুমোদনের অপেক্ষায়');
+    expect(requests).toHaveLength(0);
   });
   it('loads cash account and uses exact full balance before collecting', async () => {
     await render(
@@ -704,6 +860,67 @@ describe('Basic V1 mounted UI interactions', () => {
     await click('সংশোধন ও অনুমোদন');
     expect(host.textContent).toContain('সংশোধন ও অনুমোদন');
   });
+  it('locks cashier collection while the invoice list refreshes', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    await click('সম্পূর্ণ বকেয়া');
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('খুঁজুন / রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('জমা গ্রহণ ও রশিদ').disabled).toBe(true);
+    await submit(formByButton('জমা গ্রহণ ও রশিদ'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/cash-counter'))),
+      );
+      await settle();
+    });
+    expect(button('জমা গ্রহণ ও রশিদ').disabled).toBe(false);
+  });
+  it('keeps confirmed collection success separate from a failed receipt read', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    await click('সম্পূর্ণ বকেয়া');
+    const original = vi.mocked(fetch).getMockImplementation();
+    if (!original) throw Error('missing fixture');
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (
+        (typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url
+        ).includes('paymentId=')
+      )
+        return Promise.resolve(Response.json({ ok: false }, { status: 503 }));
+      return original(input, init);
+    });
+    await submit(formByButton('জমা গ্রহণ ও রশিদ'));
+    expect(host.textContent).toContain('আদায় সফল');
+    expect(host.textContent).toContain('রশিদ পাওয়া যায়নি');
+    expect(requests).toHaveLength(1);
+    vi.mocked(fetch).mockImplementation(original);
+    await click('আবার চেষ্টা করুন');
+    expect(host.textContent).toContain('RC-1');
+    expect(requests).toHaveLength(1);
+  });
   it('renders real daily totals and submits expense request in integer minor units', async () => {
     await render(<ManagementFinanceSnapshot href="/admin/expenses" />);
     expect(host.textContent).toContain('দৈনিক হিসাব — ' + day);
@@ -718,6 +935,58 @@ describe('Basic V1 mounted UI interactions', () => {
       amountMinor: '2345',
       accountId: 'expense-1',
     });
+  });
+  it('distinguishes denied expense reads from empty data and retries without a write', async () => {
+    deny = true;
+    await render(<BasicExpenses />);
+    expect(element('[role="alert"]').textContent).toContain('হিসাব পাওয়া যায়নি');
+    expect(host.querySelector('form')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('দৈনিক হিসাব');
+    expect(requests).toHaveLength(0);
+  });
+  it('does not expose stale expense actions when refreshing finance data', async () => {
+    await render(<BasicExpenses />);
+    expect(host.textContent).toContain('QA paper');
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('table[aria-label="খরচ ও বেতন অনুরোধ তালিকা"]')).toBeNull();
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/expenses'))),
+      );
+      await settle();
+    });
+    expect(host.textContent).toContain('QA paper');
+    expect(requests).toHaveLength(0);
+  });
+  it('rechecks an uncertain expense write with the original idempotency key only', async () => {
+    await render(<BasicExpenses />);
+    const form = formByButton('অনুমোদনের জন্য পাঠান');
+    fill(form, { accountId: 'expense-1', description: 'QA books', amount: '23.45' });
+    let firstKey: string | null = null;
+    vi.mocked(fetch).mockImplementationOnce((_input, init) => {
+      firstKey = new Headers(init?.headers).get('idempotency-key');
+      return Promise.reject(new Error('synthetic network failure'));
+    });
+    await submit(form);
+    expect(host.textContent).toContain('আগের অনুরোধ পুনরায় যাচাই করুন');
+    expect(requests).toHaveLength(0);
+    await click('আগের অনুরোধ যাচাই');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.key).toBe(firstKey);
+    expect(requests[0]?.body).toMatchObject({ action: 'request', amountMinor: '2345' });
+    expect(host.textContent).toContain('সংরক্ষণ সফল');
   });
   it('records staff attendance and switches to the monthly report', async () => {
     await render(<BasicStaffAttendance />);
@@ -751,6 +1020,28 @@ describe('Basic V1 mounted UI interactions', () => {
       reason: 'QA withdrawal',
     });
   });
+  it('distinguishes denied reads from empty staff attendance and retries successfully', async () => {
+    deny = true;
+    await render(<BasicStaffAttendance />);
+    expect(element('[role="alert"]').textContent).toContain('হাজিরা পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain(person.name);
+    expect(element('table').getAttribute('aria-label')).toBe('দৈনিক কর্মচারী হাজিরা');
+  });
+  it('recovers a denied student lifecycle read without showing a misleading empty table', async () => {
+    deny = true;
+    await render(<BasicStudentLifecycle />);
+    expect(element('[role="alert"]').textContent).toContain('তালিকা পাওয়া যায়নি');
+    expect(host.querySelector('table')).toBeNull();
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA Pupil');
+    expect(element('table').getAttribute('aria-label')).toBe('শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা');
+  });
   it('loads a timetable and displays its weekly grid', async () => {
     await render(<BasicTimetable />);
     const versionSelect = Array.from(host.querySelectorAll('select')).find((s) =>
@@ -759,6 +1050,14 @@ describe('Basic V1 mounted UI interactions', () => {
     if (!versionSelect) throw Error('Version missing');
     await select(versionSelect, version.id);
     expect(host.textContent).toContain('সাপ্তাহিক রুটিন');
+    expect(host.textContent).toContain(course.name);
+    deny = true;
+    await click('রিফ্রেশ');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('রুটিনের তথ্য পাওয়া যায়নি');
+    expect(host.textContent).not.toContain(course.name);
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain(course.name);
   });
   it('loads an exam, switches candidate and question stages, and selects a subject', async () => {
@@ -817,6 +1116,17 @@ describe('Basic V1 mounted UI interactions', () => {
     });
     await render(<ProductionBasicPortal workspace={workspace} path="/admin/settings" />);
     expect(host.textContent).toContain('এই কাজের অনুমতি নেই।');
+  });
+  it('recovers denied school setup reads without displaying unauthorized data', async () => {
+    deny = true;
+    await render(<BasicSchoolSetup />);
+    expect(element('[role="alert"]').textContent).toBeTruthy();
+    expect(host.textContent).not.toContain('QA School');
+    deny = false;
+    await click('আবার চেষ্টা করুন');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('QA School');
+    expect(requests).toHaveLength(0);
   });
   it('loads complete school settings and role-scoped master data', async () => {
     await render(<BasicSchoolSetup />);

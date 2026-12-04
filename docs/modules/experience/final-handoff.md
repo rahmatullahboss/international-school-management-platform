@@ -23,7 +23,7 @@ The pull request remains draft for reviewed Wave 3 serial integration. No deploy
 5. Age-appropriate student timetable, attendance, results, resources, requests, documents and secure messaging.
 6. Tenant/principal/capability-scoped announcements, secure messaging, multilingual templates, adapters, preferences, forms, surveys, consent, acknowledgements and delivery evidence.
 7. Governed dashboard provenance, versioned report catalog, idempotent asynchronous jobs, permission-aware exports and short-lived document grants.
-8. Installable PWA shell, low-bandwidth mode, approved offline drafts, privacy-safe telemetry, performance budgets, browser evidence and support runbook.
+8. Installable PWA shell, low-bandwidth mode, approved offline drafts, privacy-safe telemetry, interaction quality, browser evidence and support runbook.
 
 ## Integration contracts
 
@@ -81,7 +81,7 @@ Earlier accepted evidence:
 2. Verify the candidate SHA remains `5c952703c24ee9927fcf2cd480d3ce8d0d139847`; do not integrate a moving branch implicitly.
 3. Preserve the fixed worktree and Neon branch until the reviewed candidate is accepted.
 4. Integrate serially through INTEG-01 using coordinator-owned shared-file conflict resolution.
-5. Re-run the canonical migration replay, live Neon check, full tests, all browser suites, bundle budget and recovery verification on the integration branch.
+5. Re-run the canonical migration replay, live Neon check, full tests, all browser suites, experience build integrity and recovery verification on the integration branch.
 6. Mark the module `complete_and_integrated` only after the Wave 3 integration gate passes.
 
 ## Known non-blocking observations

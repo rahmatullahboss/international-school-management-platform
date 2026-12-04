@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This runbook covers installation, service-worker updates, low-bandwidth operation, approved offline drafts, replay recovery, privacy-safe telemetry and performance-budget response for the administration, teacher, guardian and student web experiences.
+This runbook covers installation, service-worker updates, low-bandwidth operation, approved offline drafts, replay recovery, privacy-safe telemetry and user-experience regression response for the administration, teacher, guardian and student web experiences.
 
 The PWA is an application shell and recovery aid. It does not turn every workflow into an offline workflow.
 
@@ -96,28 +96,9 @@ Do not clear site data, unregister the service worker or sign the user out while
 - Preserve the device and browser profile until the user decides whether to abandon local drafts.
 - Do not manually edit browser storage in production.
 
-### Performance budget fails
+### Experience regression or build integrity failure
 
-Run:
-
-```bash
-npm run build
-npm run check:experience-budget
-```
-
-Current production limits are:
-
-- total initial platform-web JavaScript: 250,000 bytes;
-- total initial platform-web CSS: 50,000 bytes;
-- aggregate lazy-route JavaScript: 410,000 bytes;
-- aggregate lazy-route CSS: 100,000 bytes;
-- low-bandwidth page size: 20 records;
-- first contentful paint target: 2,500 ms;
-- interaction latency target: 200 ms.
-
-The August 3, 2026 Operational Ledger review expanded the governed platform to 34 primary routes. The verified production build remained inside the unchanged initial-load limits at 239,673 bytes of JavaScript and 21,952 bytes of CSS, while aggregate lazy-route output measured 398,310 bytes of JavaScript and 95,697 bytes of CSS. The service worker precaches only the shell and initial HTML-linked assets; additional `/assets/` route chunks are cached on demand. The aggregate caps were therefore narrowly recalibrated while the user-facing initial-load caps stayed unchanged.
-
-Review dependency growth, eager imports, optional media and duplicate CSS before changing a budget. A future budget increase still requires reviewed product and performance evidence.
+Run `npm run build` and `npm run check:experience-build` to verify required assets and route dependencies. Inspect browser traces and reproduce user friction on representative devices and networks. Compare actual workflow behavior before and after a change; repair blocking navigation, input delays, layout jumps, avoidable loading, failed reads and inaccessible controls. Follow the owner-approved experience quality policy in `DESIGN.md`. No fixed asset-size or latency threshold determines release admission.
 
 ## Telemetry policy
 
@@ -138,7 +119,7 @@ npx vitest run tests/experience/pwa-resilience.test.tsx
 npm run test:browser:experience
 npm run test
 npm run build
-npm run check:experience-budget
+npm run check:experience-build
 npm run validate:artifacts
 ```
 

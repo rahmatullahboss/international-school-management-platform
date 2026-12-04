@@ -31,11 +31,7 @@ Deep links use Workers Static Assets single-page-application fallback. The pilot
 
 ## Performance evidence
 
-- Initial JavaScript: 203,338 bytes; limit 250,000 bytes.
-- Initial CSS: 8,475 bytes; limit 50,000 bytes.
-- Total route JavaScript: 283,316 bytes; limit 350,000 bytes.
-- Total route CSS: 60,355 bytes; limit 85,000 bytes.
-- Role applications are lazy-loaded so the role chooser remains within the initial payload budget.
+- Role applications are lazy-loaded when useful for interaction quality. Evaluate representative real browser journeys under the owner-approved `DESIGN.md` policy; verify required artifacts, not fixed size targets.
 
 ## GitHub environment and secrets
 
@@ -52,7 +48,7 @@ The token is account-scoped to the Workers permissions required for staging depl
 
 1. clean npm installation;
 2. canonical repository verification;
-3. production builds and asset-budget verification;
+3. production builds and required experience asset/route integrity verification;
 4. staging API Worker deployment;
 5. staging web Worker deployment;
 6. live `/health`, role chooser, admin, teacher, guardian, student, manifest and offline-page smoke tests;

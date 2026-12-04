@@ -87,7 +87,7 @@ Make the composed school platform feel like one continuous application: users ke
 
 1. format, lint, boundaries and typecheck pass;
 2. all repository tests and canonical migration verification pass;
-3. production builds and initial/total asset budgets pass;
+3. production builds and experience asset/route integrity pass; follow the current DESIGN.md user-experience policy;
 4. all browser journeys pass, including no-document-reload navigation, back/forward and task search;
 5. execution-artifact validation passes;
 6. Cloudflare API/web deployment and live route smoke tests pass;
