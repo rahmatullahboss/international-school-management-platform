@@ -265,7 +265,11 @@ export function ManagementShell({
           হোম
         </a>
         {shortcuts.map((link) => (
-          <a key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined}>
+          <a
+            key={link.href}
+            href={link.href}
+            aria-current={path === link.href ? 'page' : undefined}
+          >
             {link.label}
           </a>
         ))}

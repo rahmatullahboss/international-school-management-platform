@@ -28,7 +28,7 @@ it('keeps desktop and mobile management layouts inside viewport', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
-    for (const width of [360, 390, 430, 768, 1366, 1920]) {
+    for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
       await page.setViewportSize({ width, height: 800 });
       const html = renderToStaticMarkup(
         <ManagementShell
@@ -88,6 +88,19 @@ it('keeps desktop and mobile management layouts inside viewport', async () => {
       expect(metrics.width, 'page width at ' + width).toBeLessThanOrEqual(metrics.viewport + 1);
       expect(await page.locator('.management-menu').isVisible()).toBe(width < 768);
       expect(await page.locator('.management-nav').isVisible()).toBe(width >= 768);
+      const shortcuts = page.locator('.management-mobile-shortcuts');
+      expect(await shortcuts.isVisible()).toBe(width < 768);
+      if (width < 768) {
+        expect(await shortcuts.locator('a, button').count()).toBeLessThanOrEqual(5);
+        const dimensions = await shortcuts
+          .locator('a, button')
+          .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+        expect(dimensions.every((height) => height >= 44)).toBe(true);
+        expect(await shortcuts.locator('a[href="/admin/cashier"]').count()).toBe(0);
+        await page.emulateMedia({ media: 'print' });
+        expect(await shortcuts.isVisible()).toBe(false);
+        await page.emulateMedia({ media: 'screen' });
+      }
       expect(await page.getByRole('heading', { name: 'স্কুল কার্যক্রম' }).isVisible()).toBe(true);
     }
   } finally {

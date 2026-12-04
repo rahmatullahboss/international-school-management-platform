@@ -614,7 +614,13 @@ describe('Basic V1 mounted UI interactions', () => {
 
   it('opens the existing authorized menu from mobile More and exposes the current shortcut', async () => {
     await render(
-      <ManagementShell home="/admin" path="/admin/students" role="Admin" links={links} signOut={vi.fn()}>
+      <ManagementShell
+        home="/admin"
+        path="/admin/students"
+        role="Admin"
+        links={links}
+        signOut={vi.fn()}
+      >
         <p>শিক্ষার্থী</p>
       </ManagementShell>,
     );
