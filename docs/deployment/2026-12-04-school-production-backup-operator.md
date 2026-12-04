@@ -57,7 +57,7 @@ node scripts/school-production-backup.mjs preflight
 node scripts/school-production-backup.mjs export
 ```
 
-`preflight` validates the expected project host and TLS/filename permissions without connecting or changing the database. `export` is read-only with respect to PostgreSQL, but writes two **encrypted** remote R2 objects into a unique `pg17/<generation>/` prefix. It outputs object identifiers, encrypted SHA-256 checksums, verified R2 retrieval, and a **NO-GO** status. Save this non-secret receipt in the owner-only release evidence store alongside the exact Git SHA. Check every command exit code; do not proceed on partial success.
+`preflight` checks that the configured host and TLS/filename permissions match the expected values **without contacting the database**. Its receipt explicitly reports `configuredSourceIdentityMatchesExpected=true` and `liveSourceConnectionVerified=false`; no owner should mistake this for verified access to the live database. Both `preflight` and `export` require the **exact** approved private R2 bucket name, `school-management-private-backups`, rather than an arbitrary bucket whose name contains `school`. `export` is read-only with respect to PostgreSQL, but writes two **encrypted** remote R2 objects into a unique `pg17/<generation>/` prefix. It outputs object identifiers, encrypted SHA-256 checksums, verified R2 retrieval, and a **NO-GO** status. Save this non-secret receipt in the owner-only release evidence store alongside the exact Git SHA. Check every command exit code; do not proceed on partial success.
 
 For a test of R2 permission and end-to-end encryption **without** database credentials, run:
 

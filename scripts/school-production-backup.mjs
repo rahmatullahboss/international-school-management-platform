@@ -23,6 +23,7 @@ const HOST = 'db.fzwvenbipiaqgexkpuhb.supabase.co';
 const SERVICE = 'school_management_production';
 const IMAGE = 'postgres:17';
 const EXPECTED_DB = 'postgres';
+const PRIVATE_BACKUP_BUCKET = 'school-management-private-backups';
 const RELEASE_STATUS = 'NOT_VERIFIED';
 
 function requireRegularPrivate(path, name) {
@@ -78,11 +79,8 @@ export function inspectBackupConfiguration(env = process.env) {
   const key = readFileSync(keyFile);
   if (key.length !== 32) fail('encryption key must contain exactly 32 random binary bytes');
   key.fill(0);
-  if (
-    !/^[a-z0-9][a-z0-9-]{8,62}$/.test(env.SCHOOL_BACKUP_BUCKET ?? '') ||
-    !(env.SCHOOL_BACKUP_BUCKET ?? '').includes('school')
-  ) {
-    fail('a dedicated private school backup R2 bucket is required');
+  if (env.SCHOOL_BACKUP_BUCKET !== PRIVATE_BACKUP_BUCKET) {
+    fail('the exact approved private school backup R2 bucket is required');
   }
   return { serviceFile, keyFile, caFile, pgpassFile, bucket: env.SCHOOL_BACKUP_BUCKET };
 }
@@ -239,7 +237,7 @@ async function transferR2(bucket, key, file, direction) {
 }
 
 export async function checkEncryptedOffsiteTransport() {
-  const bucket = 'school-management-private-backups';
+  const bucket = PRIVATE_BACKUP_BUCKET;
   const temporary = await fs.mkdtemp(join(tmpdir(), 'school-r2-transport-'));
   await fs.chmod(temporary, 0o700);
   const key = randomBytes(32);
@@ -348,7 +346,8 @@ async function main() {
     console.log(
       JSON.stringify({
         configurationPresent: true,
-        sourceProjectVerified: true,
+        configuredSourceIdentityMatchesExpected: true,
+        liveSourceConnectionVerified: false,
         encryptedBackupRun: 'NOT_STARTED',
         productionAdmission: RELEASE_STATUS,
       }),
