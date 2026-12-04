@@ -61,9 +61,15 @@ describe('production read-only readiness verification', () => {
     });
     expect(report.productionAdmission).toBe('NOT_VERIFIED');
     expect(report.required).toContain(
-      'verified production backup, independent retrieval and restore',
+      'verified recovery or owner-signed backup-risk waiver (not evidence of recoverability)',
     );
     expect(report.required).toContain('owner and security release authorization');
+    expect(report.required).toContain(
+      'ordered production database migration, integrity and rollback-limitations evidence',
+    );
+    expect(report.required).not.toContain(
+      'verified production backup, independent retrieval and restore',
+    );
     expect(report.checkedAt).toBe('2026-12-04T04:00:00.000Z');
   });
 
@@ -136,5 +142,8 @@ describe('production read-only readiness verification', () => {
     });
     expect(report.configurationReady).toBe(true);
     expect(report.productionAdmission).toBe('NOT_VERIFIED');
+    expect(report.required).toContain(
+      'verified recovery or owner-signed backup-risk waiver (not evidence of recoverability)',
+    );
   });
 });
