@@ -1,3 +1,4 @@
+import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
@@ -113,6 +114,12 @@ export function BasicCashCounter({
   const [query, setQuery] = useState('');
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState('');
+  const [receiptError, setReceiptError] = useState('');
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptRequestId, setReceiptRequestId] = useState('');
+  const receiptController = useRef<AbortController | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [receipt, setReceipt] = useState<Receipt>();
   const [selected, setSelected] = useState('');
@@ -135,8 +142,11 @@ export function BasicCashCounter({
   useEffect(() => {
     if (view === 'collect' && selected) amountRef.current?.focus();
   }, [view, selected]);
+  useEffect(() => () => receiptController.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
+    setReadError('');
     void fetch(endpoint + '?' + new URLSearchParams({ search: query }).toString(), {
       credentials: 'include',
       cache: 'no-store',
@@ -157,29 +167,48 @@ export function BasicCashCounter({
       .catch(() => {
         if (!controller.signal.aborted) {
           setData(undefined);
-          setMessage('কাউন্টারের তথ্য পাওয়া যায়নি।');
+          setReadError('কাউন্টারের তথ্য পাওয়া যায়নি। অনুমতি ও সংযোগ যাচাই করুন।');
+          receiptController.current?.abort();
+          setReceipt(undefined);
+          setReceiptLoading(false);
+          setReceiptError('');
+          setReceiptRequestId('');
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [query, revision]);
   async function loadReceipt(id: string): Promise<void> {
+    receiptController.current?.abort();
+    const controller = new AbortController();
+    receiptController.current = controller;
+    setReceipt(undefined);
+    setReceiptError('');
+    setReceiptLoading(true);
+    setReceiptRequestId(id);
     try {
       const response = await fetch(
         endpoint + '?' + new URLSearchParams({ paymentId: id }).toString(),
         {
           credentials: 'include',
           cache: 'no-store',
+          signal: controller.signal,
         },
       );
       const value = await readBasicJson<Receipt & { ok: boolean }>(response);
       if (!response.ok || !value.ok || value.paymentId !== id) throw new Error();
-      setReceipt(value);
+      if (!controller.signal.aborted) setReceipt(value);
     } catch {
-      setMessage('রশিদ পাওয়া যায়নি। আবার চেষ্টা করুন।');
+      if (!controller.signal.aborted)
+        setReceiptError('রশিদ পাওয়া যায়নি। আদায়ের ফল আলাদা; শুধু রশিদ পুনরায় লোড করুন।');
+    } finally {
+      if (!controller.signal.aborted) setReceiptLoading(false);
     }
   }
   async function submit(action: 'open' | 'collect' | 'close', value: string): Promise<void> {
-    if (inFlight.current) return;
+    if (inFlight.current || loading || !data || retry.current) return;
     const minor = takaToMinor(value);
     if (minor === undefined || (action === 'collect' && minor === '0')) {
       setMessage('সঠিক টাকার পরিমাণ লিখুন।');
@@ -187,7 +216,11 @@ export function BasicCashCounter({
     }
     const session = data?.cashierSession;
     if (action !== 'open' && !session) return;
-    if (action === 'collect' && !selected) return;
+    if (
+      action === 'collect' &&
+      (!canCollect || !data.invoices.some((i) => i.invoiceId === selected))
+    )
+      return;
     const body = JSON.stringify({
       action,
       amountMinor: minor,
@@ -200,7 +233,7 @@ export function BasicCashCounter({
     action: 'open' | 'collect' | 'close' | 'reverse-request' | 'reverse-approve' | 'reverse-settle',
     body: string,
   ): Promise<void> {
-    if (inFlight.current) return;
+    if (inFlight.current || (loading && !retry.current)) return;
     if (retry.current && retry.current.body !== body) {
       setMessage('আগের অনুরোধের ফল অনিশ্চিত। একই তথ্য দিয়ে পুনরায় চেষ্টা করুন।');
       return;
@@ -277,6 +310,7 @@ export function BasicCashCounter({
     void submit(action, typeof cash === 'string' ? cash : '');
   }
   const invoice = data?.invoices.find((i) => i.invoiceId === selected);
+  const locked = pending || loading || !!retry.current;
   return (
     <section
       className="operator-register basic-cash-counter"
@@ -313,33 +347,41 @@ export function BasicCashCounter({
               key={key}
               type="button"
               aria-pressed={view === key}
-              disabled={pending}
+              disabled={locked}
               onClick={() => setView(key)}
             >
               {label}
             </button>
           ))}
       </nav>
+      <ManagementReadStatus
+        loading={loading}
+        error={readError}
+        onRetry={pending || retry.current ? undefined : () => setRevision((x) => x + 1)}
+      />
       {data?.cashierSession ? (
         <p>কাউন্টার খোলা · প্রত্যাশিত নগদ ৳{money(data.cashierSession.expectedMinor)}</p>
       ) : data ? (
         <p>কাউন্টার বন্ধ</p>
-      ) : (
-        <p>কাউন্টার তথ্য লোড হচ্ছে।</p>
-      )}
+      ) : null}
       {data && !data.cashierSession && capabilities.includes('cashier.session.open') ? (
         <form onSubmit={(e) => sessionForm(e, 'open')}>
           <label>
             প্রারম্ভিক নগদ (টাকা)
             <input name="cash" inputMode="decimal" defaultValue="0" required />
           </label>
-          <button disabled={pending}>কাউন্টার খুলুন</button>
+          <button disabled={locked}>কাউন্টার খুলুন</button>
         </form>
       ) : null}
       <div className="management-work-panel" hidden={view !== 'collect'}>
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (locked) return;
+            if (query !== search.trim()) {
+              setSelected('');
+              setAmount('');
+            }
             setQuery(search.trim());
             setRevision((x) => x + 1);
           }}
@@ -348,12 +390,15 @@ export function BasicCashCounter({
             শিক্ষার্থী নাম, নম্বর বা ইনভয়েস
             <input
               ref={searchRef}
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               maxLength={120}
             />
           </label>
-          <button type="submit">খুঁজুন / রিফ্রেশ</button>
+          <button type="submit" disabled={locked}>
+            খুঁজুন / রিফ্রেশ
+          </button>
         </form>
         {data ? (
           <ReportCsv
@@ -369,6 +414,9 @@ export function BasicCashCounter({
               ]),
             ]}
           />
+        ) : null}
+        {data && !loading && !data.invoices.length ? (
+          <p role="status">কোনো আদায়যোগ্য ইনভয়েস পাওয়া যায়নি।</p>
         ) : null}
         <div className="management-cash-workspace">
           <div className="operator-register__table">
@@ -394,7 +442,7 @@ export function BasicCashCounter({
                     <td>
                       <button
                         type="button"
-                        disabled={pending || !data.cashierSession || !canCollect}
+                        disabled={locked || !data.cashierSession || !canCollect}
                         onClick={() => {
                           if (retry.current) {
                             setMessage('আগের অনুরোধ আগে পুনরায় যাচাই করুন।');
@@ -436,12 +484,12 @@ export function BasicCashCounter({
                   onChange={(e) => setAmount(e.target.value)}
                   inputMode="decimal"
                   required
-                  disabled={pending}
+                  disabled={locked}
                 />
               </label>
               <button
                 type="button"
-                disabled={pending}
+                disabled={locked}
                 onClick={() => {
                   if (!/^\d+$/.test(invoice.balanceMinor)) {
                     setMessage('বকেয়ার তথ্য যাচাই করুন।');
@@ -456,7 +504,7 @@ export function BasicCashCounter({
               >
                 সম্পূর্ণ বকেয়া
               </button>
-              <button disabled={pending} type="submit">
+              <button disabled={locked} type="submit">
                 জমা গ্রহণ ও রশিদ
               </button>
             </form>
@@ -496,7 +544,7 @@ export function BasicCashCounter({
                 গণনাকৃত নগদ (টাকা)
                 <input name="cash" inputMode="decimal" required />
               </label>
-              <button type="submit" disabled={pending}>
+              <button type="submit" disabled={locked}>
                 কাউন্টার বন্ধ করুন
               </button>
             </form>
@@ -524,7 +572,7 @@ export function BasicCashCounter({
                   <td>
                     <button
                       type="button"
-                      disabled={pending}
+                      disabled={locked}
                       onClick={() => void loadReceipt(r.paymentId)}
                     >
                       রশিদ দেখুন
@@ -564,7 +612,7 @@ export function BasicCashCounter({
                     )
                   }
                   required
-                  disabled={pending}
+                  disabled={locked}
                 >
                   <option value="">নির্বাচন করুন</option>
                   {data.receipts
@@ -590,10 +638,10 @@ export function BasicCashCounter({
                   minLength={8}
                   maxLength={500}
                   required
-                  disabled={pending}
+                  disabled={locked}
                 />
               </label>
-              <button type="submit" disabled={pending || !reversePayment}>
+              <button type="submit" disabled={locked || !reversePayment}>
                 অনুমোদনের অনুরোধ
               </button>
             </form>
@@ -625,7 +673,7 @@ export function BasicCashCounter({
                     capabilities.includes('billing.refund.approve') ? (
                       <button
                         type="button"
-                        disabled={pending}
+                        disabled={locked}
                         onClick={() =>
                           void execute(
                             'reverse-approve',
@@ -646,13 +694,13 @@ export function BasicCashCounter({
                             type="checkbox"
                             checked={confirmedRefund === f.refundId}
                             onChange={(e) => setConfirmedRefund(e.target.checked ? f.refundId : '')}
-                            disabled={pending}
+                            disabled={locked}
                           />{' '}
                           নগদ ফেরত দিয়েছি
                         </label>
                         <button
                           type="button"
-                          disabled={pending || confirmedRefund !== f.refundId}
+                          disabled={locked || confirmedRefund !== f.refundId}
                           onClick={() =>
                             void execute(
                               'reverse-settle',
@@ -675,6 +723,15 @@ export function BasicCashCounter({
           </table>
         </div>
       </div>
+      <ManagementReadStatus
+        loading={receiptLoading}
+        error={receiptError}
+        onRetry={
+          receiptRequestId && !loading && !pending && data
+            ? () => void loadReceipt(receiptRequestId)
+            : undefined
+        }
+      />
       {receipt ? (
         <section
           className="basic-cash-receipt"

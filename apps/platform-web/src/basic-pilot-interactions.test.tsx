@@ -757,6 +757,67 @@ describe('Basic V1 mounted UI interactions', () => {
     await click('সংশোধন ও অনুমোদন');
     expect(host.textContent).toContain('সংশোধন ও অনুমোদন');
   });
+  it('locks cashier collection while the invoice list refreshes', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    await click('সম্পূর্ণ বকেয়া');
+    let resolveRead: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRead = resolve;
+        }),
+    );
+    await click('খুঁজুন / রিফ্রেশ');
+    expect(host.textContent).toContain('তথ্য লোড হচ্ছে');
+    expect(button('জমা গ্রহণ ও রশিদ').disabled).toBe(true);
+    await submit(formByButton('জমা গ্রহণ ও রশিদ'));
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      resolveRead(
+        Response.json(fixture(new URL('https://school.fixture.test/auth/v1/finance/cash-counter'))),
+      );
+      await settle();
+    });
+    expect(button('জমা গ্রহণ ও রশিদ').disabled).toBe(false);
+  });
+  it('keeps confirmed collection success separate from a failed receipt read', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    await click('সম্পূর্ণ বকেয়া');
+    const original = vi.mocked(fetch).getMockImplementation();
+    if (!original) throw Error('missing fixture');
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (
+        (typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url
+        ).includes('paymentId=')
+      )
+        return Promise.resolve(Response.json({ ok: false }, { status: 503 }));
+      return original(input, init);
+    });
+    await submit(formByButton('জমা গ্রহণ ও রশিদ'));
+    expect(host.textContent).toContain('আদায় সফল');
+    expect(host.textContent).toContain('রশিদ পাওয়া যায়নি');
+    expect(requests).toHaveLength(1);
+    vi.mocked(fetch).mockImplementation(original);
+    await click('আবার চেষ্টা করুন');
+    expect(host.textContent).toContain('RC-1');
+    expect(requests).toHaveLength(1);
+  });
   it('renders real daily totals and submits expense request in integer minor units', async () => {
     await render(<ManagementFinanceSnapshot href="/admin/expenses" />);
     expect(host.textContent).toContain('দৈনিক হিসাব — ' + day);
