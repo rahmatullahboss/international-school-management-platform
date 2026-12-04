@@ -11,15 +11,7 @@ ALTER TABLE platform.operator_domain_command_receipt ADD CONSTRAINT operator_dom
 ));
 CREATE OR REPLACE FUNCTION iam.is_school_custom_staff_role(p_tenant uuid,p_role uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,iam AS $fn$
- SELECT EXISTS(SELECT 1 FROM iam.role r WHERE r.tenant_id=p_tenant AND r.role_id=p_role AND NOT r.system_role AND (r.role_key ~ '^custom-[a-z0-9][a-z0-9-]{0,31}
- AND NOT EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=r.tenant_id AND rp.role_id=r.role_id AND NOT(rp.permission_key=ANY(ARRAY['sis.office.register','attendance.take','attendance.daily.approve','academics.exam.manage','academics.exam.approve','academics.exam.question.write','academics.marks.write','academics.marks.approve','hr.attendance.manage','hr.attendance.correct','hr.salary.write','hr.salary.approve','billing.expense.write','billing.expense.approve','billing.fee.write','billing.invoice.write','billing.invoice.post','billing.account.write','billing.opening-balance.write','billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close','billing.refund.request','billing.refund.approve','billing.refund.settle']::text[]))));
-$fn$;
-REVOKE ALL ON FUNCTION iam.is_school_custom_staff_role(uuid,uuid) FROM PUBLIC,app_runtime,app_production_runtime;
- OR r.role_key ~ '^personal-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
- AND NOT EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=r.tenant_id AND rp.role_id=r.role_id AND NOT(rp.permission_key=ANY(ARRAY['sis.office.register','attendance.take','attendance.daily.approve','academics.exam.manage','academics.exam.approve','academics.exam.question.write','academics.marks.write','academics.marks.approve','hr.attendance.manage','hr.attendance.correct','hr.salary.write','hr.salary.approve','billing.expense.write','billing.expense.approve','billing.fee.write','billing.invoice.write','billing.invoice.post','billing.account.write','billing.opening-balance.write','billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close','billing.refund.request','billing.refund.approve','billing.refund.settle']::text[]))));
-$fn$;
-REVOKE ALL ON FUNCTION iam.is_school_custom_staff_role(uuid,uuid) FROM PUBLIC,app_runtime,app_production_runtime;
-)
+ SELECT EXISTS(SELECT 1 FROM iam.role r WHERE r.tenant_id=p_tenant AND r.role_id=p_role AND NOT r.system_role AND (r.role_key ~ '^custom-[a-z0-9][a-z0-9-]{0,31}$' OR r.role_key ~ '^personal-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
  AND NOT EXISTS(SELECT 1 FROM iam.role_permission rp WHERE rp.tenant_id=r.tenant_id AND rp.role_id=r.role_id AND NOT(rp.permission_key=ANY(ARRAY['sis.office.register','attendance.take','attendance.daily.approve','academics.exam.manage','academics.exam.approve','academics.exam.question.write','academics.marks.write','academics.marks.approve','hr.attendance.manage','hr.attendance.correct','hr.salary.write','hr.salary.approve','billing.expense.write','billing.expense.approve','billing.fee.write','billing.invoice.write','billing.invoice.post','billing.account.write','billing.opening-balance.write','billing.payment.verify','billing.allocation.write','cashier.session.open','cashier.session.close','billing.refund.request','billing.refund.approve','billing.refund.settle']::text[]))));
 $fn$;
 REVOKE ALL ON FUNCTION iam.is_school_custom_staff_role(uuid,uuid) FROM PUBLIC,app_runtime,app_production_runtime;
@@ -85,7 +77,7 @@ BEGIN
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  SELECT r.role_key INTO current_key FROM iam.role r WHERE r.tenant_id=ctx.tenant_id AND r.role_id=role_value;
  personal_key:='personal-'||membership_value::text;
- IF current_key LIKE 'personal-%' AND current_key<>personal_key THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
+ IF current_key LIKE 'personal-%' AND (current_key<>personal_key OR EXISTS(SELECT 1 FROM iam.membership_role mr WHERE mr.tenant_id=ctx.tenant_id AND mr.role_id=role_value AND mr.membership_id<>membership_value) OR EXISTS(SELECT 1 FROM iam.oidc_membership_role_binding rb WHERE rb.tenant_id=ctx.tenant_id AND rb.role_id=role_value AND rb.binding_id<>binding_value)) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF (p_payload->>'expectedRoleId')::uuid IS DISTINCT FROM role_value THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
  IF EXISTS(SELECT 1 FROM billing.cashier_session c WHERE c.tenant_id=ctx.tenant_id AND c.legal_entity_id=entity AND c.cashier_id=aid::text AND c.status='open') THEN RETURN jsonb_build_object('ok',false,'reason','cashier-close-required'); END IF;
  IF p_action='assign-role' THEN
