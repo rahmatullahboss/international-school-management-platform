@@ -35,7 +35,7 @@ function candidate(): Candidate {
     gate.evidenceRef = 'evidence://release/gates/' + name;
     gate.evidenceSha256 = createHash('sha256').update(name).digest('hex');
     gate.verifiedAt = '2026-12-04T06:00:00Z';
-    gate.verifiedByRole = 'engineering';
+    gate.verifiedByRole = name === 'deferredPortalAccessDenial' ? 'security' : 'engineering';
   }
   for (const [name, approval] of Object.entries(copy.authorizations)) {
     approval.status = 'verified';

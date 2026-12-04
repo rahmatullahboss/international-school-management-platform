@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "contractId": "production-activation-evidence-v1",
+  "schemaVersion": 2,
+  "contractId": "production-activation-evidence-management-v2",
   "environment": "production",
   "productionAuthorized": false,
   "releaseCommit": null,
@@ -19,7 +19,14 @@
       "verifiedAt": null,
       "verifiedByRole": null
     },
-    "deployedSevenPersonaE2e": {
+    "deployedManagementV1E2e": {
+      "status": "pending-external",
+      "evidenceRef": null,
+      "evidenceSha256": null,
+      "verifiedAt": null,
+      "verifiedByRole": null
+    },
+    "deferredPortalAccessDenial": {
       "status": "pending-external",
       "evidenceRef": null,
       "evidenceSha256": null,

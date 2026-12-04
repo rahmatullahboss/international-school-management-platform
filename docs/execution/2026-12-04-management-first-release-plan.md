@@ -28,3 +28,31 @@ Defer separate Guardian, Student and Teacher portal redesign until Management ac
 ## First slice
 
 Cashier and fee demands: separate read recovery from transaction outcomes, block stale-context writes during refresh/search, guard receipt request identity/order, preserve server-confirmed receipt and idempotency. Then extend built browser acceptance and complete remaining management modules.
+
+
+## 2026-12-04 owner-approved adaptive UX follow-up (branch reconciliation)
+
+Reviewed Main `c174957862ae53cdcdf949386c91aa6bde68d9e9`. Preserve the existing Basic V1 release and the established Management UX V2; this is a delta review, not a replacement project.
+
+- The branches `integration/basic-v1-management-ux-20261203`, `integration/school-auth-ux-20261204`, `task/school-owner-access-ux-20261203`, `ux/smooth-operational-experience-v1`, and `ux/operational-school-erp-v1` are ancestors of reviewed Main (0 ahead).
+- `task/school-ux-v2-continuity-20261203` has 4 unique commits and is 24 behind Main by ancestry. Every one of its seven compare-listed changed files has an identical Git blob SHA on reviewed Main and the task branch: basic-fee-demands.tsx, basic-pilot-interactions.test.tsx, production-basic-portal.tsx, production-operator-portal.tsx, management-layout.browser.tsx and the two management-first execution documents. Do not cherry-pick, reimplement or merge the obsolete branch merely because ancestry diverges. Preserve history.
+- Existing evidence: permission-filtered searchable grouped navigation, sticky responsive shell, school branding/palette, scoped campus/finance summaries, setup checklist, student list/profile and responsive rows, weekly/daily timetable, cash transaction retry protection, attendance progress, print styles and Flutter adaptive rail/bottom navigation. Existing browser/test reports are historical isolated evidence, not fresh live certification.
+
+### Delta backlog — verify each item on exact Main before editing
+
+| Priority | Gap / target | Acceptance evidence |
+| --- | --- | --- |
+| P0 | Visual and task audit on desktop, mobile web and existing native staff/family apps | Built browser screenshots and actual synthetic role workflows at 320/360/390/430/768/1024/1366/1920 widths; no page-wide overflow; long Bengali names, zoom, keyboard, focus, contrast, empty/error/loading states. Record actual findings rather than invent a score. |
+| P1 | Mobile web primary task navigation | Keep the current menu as More/all tasks; expose Home and at most three role-relevant existing authorized shortcuts; never invent routes, bypass capability filters, cover content or interfere with print or keyboard. Native Flutter already has adaptive navigation; reuse it. |
+| P1 | Dashboard hierarchy and next actions | Keep authoritative existing campus/finance summaries and setup checklist; reduce repeated link groups only where discoverability is retained. Pending actions must be real scoped data, show unknown/unavailable accurately, and deep-link to authorized filtered views. |
+| P1 | Student list and admission | Verify real API search coverage, pagination or bounded results, class/section filters and return-to-list state. Reuse existing profile and duplicate/idempotency handling; safe editable defaults only, no automatic record merge. |
+| P1 | Attendance and cashier | Reuse existing unmarked counters, explicit submit, receipt recovery and duplicate-safe transactions. Improve sticky actions on small screens if needed; keep selected student/invoice and actual amount visible; preserve explicit confirmation, independent approvals, correction and stale-write guards. |
+| P2 | Exams, timetable, staff, accounts, reporting, settings | Verify existing implementations first; optimize keyboard marks entry, responsive filters, consistent labels and summaries, grouped setup and print/export. Do not add parallel records, APIs or accounting rules. |
+| P2 | Navigation continuity and performance | Reuse existing client-side route navigation, scoped cache, lazy loading and intent prefetch. Measure representative cold/warm and low-bandwidth journeys. LCP/INP/CLS are diagnostic benchmarks, not arbitrary new release gates; use Core Web Vitals guidance and actual device/field evidence when available. |
+| Later | Separate guardian/student/teacher portal redesign | Follow existing management-first sequencing; preserve their current functionality and security. Native mobile verification is distinct from responsive web tests. |
+
+Design: keep settings-driven palette and Bengali typography, compact desktop sidebar/topbar, progressive disclosure, one obvious primary action, text-labelled status, touch-friendly controls and permission-aware search. No decorative dashboard overhaul or unnecessary dependencies. Prefer existing shared primitives and canonical business contracts. Never auto-submit financial/attendance/marks mutations, infer a student's attendance, show fabricated numbers, or retry uncertain writes with a new key. Preserve school/campus/role/cache isolation and print behavior.
+
+Reference guidance: [NN/g usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/), [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [Core Web Vitals](https://web.dev/articles/vitals), [Material adaptive design](https://m3.material.io/foundations/layout/applying-layout/window-size-classes). The existing PRODUCT.md/DESIGN.md and reviewed ADRs remain authoritative.
+
+Execution: start from current remote Main in an isolated clean worktree; do not reset or stage the shared dirty workspace. Reconcile existing open PRs first. Implement only confirmed gaps in small reviewed changes, retain exact-SHA test receipts, and use existing release requirements and current owner-approved policies (including any explicitly documented risk waivers). Do not interpret a waiver as a successful backup/restore. No new OIDC or external SSO requirement. This follow-up is not proof of live deployment or release acceptance.
