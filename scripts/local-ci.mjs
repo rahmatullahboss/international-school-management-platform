@@ -198,7 +198,8 @@ if (process.argv.includes('--self-test')) {
   assert.equal(new Set(all.map((s) => s.id)).size, all.length);
   assert.ok(
     all.some(
-      (s) => s.id === 'pg18-basic-signed-http-restore' &&
+      (s) =>
+        s.id === 'pg18-basic-signed-http-restore' &&
         s.env.SCHOOL_BASIC_V1_HTTP === '1' &&
         s.env.SCHOOL_NATIVE_AUTH === '1',
     ),
