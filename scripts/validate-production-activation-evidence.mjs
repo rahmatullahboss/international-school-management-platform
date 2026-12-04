@@ -7,7 +7,7 @@ const TEMPLATE_PATH = fileURLToPath(
 );
 
 const REQUIRED_GATES = [
-  'realExternalOidc',
+  'nativePasswordJwtAuth',
   'productionRuntimeCredential',
   'deployedSevenPersonaE2e',
   'projectionCredentialsAndSchedule',
@@ -298,7 +298,7 @@ function runSelfTests(template) {
   validateProductionActivationEvidence(authorized, { expectedCommit: 'a'.repeat(40) });
 
   expectRejected(authorized, 'pending gate with production authorization', (candidate) => {
-    candidate.gates.realExternalOidc = clone(template.gates.realExternalOidc);
+    candidate.gates.nativePasswordJwtAuth = clone(template.gates.nativePasswordJwtAuth);
   });
   expectRejected(authorized, 'authorized manifest without release commit', (candidate) => {
     candidate.releaseCommit = null;
@@ -307,19 +307,19 @@ function runSelfTests(template) {
     expectedCommit: 'b'.repeat(40),
   });
   expectRejected(authorized, 'raw HTTP evidence URL', (candidate) => {
-    candidate.gates.realExternalOidc.evidenceRef = 'https://example.invalid/evidence';
+    candidate.gates.nativePasswordJwtAuth.evidenceRef = 'https://example.invalid/evidence';
   });
   expectRejected(authorized, 'evidence reference query string', (candidate) => {
-    candidate.gates.realExternalOidc.evidenceRef = 'evidence://release/gate?id=secret';
+    candidate.gates.nativePasswordJwtAuth.evidenceRef = 'evidence://release/gate?id=secret';
   });
   expectRejected(authorized, 'malformed SHA-256 digest', (candidate) => {
-    candidate.gates.realExternalOidc.evidenceSha256 = 'abc123';
+    candidate.gates.nativePasswordJwtAuth.evidenceSha256 = 'abc123';
   });
   expectRejected(authorized, 'non-UTC timestamp', (candidate) => {
-    candidate.gates.realExternalOidc.verifiedAt = '2026-08-12T16:00:00+06:00';
+    candidate.gates.nativePasswordJwtAuth.verifiedAt = '2026-08-12T16:00:00+06:00';
   });
   expectRejected(authorized, 'unknown verifier role', (candidate) => {
-    candidate.gates.realExternalOidc.verifiedByRole = 'database-owner';
+    candidate.gates.nativePasswordJwtAuth.verifiedByRole = 'database-owner';
   });
   expectRejected(authorized, 'owner authorization by wrong role', (candidate) => {
     candidate.authorizations.ownerAuthorization.verifiedByRole = 'security';
@@ -336,13 +336,13 @@ function runSelfTests(template) {
       candidate.authorizations.ownerAuthorization.evidenceSha256;
   });
   expectRejected(authorized, 'unknown production gate', (candidate) => {
-    candidate.gates.unreviewedGate = clone(candidate.gates.realExternalOidc);
+    candidate.gates.unreviewedGate = clone(candidate.gates.nativePasswordJwtAuth);
   });
   expectRejected(authorized, 'unknown evidence-record field', (candidate) => {
-    candidate.gates.realExternalOidc.notes = 'unreviewed expansion';
+    candidate.gates.nativePasswordJwtAuth.notes = 'unreviewed expansion';
   });
   expectRejected(authorized, 'secret-like material embedded in evidence reference', (candidate) => {
-    candidate.gates.realExternalOidc.evidenceRef = 'evidence://release/sk-proj-abcdef123456';
+    candidate.gates.nativePasswordJwtAuth.evidenceRef = 'evidence://release/sk-proj-abcdef123456';
   });
   expectRejected(
     template,
