@@ -303,19 +303,19 @@ export function ManagementHome({
 }) {
   const allowed = links.filter((link) => link.href !== home);
   const finance = allowed.find((link) => link.href === home + '/expenses');
+  const priority = managementMobileShortcuts(home, allowed);
+  const remaining = allowed.filter((link) => !priority.some((item) => item.href === link.href));
   return (
     <section className="management-home">
       <h1>স্কুল কার্যক্রম</h1>
       <p>আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।</p>
       <div className="management-priority-actions" aria-label="দ্রুত কাজ">
-        {allowed
-          .filter((link) => /\/(students|cashier|attendance|exams)$/.test(link.href))
-          .map((link) => (
-            <a key={link.href} href={link.href}>
-              <span aria-hidden="true">+</span>
-              {link.label}
-            </a>
-          ))}
+        {priority.map((link) => (
+          <a key={link.href} href={link.href}>
+            {link.label}
+            <span aria-hidden="true">›</span>
+          </a>
+        ))}
       </div>
       {canReadCampusSummary(capabilities, assurance) ? (
         <ManagementCampusSnapshot links={allowed} />
@@ -333,7 +333,7 @@ export function ManagementHome({
       ) : null}
       {allowed.length ? (
         groupOrder.map((group) => {
-          const items = allowed.filter((link) => link.group === group);
+          const items = remaining.filter((link) => link.group === group);
           return items.length ? (
             <section key={group} className="management-home-group">
               <h2>{group}</h2>

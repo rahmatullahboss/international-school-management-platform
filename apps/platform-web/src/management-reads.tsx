@@ -99,12 +99,15 @@ export function ManagementCampusSnapshot({
       { label: 'আজ ছুটি', value: data.attendance.excused, href: link('attendance') },
       { label: 'আজ চূড়ান্ত রেকর্ড', value: data.attendance.recorded, href: link('attendance') },
     );
+  const reviews: { label: string; value: number; href?: string | undefined }[] = [];
   for (const [label, value, href] of [
     ['হাজিরা সংশোধন অনুমোদন বাকি', data?.attendanceReview, link('attendance')],
     ['নম্বর সংশোধন অনুমোদন বাকি', data?.marksReview, link('marks')],
     ['রিফান্ড অনুমোদন বাকি', data?.refundReview, link('refunds') ?? link('cashier')],
   ] as const)
-    if (value !== undefined) items.push({ label, value, href });
+    if (value !== undefined) reviews.push({ label, value, href });
+  // Show known pending work before zero counts. Omitted fields are not zero.
+  reviews.sort((a, b) => Number(b.value > 0) - Number(a.value > 0));
   return (
     <section className="management-dashboard-finance" aria-label="স্কুলের বর্তমান সারাংশ">
       <header>
@@ -121,6 +124,19 @@ export function ManagementCampusSnapshot({
           {refreshing && data ? 'আপডেট হচ্ছে…' : 'রিফ্রেশ'}
         </button>
       </header>
+      {reviews.length ? (
+        <section className="management-review-queue" aria-label="অনুমোদনের অপেক্ষায়">
+          <h3>অনুমোদনের অপেক্ষায়</h3>
+          <dl>
+            {reviews.map((item) => (
+              <div key={item.label} data-pending={item.value > 0}>
+                <dt>{item.href ? <a href={item.href}>{item.label}</a> : item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
       {items.length ? (
         <dl className="management-finance-summary">
           {items.map((item) => (
@@ -130,8 +146,8 @@ export function ManagementCampusSnapshot({
             </div>
           ))}
         </dl>
-      ) : (
-        <p role="status">{error || 'সারাংশ লোড হচ্ছে…'}</p>
+      ) : reviews.length ? null : (
+        <p role="status">{error || (data ? 'দেখানোর মতো সারাংশ নেই।' : 'সারাংশ লোড হচ্ছে…')}</p>
       )}
       {data?.attendance ? (
         <p className="management-list-count">

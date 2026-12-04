@@ -1054,6 +1054,57 @@
   }
 }
 
+/* Keep actionable approval counts separate from informational metrics. */
+.management-review-queue {
+  margin: 12px 0;
+}
+.management-review-queue h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.management-review-queue dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.management-review-queue dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+}
+.management-review-queue dl > div[data-pending='true'] {
+  border-inline-start: 3px solid var(--mg-primary);
+  background: #f5f7fb;
+}
+.management-review-queue dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.management-review-queue dt a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--mg-primary);
+}
+.management-review-queue dd {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+@media screen and (max-width: 767px) {
+  .management-review-queue dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Mobile task shortcuts share the existing capability-filtered navigation. */
 .management-mobile-shortcuts {
   display: none;
