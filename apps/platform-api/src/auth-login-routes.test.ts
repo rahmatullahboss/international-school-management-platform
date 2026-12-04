@@ -60,7 +60,10 @@ describe('durable OIDC login routes', () => {
   it('fails closed for external login and callback when production native JWT is enabled', async () => {
     const nativeOnly: AuthLoginBindings = { ...configured, AUTH_NATIVE_ENABLED: 'true' };
     for (const route of ['/auth/v1/login?returnTo=%2Fadmin', '/auth/v1/callback?state=x']) {
-      const response = await handleAuthLoginRequest(new Request('https://api.example.com' + route), nativeOnly);
+      const response = await handleAuthLoginRequest(
+        new Request('https://api.example.com' + route),
+        nativeOnly,
+      );
       expect(response?.status).toBe(410);
       expect(response?.headers.get('cache-control')).toBe('no-store');
       await expect(response?.json()).resolves.toMatchObject({

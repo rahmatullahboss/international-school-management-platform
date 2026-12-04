@@ -7,7 +7,7 @@
 
 Define a secret-free, machine-verifiable contract for the external evidence that must exist before anyone can claim the School ERP is production-authorized.
 
-The repository must never contain the real OIDC client secret, database passwords, Cloudflare secrets, alert webhooks, tokens, recovery credentials, student/person data or raw security evidence. The contract stores only opaque evidence references and SHA-256 digests.
+The repository must never contain native account passwords or password hashes, JWT signing keys, database passwords, Cloudflare secrets, alert webhooks, tokens, recovery credentials, student/person data or raw security evidence. The contract stores only opaque evidence references and SHA-256 digests.
 
 ## Repository boundary
 
@@ -37,7 +37,7 @@ The reference must not contain URL query strings, fragments, bearer tokens, pass
 
 A production authorization candidate must verify all of the following:
 
-1. `realExternalOidc` — exact real issuer/authorization/token/JWKS origins, real client configuration, real identity bindings, PKCE/nonce/key rotation/AAL2/logout/revocation rehearsal;
+1. `nativePasswordJwtAuth` — verified native email/password onboarding and sign-in, scrypt password hashes, signed short-lived JWT in HttpOnly/Secure/SameSite browser cookie, database session registration/revocation, origin checks, login throttling, role and tenant isolation, and optional MFA/AAL2 tests. **External OIDC is not required for School V1**;
 2. `productionRuntimeCredential` — password-bearing runtime login with only the reviewed capability role, secret-bound deployed readiness and rotation/revocation proof;
 3. `deployedSevenPersonaE2e` — deployed production-like E2E for Admin, Teacher, Guardian, Student, Admissions, Finance/Cashier and Platform/Support;
 4. `projectionCredentialsAndSchedule` — reviewed publisher/composer/worker/monitor/recovery credentials and approved poller/Cron binding;

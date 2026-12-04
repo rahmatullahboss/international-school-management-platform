@@ -88,7 +88,7 @@ export async function resolveProductionWorkspace(): Promise<
   }
 }
 
-type LoginReadiness = 'checking' | 'ready' | 'native' | 'unavailable';
+type LoginReadiness = 'checking' | 'native' | 'unavailable';
 async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness> {
   try {
     const native = await fetch('/auth/v1/native/readiness', {
@@ -100,21 +100,8 @@ async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness>
       const value: unknown = await native.json();
       if (isRecord(value) && value.schemaVersion === 1 && value.ready === true) return 'native';
     }
-    const response = await fetch('/auth/v1/readiness', {
-      cache: 'no-store',
-      credentials: 'include',
-      signal,
-    });
-    if (!response.ok) return 'unavailable';
-    const value: unknown = await response.json();
-    return isRecord(value) &&
-      value.schemaVersion === 1 &&
-      value.loginEnabled === true &&
-      value.state === 'provider-test-ready' &&
-      Array.isArray(value.missingConfiguration) &&
-      value.missingConfiguration.length === 0
-      ? 'ready'
-      : 'unavailable';
+    // Native school-password sign-in is canonical. Never fall back to external SSO.
+    return 'unavailable';
   } catch {
     return 'unavailable';
   }
@@ -200,7 +187,7 @@ function ProductionGate(props: {
               ? 'Workspace access is derived from your database role assignment.'
               : anonymous
                 ? 'আপনার স্কুলের অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
-                : 'Sign-in remains fail-closed until the identity provider is configured. Please try again later.'}
+                : 'School sign-in is temporarily unavailable. Please try again later.'}
           </p>
           {anonymous && readiness === 'native' ? (
             <Suspense
@@ -217,11 +204,6 @@ function ProductionGate(props: {
                 {...(props.token === undefined ? {} : { token: props.token })}
               />
             </Suspense>
-          ) : null}
-          {anonymous && readiness === 'ready' && !props.signup && !props.invite && !props.reset ? (
-            <a className="school-login-primary" href="/auth/v1/login?returnTo=%2Fapp">
-              Sign in with school account <span aria-hidden="true">→</span>
-            </a>
           ) : null}
           {anonymous && readiness === 'checking' ? (
             <p className="school-login-status" role="status">

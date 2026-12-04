@@ -100,6 +100,16 @@ describe('only backup recovery may be explicitly waived by the owner', () => {
     expect(() => validateProductionActivationEvidence(noRehearsal)).toThrow();
   });
 
+  it('requires the native password/JWT auth gate and rejects a legacy OIDC gate', () => {
+    const originalCandidate = candidate();
+    expect(originalCandidate.gates).toHaveProperty('nativePasswordJwtAuth');
+    expect(originalCandidate.gates).not.toHaveProperty('realExternalOidc');
+    const legacyCandidate = candidate();
+    legacyCandidate.gates.realExternalOidc = legacyCandidate.gates.nativePasswordJwtAuth!;
+    delete legacyCandidate.gates.nativePasswordJwtAuth;
+    expect(() => validateProductionActivationEvidence(legacyCandidate)).toThrow();
+  });
+
   it('does not allow waiver fields in the committed pending template', () => {
     expect(validateProductionActivationEvidence(original, { requireTemplate: true })).toBe(true);
     const modified = structuredClone(original) as Candidate;

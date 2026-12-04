@@ -7,15 +7,13 @@ const web = 'https://international-school-platform-web-production.rahmatullahzis
 
 const checks = [
   ['health', api + '/health'],
-  ['browserAuth', api + '/auth/v1/readiness'],
   ['nativeAuth', api + '/auth/v1/native/readiness'],
   ['projectionWorker', api + '/auth/v1/runtime-projection-worker/readiness'],
   ['mobileAuth', api + '/v1/mobile/readiness'],
-  ['webAuthProxy', web + '/auth/v1/readiness'],
   ['webNativeAuthProxy', web + '/auth/v1/native/readiness'],
 ];
 
-const knownStates = new Set(['ready', 'provider-test-ready', 'incomplete', 'disabled']);
+const knownStates = new Set(['ready', 'incomplete', 'disabled']);
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -69,17 +67,13 @@ function nativeReady(value) {
 export function evaluateReadiness(results) {
   const healthy = results.health?.status === 'ok' && results.health?.environment === 'production';
   const projection = stateReady(results.projectionWorker, 'ready');
-  const oidcTransportReady =
-    stateReady(results.browserAuth, 'provider-test-ready') &&
-    stateReady(results.webAuthProxy, 'provider-test-ready');
   const nativeTransportReady =
     nativeReady(results.nativeAuth) && nativeReady(results.webNativeAuthProxy);
-  const configurationReady = healthy && projection && (nativeTransportReady || oidcTransportReady);
+  const configurationReady = healthy && projection && nativeTransportReady;
   return {
     configurationReady,
-    authTransport: nativeTransportReady ? 'native' : oidcTransportReady ? 'oidc' : 'unready',
+    authTransport: nativeTransportReady ? 'native' : 'unready',
     nativeTransportReady,
-    oidcTransportReady,
     // An unauthenticated readiness endpoint cannot establish login, AAL2 or authorization.
     productionAdmission: 'NOT_VERIFIED',
     required: [
