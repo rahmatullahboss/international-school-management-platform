@@ -594,9 +594,23 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       .getByText('150', { exact: true })
       .waitFor();
     expect(await page.locator('.management-nav').isVisible()).toBe(false);
-    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    const shortcuts = page.locator('.management-mobile-shortcuts');
+    const more = shortcuts.getByRole('button', { name: 'আরও' });
+    await page.screenshot({ path: 'test-results/adaptive-mobile-dashboard.png' });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    expect(await shortcuts.isVisible()).toBe(false);
+    await page.screenshot({ path: 'test-results/adaptive-desktop-dashboard.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await more.focus();
+    await more.press('Enter');
     expect(await page.locator('.management-nav').isVisible()).toBe(true);
     const search = page.getByRole('searchbox', { name: 'কাজ খুঁজুন' });
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await search.press('Escape');
+    expect(await more.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await page.locator('.management-nav').isVisible()).toBe(false);
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    expect(await page.locator('.management-nav').isVisible()).toBe(true);
     expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
     await search.fill('not-a-module');
     expect(await page.getByText('কোনো কাজ পাওয়া যায়নি').isVisible()).toBe(true);
@@ -655,7 +669,6 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     );
     expect(overflow).toBe(false);
-    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     holdAttendance = new Promise<void>((resolve) => {
       releaseAttendance = resolve;
     });
@@ -664,7 +677,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
         request.url().includes('/auth/v1/attendance/daily') &&
         request.url().includes('view=sections'),
     );
-    await page.locator('.management-nav a[href="/admin/attendance"]').click();
+    await shortcuts.locator('a[href="/admin/attendance"]').click();
     await attendanceRequest;
     try {
       expect(await page.locator('.management-topbar').isVisible()).toBe(true);
