@@ -195,6 +195,12 @@
       "id": "202612030008_AUTH-16_staff_role_reassignment",
       "stream": "AUTH-16",
       "path": "infra/database/post-integration-migrations/202612030008_AUTH-16_staff_role_reassignment.sql"
+    },
+    {
+      "order": 33,
+      "id": "202612030009_AUTH-17_custom_staff_workspace",
+      "stream": "AUTH-17",
+      "path": "infra/database/post-integration-migrations/202612030009_AUTH-17_custom_staff_workspace.sql"
     }
   ]
 }
