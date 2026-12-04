@@ -339,7 +339,11 @@ export function GuidedWalkthrough(): ReactElement | null {
   }, [focusStep]);
 
   useEffect(() => {
+    // Auto-introduce only the role's home. Deep links must not be interrupted
+    // by a delayed modal while the user is operating a document or task page.
     if (role === undefined || readCompleted(role)) return;
+    const pathname = window.location.pathname.replace(/\/+$/u, '') || '/';
+    if (pathname !== roleRoots[role]) return;
     const handle = window.setTimeout(start, 650);
     return () => window.clearTimeout(handle);
   }, [role, start]);

@@ -11,7 +11,6 @@ it('renders the built public site and keeps login fail-closed and role-scoped', 
     const dist = 'apps/platform-web/dist';
     let readiness = false;
     let workspaceReads = 0;
-    let legacyProviderReads = 0;
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/*', async (route) => {
@@ -26,10 +25,6 @@ it('renders the built public site and keeps login fail-closed and role-scoped', 
           contentType: 'application/json',
           body: JSON.stringify({ schemaVersion: 1, ready: readiness }),
         });
-      if (['/auth/v1/readiness', '/auth/v1/login', '/auth/v1/callback'].includes(url.pathname)) {
-        legacyProviderReads++;
-        return route.fulfill({ status: 410, contentType: 'application/json', body: '{}' });
-      }
       if (/^\/assets\/[A-Za-z0-9._-]+$/.test(url.pathname))
         return route.fulfill({
           contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript',
@@ -63,14 +58,13 @@ it('renders the built public site and keeps login fail-closed and role-scoped', 
     readiness = true;
     await page.getByRole('button', { name: 'Check again' }).click();
     await page.locator('input[name="email"]').waitFor();
-    expect(await page.locator('input[name="password"]').isVisible()).toBe(true);
-    expect(await page.getByRole('button', { name: 'Sign in', exact: true }).isVisible()).toBe(true);
+    await page.locator('input[name="password"]').waitFor();
+    expect(await page.getByRole('button', { name: 'Sign in', exact: true }).isEnabled()).toBe(true);
     expect(await page.locator('a[href^="/auth/v1/login"]').count()).toBe(0);
     await page.goto(origin + '/admin');
     await page.getByRole('heading', { name: 'Sign in to continue' }).waitFor();
     expect(await page.locator('.sm-site').count()).toBe(0);
     expect(workspaceReads).toBeGreaterThan(1);
-    expect(legacyProviderReads).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

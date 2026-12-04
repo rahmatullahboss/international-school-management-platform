@@ -218,6 +218,10 @@ test('guardian and student portals remain scoped to their own records', async ({
   await expect(page.getByRole('heading', { name: 'Family home' })).toBeVisible();
   await expect(page.getByText('Samira Noor').first()).toBeVisible();
   await expect(page.getByText('August tuition instalment')).toBeVisible();
+  // The guardian home deliberately auto-starts onboarding; dismiss it before navigation.
+  const walkthrough = page.getByRole('dialog');
+  await expect(walkthrough).toBeVisible();
+  await walkthrough.getByRole('button', { name: 'Skip tour' }).click();
 
   await page.getByRole('link', { name: 'Change role' }).click();
   await page.getByRole('link', { name: /Go to student portal/u }).click();

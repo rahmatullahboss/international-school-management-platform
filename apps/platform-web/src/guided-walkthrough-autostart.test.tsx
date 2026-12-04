@@ -173,6 +173,18 @@ describe('GuidedWalkthrough first-run lifecycle', () => {
     expect(reactMocks.setters[0]).toHaveBeenCalledWith(true);
   });
 
+  it('does not interrupt a deep-linked role task page with a delayed walkthrough', async () => {
+    const browser = installBrowser({ pathname: '/family/documents' });
+    const { GuidedWalkthrough } = await import('./guided-walkthrough.js');
+
+    const element = GuidedWalkthrough();
+    runEffects();
+
+    expect(html(element)).toContain('Show walkthrough');
+    expect(browser.setTimeout).not.toHaveBeenCalled();
+    expect(reactMocks.setters[0]).not.toHaveBeenCalled();
+  });
+
   it('does not render or schedule a walkthrough outside a recognized workspace', async () => {
     const browser = installBrowser({ pathname: '/offline.html' });
     const { GuidedWalkthrough } = await import('./guided-walkthrough.js');
