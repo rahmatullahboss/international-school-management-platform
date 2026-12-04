@@ -20,15 +20,10 @@ it('renders the built public site and keeps login fail-closed and role-scoped', 
         workspaceReads++;
         return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
       }
-      if (url.pathname === '/auth/v1/readiness')
+      if (url.pathname === '/auth/v1/native/readiness')
         return route.fulfill({
           contentType: 'application/json',
-          body: JSON.stringify({
-            schemaVersion: 1,
-            state: readiness ? 'provider-test-ready' : 'incomplete',
-            loginEnabled: readiness,
-            missingConfiguration: readiness ? [] : ['provider-metadata'],
-          }),
+          body: JSON.stringify({ schemaVersion: 1, ready: readiness }),
         });
       if (/^\/assets\/[A-Za-z0-9._-]+$/.test(url.pathname))
         return route.fulfill({
@@ -62,10 +57,10 @@ it('renders the built public site and keeps login fail-closed and role-scoped', 
     expect(await page.locator('a[href^="/auth/v1/login"]').count()).toBe(0);
     readiness = true;
     await page.getByRole('button', { name: 'Check again' }).click();
-    await page.getByRole('link', { name: 'Sign in with school account' }).waitFor();
-    expect(
-      await page.getByRole('link', { name: 'Sign in with school account' }).getAttribute('href'),
-    ).toBe('/auth/v1/login?returnTo=%2Fapp');
+    await page.locator('input[name="email"]').waitFor();
+    await page.locator('input[name="password"]').waitFor();
+    expect(await page.getByRole('button', { name: 'Sign in', exact: true }).isEnabled()).toBe(true);
+    expect(await page.locator('a[href^="/auth/v1/login"]').count()).toBe(0);
     await page.goto(origin + '/admin');
     await page.getByRole('heading', { name: 'Sign in to continue' }).waitFor();
     expect(await page.locator('.sm-site').count()).toBe(0);
