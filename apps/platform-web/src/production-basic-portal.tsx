@@ -49,9 +49,10 @@ const SchoolStaffInvitations = lazyTask<object>('invitations', () =>
     default: module.SchoolStaffInvitations,
   })),
 );
-const BasicStaff = lazyTask<{ assurance?: 'aal1' | 'aal2' }>('staff', () =>
-  import('./basic-staff').then((module) => ({ default: module.BasicStaff })),
-);
+const BasicStaff = lazyTask<{
+  assurance?: 'aal1' | 'aal2';
+  canManageRoles?: boolean;
+}>('staff', () => import('./basic-staff').then((module) => ({ default: module.BasicStaff })));
 const BasicExamMarks = lazyTask<object>('marks', () =>
   import('./basic-exam-marks').then((module) => ({ default: module.BasicExamMarks })),
 );
@@ -211,11 +212,60 @@ const routes = [
     label: 'পরীক্ষা ও প্রবেশপত্র',
     permissions: ['academics.exam.manage', 'academics.exam.approve'],
   },
+  { path: '/staff/students', label: 'শিক্ষার্থী নিবন্ধন', permissions: ['sis.office.register'] },
+  {
+    path: '/staff/attendance',
+    label: 'দৈনিক হাজিরা',
+    permissions: ['attendance.take', 'attendance.daily.approve'],
+  },
+  {
+    path: '/staff/staff-attendance',
+    label: 'কর্মচারীর হাজিরা',
+    permissions: ['hr.attendance.manage', 'hr.attendance.correct'],
+  },
+  { path: '/staff/timetable', label: 'ক্লাস রুটিন', permissions: ['attendance.take'] },
+  {
+    path: '/staff/exams',
+    label: 'পরীক্ষা ও প্রবেশপত্র',
+    permissions: [
+      'academics.exam.manage',
+      'academics.exam.approve',
+      'academics.exam.question.write',
+    ],
+  },
+  {
+    path: '/staff/marks',
+    label: 'পরীক্ষার নম্বর',
+    permissions: ['academics.marks.write', 'academics.marks.approve'],
+  },
+  {
+    path: '/staff/fees',
+    label: 'ফি অনুমোদন',
+    permissions: [
+      'billing.invoice.post',
+      'billing.fee.write',
+      'billing.invoice.write',
+      'billing.opening-balance.write',
+    ],
+  },
+  { path: '/staff/cashier', label: 'ফি আদায় ও রসিদ', permissions: ['billing.payment.verify'] },
+  { path: '/staff/refunds', label: 'রিফান্ড অনুমোদন', permissions: ['billing.refund.approve'] },
+  {
+    path: '/staff/expenses',
+    label: 'স্কুল আয়-ব্যয়',
+    permissions: [
+      'billing.expense.write',
+      'billing.expense.approve',
+      'hr.salary.write',
+      'hr.salary.approve',
+    ],
+  },
 ] as const;
 export function isBasicProductionPath(workspace: ProductionWorkspace, path: string): boolean {
   return (
     (workspace.role === 'admin' && path === '/admin') ||
     (workspace.role === 'teacher' && path === '/teacher') ||
+    (workspace.role === 'staff' && path === '/staff') ||
     routes.some((r) => r.path === path && path.startsWith(workspace.path + '/'))
   );
 }
@@ -263,7 +313,10 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/invitations') ? (
       <SchoolStaffInvitations />
     ) : path.endsWith('/staff') ? (
-      <BasicStaff assurance={workspace.assurance} />
+      <BasicStaff
+        assurance={workspace.assurance}
+        canManageRoles={workspace.capabilities.includes('school.basic.roles.manage')}
+      />
     ) : path.endsWith('/attendance') ? (
       <BasicDailyAttendance />
     ) : path.endsWith('/exams') ? (
@@ -296,7 +349,9 @@ export function ProductionBasicPortal({
         ? 'শিক্ষকের কর্মক্ষেত্র'
         : workspace.role === 'finance'
           ? 'হিসাব অফিস'
-          : 'স্কুল অফিস';
+          : workspace.role === 'staff'
+            ? 'স্কুল কর্মীর কাজ'
+            : 'স্কুল অফিস';
   const signOut = () => {
     window.dispatchEvent(new Event('school-session-ending'));
     void fetch('/auth/v1/logout', {

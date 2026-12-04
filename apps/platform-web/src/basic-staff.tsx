@@ -1,5 +1,6 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
+import { BasicStaffAccess } from './basic-staff-access';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff';
 type State = {
@@ -14,10 +15,18 @@ type State = {
     joinedOn: string;
     linked: boolean;
     version: number;
+    roleId?: string | null;
+    loginStatus?: string;
   }[];
   identities: { id: string; email: string; role: string }[];
 };
-export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2' }): ReactElement {
+export function BasicStaff({
+  assurance = 'aal2',
+  canManageRoles = false,
+}: {
+  assurance?: 'aal1' | 'aal2';
+  canManageRoles?: boolean;
+}): ReactElement {
   const [staffQuery, setStaffQuery] = useState('');
   const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
@@ -88,6 +97,31 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
       active.current = false;
       setBusy(false);
     }
+  }
+  function submitReactivation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      assurance !== 'aal2' ||
+      !canManageRoles ||
+      loading ||
+      busy ||
+      pending.current ||
+      !current?.linked ||
+      current.status !== 'active' ||
+      current.loginStatus !== 'suspended'
+    )
+      return;
+    const reason = new FormData(event.currentTarget).get('reason');
+    if (typeof reason !== 'string' || reason.trim().length < 3) return;
+    if (!window.confirm('স্থগিত কর্মচারীর লগইন পুনরায় চালু করবেন? আগের সেশন ফিরবে না।')) return;
+    void save(
+      JSON.stringify({
+        action: 'reactivate-login',
+        staffId: current.id,
+        version: current.version,
+        reason: reason.trim(),
+      }),
+    );
   }
   function submit(e: FormEvent<HTMLFormElement>, action: string) {
     e.preventDefault();
@@ -342,6 +376,38 @@ export function BasicStaff({ assurance = 'aal2' }: { assurance?: 'aal1' | 'aal2'
                 </button>
               </fieldset>
             </form>
+          ) : null}
+          {assurance === 'aal2' &&
+          canManageRoles &&
+          current?.linked &&
+          current.status === 'active' &&
+          current.loginStatus === 'suspended' ? (
+            <form
+              key={'reactivate:' + current.id + ':' + current.version}
+              onSubmit={submitReactivation}
+            >
+              <fieldset disabled={loading || busy || !!pending.current}>
+                <legend>স্থগিত লগইন পুনরায় চালু — {current.number}</legend>
+                <p>কর্মচারীর প্রোফাইল সক্রিয় থাকলেও লগইন আলাদাভাবে অনুমোদন করতে হবে।</p>
+                <label>
+                  অনুমোদনের কারণ
+                  <input name="reason" minLength={3} maxLength={500} required />
+                </label>
+                <button type="submit">লগইন পুনরায় চালু</button>
+              </fieldset>
+            </form>
+          ) : null}
+          {assurance === 'aal2' &&
+          canManageRoles &&
+          current?.linked &&
+          current.roleId &&
+          current.status === 'active' ? (
+            <BasicStaffAccess
+              key={current.id + ':' + current.version}
+              staff={current}
+              disabled={loading || busy || !!pending.current}
+              onMutation={(payload) => void save(JSON.stringify(payload))}
+            />
           ) : null}
         </>
       ) : null}
