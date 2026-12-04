@@ -5,21 +5,9 @@ import {
 } from '../scripts/verify-production-pilot-readiness.mjs';
 
 const readyState = { schemaVersion: 1, state: 'ready', missingConfiguration: [] };
-const oidcState = {
-  schemaVersion: 1,
-  state: 'provider-test-ready',
-  missingConfiguration: [],
-};
-const missingOidc = {
-  schemaVersion: 1,
-  state: 'incomplete',
-  missingConfiguration: ['provider-metadata', 'provider-client-credential'],
-};
 const base = {
   'api/health': { status: 'ok', environment: 'production' },
   'api/auth/v1/runtime-projection-worker/readiness': readyState,
-  'api/auth/v1/readiness': missingOidc,
-  'web/auth/v1/readiness': missingOidc,
   'api/auth/v1/native/readiness': { schemaVersion: 1, ready: true },
   'web/auth/v1/native/readiness': { schemaVersion: 1, ready: true },
   'api/v1/mobile/readiness': {
@@ -43,12 +31,11 @@ async function inspectWith(data: Record<string, unknown>) {
 }
 
 describe('production read-only readiness verification', () => {
-  it('recognizes the deployed native transport even if optional external OIDC is incomplete', async () => {
+  it('recognizes the deployed native transport without any external identity provider', async () => {
     const report = await inspectWith(base);
     expect(report.configurationReady).toBe(true);
     expect(report.authTransport).toBe('native');
     expect(report.nativeTransportReady).toBe(true);
-    expect(report.oidcTransportReady).toBe(false);
     expect(report.results.nativeAuth).toEqual({
       httpStatus: 200,
       ready: true,
@@ -73,17 +60,27 @@ describe('production read-only readiness verification', () => {
     expect(report.checkedAt).toBe('2026-12-04T04:00:00.000Z');
   });
 
-  it('accepts legitimate OIDC transport while native login is unavailable', async () => {
+  it('rejects external-identity readiness as a replacement for native password/JWT login', async () => {
     const data = {
       ...base,
-      'api/auth/v1/readiness': oidcState,
-      'web/auth/v1/readiness': oidcState,
+      'api/auth/v1/readiness': {
+        schemaVersion: 1,
+        state: 'provider-test-ready',
+        missingConfiguration: [],
+      },
+      'web/auth/v1/readiness': {
+        schemaVersion: 1,
+        state: 'provider-test-ready',
+        missingConfiguration: [],
+      },
       'api/auth/v1/native/readiness': { schemaVersion: 1, ready: false },
       'web/auth/v1/native/readiness': { schemaVersion: 1, ready: false },
     };
     const report = await inspectWith(data);
-    expect(report.configurationReady).toBe(true);
-    expect(report.authTransport).toBe('oidc');
+    expect(report.configurationReady).toBe(false);
+    expect(report.authTransport).toBe('unready');
+    expect(report.results).not.toHaveProperty('browserAuth');
+    expect(report.results).not.toHaveProperty('webAuthProxy');
     expect(report.productionAdmission).toBe('NOT_VERIFIED');
   });
 
@@ -111,11 +108,9 @@ describe('production read-only readiness verification', () => {
     expect(unhealthy.configurationReady).toBe(false);
   });
 
-  it('fails closed on incomplete projections, even when native and OIDC are ready', async () => {
+  it('fails closed on incomplete projections, even when native login is ready', async () => {
     const report = await inspectWith({
       ...base,
-      'api/auth/v1/readiness': oidcState,
-      'web/auth/v1/readiness': oidcState,
       'api/auth/v1/runtime-projection-worker/readiness': {
         schemaVersion: 1,
         state: 'incomplete',
@@ -123,7 +118,6 @@ describe('production read-only readiness verification', () => {
       },
     });
     expect(report.nativeTransportReady).toBe(true);
-    expect(report.oidcTransportReady).toBe(true);
     expect(report.configurationReady).toBe(false);
   });
 
@@ -137,8 +131,6 @@ describe('production read-only readiness verification', () => {
       },
       nativeAuth: { ready: true, shapeVerified: true },
       webNativeAuthProxy: { ready: true, shapeVerified: true },
-      browserAuth: { state: 'provider-test-ready', missingConfiguration: [], shapeVerified: true },
-      webAuthProxy: { state: 'provider-test-ready', missingConfiguration: [], shapeVerified: true },
     });
     expect(report.configurationReady).toBe(true);
     expect(report.productionAdmission).toBe('NOT_VERIFIED');

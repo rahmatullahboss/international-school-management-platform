@@ -19,6 +19,7 @@ import { DatabaseWorkspaceStore, type DatabaseWorkspaceRole } from './database-w
 
 export interface AuthLoginBindings extends AuthBindings {
   readonly APP_ENV: string;
+  readonly AUTH_NATIVE_ENABLED?: string;
   readonly DATABASE_URL?: string;
 }
 
@@ -205,6 +206,14 @@ export async function handleAuthLoginRequest(
   environment: AuthLoginBindings,
 ): Promise<Response | undefined> {
   const url = new URL(request.url);
+  if (
+    environment.APP_ENV === 'production' &&
+    environment.AUTH_NATIVE_ENABLED === 'true' &&
+    (url.pathname === '/auth/v1/login' || url.pathname === '/auth/v1/callback')
+  ) {
+    // A configured native school password/JWT login must not re-enable an external sign-in flow.
+    return failureResponse('external_login_disabled', 'Use the native school login.', 410);
+  }
 
   if (url.pathname === '/auth/v1/readiness') {
     if (request.method !== 'GET')
@@ -214,7 +223,9 @@ export async function handleAuthLoginRequest(
       {
         ...readiness,
         loginEnabled:
-          readiness.state === 'provider-test-ready' && hasDurableLoginConfiguration(environment),
+          !(environment.APP_ENV === 'production' && environment.AUTH_NATIVE_ENABLED === 'true') &&
+          readiness.state === 'provider-test-ready' &&
+          hasDurableLoginConfiguration(environment),
       },
       200,
     );

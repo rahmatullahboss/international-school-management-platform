@@ -197,7 +197,7 @@ describe('production gate rendering', () => {
 
     const html = renderedHtml();
     expect(html).toContain('Production sign-in is not configured yet');
-    expect(html).toContain('remains fail-closed');
+    expect(html).toContain('School sign-in is temporarily unavailable');
     expect(html).not.toContain('Sign in with school account');
     expect(html).not.toContain('Open my authorized workspace');
   });
@@ -240,6 +240,18 @@ describe('login readiness deadline', () => {
     expect(result).toHaveBeenCalledExactlyOnceWith('native');
     await vi.advanceTimersByTimeAsync(15000);
     expect(result).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
+
+  it('never calls an external SSO login/readiness route when native login is unavailable', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ schemaVersion: 1, ready: false }));
+    vi.stubGlobal('fetch', fetchMock);
+    const result = vi.fn();
+    const cleanup = startLoginReadinessCheck(result);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(result).toHaveBeenCalledExactlyOnceWith('unavailable');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/auth/v1/native/readiness');
     cleanup();
   });
 

@@ -922,17 +922,6 @@ function AdminIntegrations(): ReactElement {
               <PilotUnavailableAction key="a">Open</PilotUnavailableAction>,
             ],
             [
-              'School SSO',
-              'Production',
-              'Tenant',
-              'OIDC',
-              'Today 09:01',
-              <Status key="s">Healthy</Status>,
-              '12 Sep',
-              'Identity',
-              <PilotUnavailableAction key="a">Open</PilotUnavailableAction>,
-            ],
-            [
               'LTI gateway',
               'Production',
               'Academics',
