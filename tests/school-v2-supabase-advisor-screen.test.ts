@@ -49,11 +49,21 @@ describe('School Management V2 advisor findings: safe read-only independent secu
     expect(sql).toContain('all_security_definers_fixed');
   });
 
+  it('checks privileged functions mentioning device tables and blocks public/app EXECUTE', () => {
+    expect(sql).toContain("pg_get_functiondef(p.oid) ILIKE '%attendance.basic_device%'");
+    expect(sql).toContain("p.prokind IN ('f','p')");
+    expect(sql).toContain('device_indirect_execution_denied');
+    expect(sql).toContain('f.public_or_runtime_executable=0');
+    expect(sql).toContain('f.unfixed_privileged=0');
+    expect(sql).toContain('device_functions_executable_to_web_or_app');
+    expect(sql).toContain('device_function_names');
+  });
+
   it('reports extension location but does not claim extensions or advisor findings are cleared', () => {
     expect(sql).toContain('extensions_installed_in_public');
     expect(sql).toContain("n.nspname='public'");
     expect(sql).toContain("acl.grantee=0 AND acl.privilege_type='CREATE'");
     expect(sql).toContain("has_schema_privilege(r.anon,n.oid,'CREATE')");
-    expect(sql).toContain('5 AS catalog_checks_total');
+    expect(sql).toContain('6 AS catalog_checks_total');
   });
 });

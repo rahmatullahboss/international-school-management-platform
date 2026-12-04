@@ -48,6 +48,9 @@ function webPlan(quick) {
       SCHOOL_BASIC_V1_HTTP: '1',
       SCHOOL_BASIC_V1_RECOVERY: '1',
       SCHOOL_NATIVE_AUTH: '1',
+      // The ephemeral PostgreSQL signed-HTTP harness invokes Go tooling.
+      // Bound Go scheduler threads to prevent host-wide pthread exhaustion.
+      GOMAXPROCS: '2',
     }),
     pg('pg18-personas', 'persona'),
     pg('pg18-admissions', 'admissions'),
@@ -214,7 +217,8 @@ if (process.argv.includes('--self-test')) {
       (s) =>
         s.id === 'pg18-basic-signed-http-restore' &&
         s.env.SCHOOL_BASIC_V1_HTTP === '1' &&
-        s.env.SCHOOL_NATIVE_AUTH === '1',
+        s.env.SCHOOL_NATIVE_AUTH === '1' &&
+        s.env.GOMAXPROCS === '2',
     ),
   );
   assert.ok(all.some((s) => s.id === 'unit-coverage' && s.args.includes('--coverage')));
