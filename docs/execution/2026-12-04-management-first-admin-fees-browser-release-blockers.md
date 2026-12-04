@@ -1,24 +1,28 @@
-# Management-first — Admin/fee browser acceptance and release-blocker handoff
+# Management-first final code acceptance and production NO-GO — 2026-12-04
 
-Candidate branch: `task/school-ux-v2-continuity-20261203`, preceding SHA `51af3f02984c0c6308c775a928c2a9dcc63bd479`, existing PR #222.
+Scope: existing School Management UX V2, Admin, Cashier, Admissions, Finance and AUTH-14–18 integration, without separate Guardian/Student/Teacher portal redesign. No arbitrary bundle-size or latency budgets. The original UX PR #222 is **closed after integration**, reviewed integration #225 entered Main at `7101e947`. This branch includes Main through `f4c2790` plus the permission-scoped Fee → Cashier navigation delta from `0acd968`. Exact commit after this checkpoint must be recorded upon push.
 
-## Changes verified on this candidate
-- Built-Chromium synthetic Admin workflow now includes authorised School Settings navigation, profile form disclosure, empty Fee Management read, explicit fee read denial/retry and no unauthorized approval controls, no cross-viewport document overflow, and no full-document navigation or additional workspace bootstrap. Existing admission, attendance, exams, Cashier (collect/receipt/print/refund), and Finance Expense request → independent Admin approval → payout flows remain covered.
-- The Fee Management "নগদ ফি আদায়" link is available only with `billing.payment.verify`. It points to `/admin/cashier` for the existing Admin Fees route and `/finance/cashier` for Finance. No new route, permissions, transactions, or ledger semantics. Direct component regression checks both the missing-permission case and authorized admin navigation.
-- No Guardian/Student/Teacher portal redesign.
+## Remaining management UX change
 
-## Verified gates (2026-12-04)
-- Full Vitest regression: **1563 passed, 1 skipped** (unconfigured `tests/integration/neon-direct.test.ts`). Other test counts are included in this total.
-- Built Chromium management/public: **3/3 PASS**, using intercept-only synthetic HTTP fixtures (NOT production authentication evidence).
-- TypeScript, touched-file ESLint, Platform Web production build, architecture/reachability, PWA asset/route integrity, execution artifact validation: PASS.
-- Earlier ephemeral PostgreSQL 18.6 `cash`, `fees`, and `setup` integration runs: PASS (including parallel competing collection, invoice/ledger parity, salary/expense and approval semantics). Previous receipts preserved; no change to database schema.
-- No production data or schema writes.
+- Admin Fee Management links to `/admin/cashier`, Finance Fee Management to `/finance/cashier`; both appear only when `billing.payment.verify` is in the authorized capability set. No separate authority or unguarded route.
+- Isolated built-browser tests confirm Admin Settings navigation, named fields, permitted and denied Fee listing, retry, mobile no-overflow, session-preserving navigation and existing Cashier/Expense/Admissions flows. Tests use synthetic fixtures, not live roles.
+- No ledger arithmetic, approval, database, API or runtime auth changes in this delta.
 
-## Mandatory release blockers — NO GO
-1. Repository-wide `npm run lint`: **58 existing errors** in security/auth sources, predominantly unsafe `Buffer` type diagnostics in `school-mfa.ts` and `school-password.ts`, and separate violations in `school-native-routes.ts` and `native-school-account.tsx`. No rule disabled or lint gate waived.
-2. The managed editor refused even a small direct edit to `school-native-routes.ts` because the source contains protected secret-looking content. Do not work around this guard by copying, shell mutation, credential disclosure or another write path. Requires approved, security-reviewed source update by an authorized environment/operator. The observed `Buffer` typing issue also needs a reviewed lint/type environment fix preserving Worker runtime behavior; no crypto migration performed.
-3. Exact-candidate authenticated real HTTP/DB and production role/print acceptance, final dependency/release checks, and Neon-direct test remain outstanding.
-4. PR #222 remains unmerged; Main/production unchanged by this slice. No claim of complete Management release.
+## Integrated local verification results
 
-## Follow-up
-Resolve authentication lint under approved security toolchain, use existing PR #222 (avoid parallel implementation), run all mandatory gates against the exact final reviewed SHA; perform production migration/deploy only after verified GO and follow with authenticated live role-scoped checks. Retain current tenant isolation, minor-unit ledger arithmetic, idempotency, independent approval and rollback controls.
+- Repository-wide ESLint **PASS** after merging the already-reviewed Main AUTH-14–18 changes; the earlier 58 historical lint errors are **resolved on this combined candidate**, not waived. TypeScript, Prettier, local CI self-test, source security boundaries and build integrity **PASS**.
+- Full `npm run ci:local:quick`: **12/12 PASS**, receipt marked `DIAGNOSTIC_ONLY` by design; this is not the full 33-gate production release receipt. `npx vitest run --maxWorkers=2`: **1577 passed, 1 skipped** (legacy Neon-direct external dependency). Full web/API build **PASS**.
+- Built Chromium: management **4/4 PASS** (including least-privilege Staff workspace), branded print **7/7 PASS**. Six existing Playwright suites: platform **101/101**, SIS **2/2**, Finance **2/2**, Integrations **1/1**, Student Support **3/3**, Experience **6/6** = **115/115 PASS**.
+- Synthetic network-isolated PostgreSQL 18: `setup` with `SCHOOL_BASIC_V1_HTTP=1 SCHOOL_BASIC_V1_RECOVERY=1 SCHOOL_NATIVE_AUTH=1` **PASS** including AUTH-09–18, admitted student→Finance→Attendance→Exam signed HTTP journey, session revocation and independent populated cold restore/rollback. `persona`, `admissions`, `mobile`, `security`, `recovery` and `prod08` each independently **PASS**. Combined `all` invocation exceeded the execution window after the first recovery step; both `recovery` and `prod08` were then rerun separately and passed. Do not label the timed-out composite run itself PASS.
+- Production-target API and Web Worker Wrangler `--dry-run`: **PASS**. `npm audit --audit-level=high`: **0 vulnerabilities**; licenses **PASS** (370 packages); provenance generation **PASS**.
+- No actual production migration, test-tenant write, secret retrieval or Worker deployment. Historical Main exact-commit 33/33 LOCAL_PASS evidence is recorded in `docs/deployment/basic-v1-pilot-readiness.md`; the new UI delta has the green individual gates above, not a new single-run 33/33 receipt.
+
+## Production authorization still NO-GO
+
+Authoritative `docs/deployment/basic-v1-pilot-readiness.md` (Main `f4c2790`) reports live Supabase Free PostgreSQL **17.12**, existing school identity records, AUTH-09–13 present but **AUTH-14–18 0/5** applied. Live full database backup, encrypted off-site copy, independent retrieval/restore, explicit rollback/admission receipt and post-migration authenticated owner/staff browser acceptance are not yet verified. Production external OIDC activation evidence also remains incomplete. The latest locally tested PG18/PG17 synthetic compatibility does not authorize migration on a populated live database. Production API/Web Workers remain on older deployed versions.
+
+Consequently: a reviewed **source-code Main merge** may be considered separately once the exact code PR and its checks are verified, but **do not run production migration/deploy or claim ProductionReady** without the owner/security/DBA live database gates, signed recovery evidence and authenticated post-deploy validation. Do not invent credentials, disable rules, circumvent editor secret guards, or write QA data to live accounts.
+
+## Status
+
+Code and isolated acceptance: green for the management delta. Production: **NO-GO** pending external recovery, migration and live access prerequisites. This supersedes the previous 58-lint-error blocker in this document.
