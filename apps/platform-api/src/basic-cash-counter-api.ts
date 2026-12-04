@@ -492,6 +492,16 @@ export function parseBasicStaffMutation(
       return undefined;
   } else if (action === 'link') {
     if (!exact('staffId', 'accountId') || !uuid(p.staffId) || !uuid(p.accountId)) return undefined;
+  } else if (action === 'personal-permission') {
+    if (
+      !exact('staffId', 'version', 'expectedRoleId', 'permission', 'enabled', 'expectedEnabled', 'reason') ||
+      !uuid(p.staffId) || !uuid(p.expectedRoleId) ||
+      typeof p.permission !== 'string' || !/^[a-z][a-z0-9._-]{0,127}$/u.test(p.permission) ||
+      typeof p.enabled !== 'boolean' || typeof p.expectedEnabled !== 'boolean' ||
+      p.enabled === p.expectedEnabled ||
+      !Number.isSafeInteger(p.version) || Number(p.version) < 1 ||
+      typeof p.reason !== 'string' || p.reason.trim().length < 3 || p.reason.length > 500
+    ) return undefined;
   } else if (action === 'assign-role') {
     if (
       !exact('staffId', 'version', 'expectedRoleId', 'roleId', 'reason') ||
