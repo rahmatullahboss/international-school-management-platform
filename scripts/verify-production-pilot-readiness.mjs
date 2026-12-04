@@ -84,8 +84,8 @@ export function evaluateReadiness(results) {
     productionAdmission: 'NOT_VERIFIED',
     required: [
       'exact SHA local CI',
-      'verified production backup, independent retrieval and restore',
-      'ordered production database migration and rollback evidence',
+      'verified recovery or owner-signed backup-risk waiver (not evidence of recoverability)',
+      'ordered production database migration, integrity and rollback-limitations evidence',
       'authenticated owner and least-privilege staff browser acceptance',
       'owner and security release authorization',
       'pilot tenant setup',
