@@ -1,8 +1,8 @@
 # School Production DB — Owner-controlled backup and restore operator runbook
 
-**Owner choice (2026-12-04):** The owner does **not** want a separate manual backup by default and prefers Supabase-managed **Time Travel/PITR**. See [the recorded decision and verification status](2026-12-04-supabase-managed-recovery-owner-decision.md). This manual backup runbook is now an **optional fallback**, not a new task assigned to the owner. The project's Supabase organization has been verified as **Free**, which is not eligible for the current paid PITR add-on under documented provider rules; no recovery window is verified. Do not substitute this preference for a recovery receipt.
+**Owner choice (2026-12-04):** Manual database backup is **not mandatory**. The release validator permits only the `backupRestoreRollback` gate to carry an owner-signed `waived-by-owner` risk-acceptance record. This manual backup procedure remains an optional fallback, not a required task. The Supabase project is on the Free tier and no PITR recovery window has been verified, so an owner waiver **does not** establish recoverability. See [owner decision](2026-12-04-supabase-managed-recovery-owner-decision.md).
 
-**Current release state: NO-GO.** This is an optional runbook, not a backup or admission receipt. Production source code is merged, but AUTH-14–18 must not be applied until an owner/security-approved, verified recovery path exists. Never perform this work through a public chat, CI build log, browser SQL result export or the production Worker.
+**Current release state: NO-GO.** This optional runbook is not a recovery receipt. AUTH-14–18 remain subject to ordered migration integrity, actual owner and security release authorization, UAT, and the other mandatory gates. Only the backup gate may be fulfilled by a documented owner-risk waiver instead of a verified recovery path. The owner may permanently lose live records if deployment fails. Never handle real data or credentials in public chat, CI logs, browser SQL exports or the Production Worker.
 
 ## Verified environment, 2026-12-04
 
