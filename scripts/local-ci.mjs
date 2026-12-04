@@ -72,8 +72,21 @@ function webPlan(quick) {
       ],
       { cwd: 'apps/platform-web', requires: ['build'] },
     ),
-    // Each existing browser suite runs serially: no CPU-sized Chromium fan-out.
-    ...['platform', 'sis', 'finance'].map((suite) =>
+    // Keep the large platform suite bounded: three independently receipted
+    // shards avoid a single long Playwright command exceeding the operator
+    // timeout. Rayon/V8 limits prevent preview startup from exhausting threads.
+    ...[1, 2, 3].map((shard) =>
+      npm(
+        'browser-platform-shard-' + shard,
+        'test:browser:platform',
+        ['--', '--workers=1', '--retries=0', '--shard=' + shard + '/3'],
+        {
+          requires: ['build'],
+          env: { RAYON_NUM_THREADS: '1', NODE_OPTIONS: '--v8-pool-size=1' },
+        },
+      ),
+    ),
+    ...['sis', 'finance'].map((suite) =>
       npm('browser-' + suite, 'test:browser:' + suite, ['--', '--workers=1', '--retries=0'], {
         requires: ['build'],
       }),
@@ -205,6 +218,13 @@ if (process.argv.includes('--self-test')) {
     ),
   );
   assert.ok(all.some((s) => s.id === 'unit-coverage' && s.args.includes('--coverage')));
+  for (const shard of [1, 2, 3]) {
+    const browserGate = all.find((s) => s.id === 'browser-platform-shard-' + shard);
+    assert.ok(browserGate, 'each bounded platform browser shard must exist');
+    assert.ok(browserGate.args.includes('--shard=' + shard + '/3'));
+    assert.equal(browserGate.env.RAYON_NUM_THREADS, '1');
+    assert.equal(browserGate.env.NODE_OPTIONS, '--v8-pool-size=1');
+  }
   assert.ok(
     all.filter((s) => s.args.includes('deploy')).every((s) => s.args.includes('--dry-run')),
   );

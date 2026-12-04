@@ -21,6 +21,16 @@ for (const roleCase of roleCases) {
   });
 }
 
+test('deep-linked document work never auto-opens a blocking walkthrough', async ({ page }) => {
+  await page.goto('/family/documents');
+  await expect(page.getByRole('heading', { name: 'Term 2 progress report' })).toBeVisible();
+  await page.waitForTimeout(900);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show walkthrough' })).toBeVisible();
+  await page.getByRole('button', { name: 'Welcome' }).click();
+  await expect(page.getByRole('heading', { name: 'School welcome letter' })).toBeVisible();
+});
+
 test('admin walkthrough explains governed modules and can be restarted after completion', async ({
   page,
 }) => {
