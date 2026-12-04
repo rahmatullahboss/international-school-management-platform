@@ -189,6 +189,12 @@
       "id": "202612030007_AUTH-15_school_role_creation",
       "stream": "AUTH-15",
       "path": "infra/database/post-integration-migrations/202612030007_AUTH-15_school_role_creation.sql"
+    },
+    {
+      "order": 32,
+      "id": "202612030008_AUTH-16_staff_role_reassignment",
+      "stream": "AUTH-16",
+      "path": "infra/database/post-integration-migrations/202612030008_AUTH-16_staff_role_reassignment.sql"
     }
   ]
 }
