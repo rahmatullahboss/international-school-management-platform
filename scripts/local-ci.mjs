@@ -47,6 +47,7 @@ function webPlan(quick) {
     pg('pg18-basic-signed-http-restore', 'setup', {
       SCHOOL_BASIC_V1_HTTP: '1',
       SCHOOL_BASIC_V1_RECOVERY: '1',
+      SCHOOL_NATIVE_AUTH: '1',
     }),
     pg('pg18-personas', 'persona'),
     pg('pg18-admissions', 'admissions'),
@@ -197,7 +198,9 @@ if (process.argv.includes('--self-test')) {
   assert.equal(new Set(all.map((s) => s.id)).size, all.length);
   assert.ok(
     all.some(
-      (s) => s.id === 'pg18-basic-signed-http-restore' && s.env.SCHOOL_BASIC_V1_HTTP === '1',
+      (s) => s.id === 'pg18-basic-signed-http-restore' &&
+        s.env.SCHOOL_BASIC_V1_HTTP === '1' &&
+        s.env.SCHOOL_NATIVE_AUTH === '1',
     ),
   );
   assert.ok(all.some((s) => s.id === 'unit-coverage' && s.args.includes('--coverage')));
