@@ -155,6 +155,14 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-personal-staff-permissions.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-staff-invitation.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-native-password-reset.sql
+                  # Check exact AUTH-14..18 receipts and private-function catalog invariants.
+                  # Isolated verification is not authorization for the live school.
+                  postflight_output="$(psql -X -v ON_ERROR_STOP=1 -At -F '|' -f infra/database/verification/school-auth14-18-production-postflight.sql)"
+                  if [[ "$postflight_output" != *'|POSTFLIGHT_PASS_RELEASE_NOT_AUTHORIZED|f' ]]; then
+                    echo 'AUTH-14..18 isolated postflight failed; migration is not admitted' >&2
+                    exit 1
+                  fi
+                  echo 'AUTH-14..18 isolated postflight PASS (not production admission)'
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
