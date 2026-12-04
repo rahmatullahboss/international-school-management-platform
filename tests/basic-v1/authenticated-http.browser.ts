@@ -84,6 +84,20 @@ const teacher = {
   subject: 'basic-teacher',
   assurance: 'aal1' as const,
 };
+const guardian = {
+  account: '99700000-0000-4000-8000-000000000004',
+  member: '99700000-0000-4000-8000-000000000006',
+  role: '99700000-0000-4000-8000-000000000005',
+  subject: 'qa-guardian',
+  assurance: 'aal1' as const,
+};
+const student = {
+  account: '99800000-0000-4000-8000-000000000004',
+  member: '99800000-0000-4000-8000-000000000006',
+  role: '99800000-0000-4000-8000-000000000005',
+  subject: 'qa-student',
+  assurance: 'aal1' as const,
+};
 const signingKey = crypto.randomUUID().concat(crypto.randomUUID());
 const env = {
   APP_ENV: 'production',
@@ -123,7 +137,7 @@ beforeAll(async () => {
     if (!Array.isArray(rows) || !rows.every(isRecord)) throw Error('Invalid SQL fixture rows');
     return Promise.resolve(rows);
   };
-  for (const u of [office, finance]) {
+  for (const u of [office, finance, guardian, student]) {
     const binding = u.account.slice(0, -1) + '7';
     sql(
       'INSERT INTO iam.account(account_id,provider,provider_subject,email,assurance_level) VALUES(' +
@@ -135,7 +149,20 @@ beforeAll(async () => {
         [tenant, u.member, u.account, campus, 'active'].map(quote).join(',') +
         ');' +
         'INSERT INTO iam.role(tenant_id,role_id,role_key,display_name,system_role) VALUES(' +
-        [tenant, u.role, u === office ? 'admissions' : 'finance', u.subject].map(quote).join(',') +
+        [
+          tenant,
+          u.role,
+          u === office
+            ? 'admissions'
+            : u === finance
+              ? 'finance'
+              : u === guardian
+                ? 'guardian'
+                : 'student',
+          u.subject,
+        ]
+          .map(quote)
+          .join(',') +
         ',true);' +
         'INSERT INTO iam.oidc_membership_binding(binding_id,provider_issuer,provider_subject,account_id,tenant_id,membership_id,campus_id,status) VALUES(' +
         [
@@ -208,7 +235,15 @@ afterAll(async () => {
   if (loginCreated)
     sql('REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login;');
 });
-async function persona(u?: typeof admin | typeof office | typeof finance | typeof teacher) {
+async function persona(
+  u?:
+    | typeof admin
+    | typeof office
+    | typeof finance
+    | typeof teacher
+    | typeof guardian
+    | typeof student,
+) {
   const c = await browser.newContext();
   contexts.push(c);
   if (u) {
@@ -405,6 +440,28 @@ async function good<T = Receipt>(
   return r.data as T;
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it('rejects deferred Teacher, Guardian, Student management API reads with real signed isolated sessions', async () => {
+    const protectedPaths = [
+      'office/students',
+      'school/student-lifecycle',
+      'finance/fee-demands',
+      'finance/expenses',
+      'school/management-read',
+      'school/staff',
+      'school/finance-setup',
+    ] as const;
+    for (const identity of [teacher, guardian, student] as const) {
+      const page = await persona(identity);
+      for (const path of protectedPaths) {
+        const result = await request(page, path);
+        expect(result.status, identity.subject + ': ' + path).toBe(403);
+        expect(JSON.stringify(result.data ?? '')).not.toContain('HTTP-001');
+      }
+    }
+    const unauthenticated = await persona();
+    expect((await request(unauthenticated, 'school/management-read')).status).toBe(401);
+  });
+
   it('runs the same new pupil through registration, finance, attendance and exam', async () => {
     const o = await persona(office),
       f = await persona(finance),
