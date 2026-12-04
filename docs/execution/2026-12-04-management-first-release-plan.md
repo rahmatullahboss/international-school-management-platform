@@ -6,8 +6,8 @@ Authority: PRODUCT.md, DESIGN.md experience quality policy and ADR-008. Start fr
 
 | Priority | Workstream | Acceptance required | State |
 | --- | --- | --- | --- |
-| P0 | Admin dashboard and shared management shell | Authoritative scoped KPIs, permission-aware drill-down, navigation continuity, keyboard/mobile | Existing partial evidence; final review open |
-| P0 | Cashier and fee collection | Search, opening/closing, exact collection, receipt/reprint, due, refund independent approval, read failure and retry, duplicate-safe writes | In progress |
+| P0 | Admin dashboard and shared management shell | Authoritative scoped KPIs, permission-aware drill-down, navigation continuity, keyboard/mobile | Synthetic Admin Settings/Fee browser flows PASS; authenticated/live sign-off open |
+| P0 | Cashier and fee collection | Search, opening/closing, exact collection, receipt/reprint, due, refund independent approval, read failure and retry, duplicate-safe writes | Ephemeral PG18 and built-browser PASS; release blockers in 2026-12-04-management-first-admin-fees-browser-release-blockers.md |
 | P0 | Admissions and student registration | Search, registration, corrections, profile, ID, print, lifecycle, isolation | Read refresh and stale-revision protection PASS; role/browser/print final review open |
 | P0 | Fee demands and accounting | Fee item/schedule, draft generation/posting, opening due, cash collection, expense/salary, approvals, reconciliation | Local PG18 cash/fees/setup and scoped browser PASS; full release checks open |
 | P1 | Staff and attendance | Staff create/link, staff/student attendance, corrections, reports | Existing partial evidence; final review open |

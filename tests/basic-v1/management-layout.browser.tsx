@@ -126,6 +126,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     let cashPaid = false;
     let refundState = '';
     let failReceipt = false;
+    let failFeeRead = false;
     let expenseState: '' | 'pending' | 'approved' | 'paid' = '';
     const expenseWrites: {
       action: string;
@@ -167,6 +168,9 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                     'academics.exam.approve',
                     'billing.refund.approve',
                     'billing.expense.approve',
+                    'billing.invoice.post',
+                    'school.basic.setup',
+                    'school.basic.roles.manage',
                   ]
                 : [
                     'billing.payment.verify',
@@ -223,6 +227,90 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
           sections: [{ id: branch.id, label: branch.name, year: '2026' }],
           students,
         });
+      if (url.pathname === '/auth/v1/school/setup') {
+        if (route.request().method() !== 'GET') throw Error('unexpected settings mutation');
+        return json({
+          ok: true,
+          school,
+          campus: 'মূল ক্যাম্পাস',
+          date: day,
+          timezone: 'Asia/Dhaka',
+          singleCampus: true,
+          canSetup: true,
+          canRoles: true,
+          financeReady: true,
+          dailyPolicyId: 'policy-fixture',
+          years: [
+            {
+              id: 'year-fixture',
+              name: '২০২৬',
+              code: '2026',
+              startsOn: '2026-01-01',
+              endsOn: '2026-12-31',
+            },
+          ],
+          terms: [
+            {
+              id: 'term-fixture',
+              name: 'বার্ষিক',
+              yearId: 'year-fixture',
+              startsOn: '2026-01-01',
+              endsOn: '2026-12-31',
+              sequence: 1,
+            },
+          ],
+          curricula: [{ id: 'curriculum-fixture', name: 'জাতীয়' }],
+          programs: [
+            {
+              id: 'program-fixture',
+              name: 'মাধ্যমিক',
+              curriculumId: 'curriculum-fixture',
+              grades: [{ id: 'grade-fixture', name: 'ষষ্ঠ' }],
+            },
+          ],
+          courses: [{ id: 'course-fixture', name: 'বাংলা', curriculumId: 'curriculum-fixture' }],
+          sections: [
+            {
+              ...branch,
+              yearId: 'year-fixture',
+              termId: 'term-fixture',
+              courseId: 'course-fixture',
+              programId: 'program-fixture',
+              gradeId: 'grade-fixture',
+              capacity: 40,
+            },
+          ],
+          staff: [],
+          assignments: [],
+          policies: [{ id: 'policy-fixture', name: 'দৈনিক হাজিরা' }],
+          permissions: [
+            { key: 'attendance.take', description: 'Take attendance', assurance: 'aal1' },
+          ],
+          roles: [
+            { id: 'role-fixture', key: 'teacher', name: 'শিক্ষক', editable: true, permissions: [] },
+          ],
+        });
+      }
+      if (url.pathname === '/auth/v1/finance/fee-demands') {
+        if (route.request().method() !== 'GET') throw Error('unexpected fee mutation');
+        if (failFeeRead)
+          return route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ ok: false }),
+          });
+        return json({
+          ok: true,
+          date: day,
+          openingCutover: null,
+          students: [],
+          sections: [branch],
+          items: [],
+          accounts: [],
+          schedules: [],
+          drafts: [],
+        });
+      }
       if (url.pathname === '/auth/v1/finance/expenses') {
         if (route.request().method() === 'POST') {
           const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -613,6 +701,35 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.getByRole('heading', { name: 'পরীক্ষার্থী অনুমোদন' }).isVisible()).toBe(
       false,
     );
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/admin/settings"]').click();
+    await page.getByRole('heading', { name: 'স্কুল সেটিংস' }).waitFor();
+    expect(await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).isVisible()).toBe(true);
+    await page.getByText('স্কুলের নাম ও ক্যাম্পাস', { exact: true }).click();
+    expect(await page.getByLabel('স্কুলের নাম', { exact: true }).isVisible()).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    failFeeRead = true;
+    await page.locator('.management-nav a[href="/admin/fees"]').click();
+    await page.getByText('ফি সেটআপের তথ্য পাওয়া যায়নি।').waitFor();
+    expect(await page.getByRole('button', { name: 'চূড়ান্ত করুন' }).count()).toBe(0);
+    failFeeRead = false;
+    await page.getByRole('button', { name: 'আবার চেষ্টা করুন' }).click();
+    await page.getByText('এখন কোনো ফি দাবি অনুমোদনের অপেক্ষায় নেই।').waitFor();
+    expect(await page.getByRole('table', { name: 'অনুমোদনের অপেক্ষায় থাকা ফি দাবি' }).count()).toBe(
+      0,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    expect(documentRequests).toBe(1);
+    expect(workspaceRequests).toBe(1);
     role = 'finance';
     await page.goto('https://' + host + '/finance/cashier');
     await page.getByRole('button', { name: 'নগদ', exact: true }).click();

@@ -67,9 +67,12 @@ const BasicExpenses = lazyTask<object>('expenses', () =>
 const BasicStaffAttendance = lazyTask<object>('staff-attendance', () =>
   import('./basic-staff-attendance').then((module) => ({ default: module.BasicStaffAttendance })),
 );
-const BasicFeeDemands = lazyTask<{ capabilities: readonly string[]; assurance: 'aal1' | 'aal2' }>(
-  'fees',
-  () => import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
+const BasicFeeDemands = lazyTask<{
+  capabilities: readonly string[];
+  assurance: 'aal1' | 'aal2';
+  cashierHref?: '/admin/cashier' | '/finance/cashier';
+}>('fees', () =>
+  import('./basic-fee-demands').then((module) => ({ default: module.BasicFeeDemands })),
 );
 const BasicCashCounter = lazyTask<{ capabilities: readonly string[]; assurance: 'aal1' | 'aal2' }>(
   'cashier',
@@ -270,7 +273,10 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/finance-setup') ? (
       <BasicFinanceSetup />
     ) : path.endsWith('/fees') ? (
-      <BasicFeeDemands {...access} />
+      <BasicFeeDemands
+        {...access}
+        cashierHref={path.startsWith('/admin/') ? '/admin/cashier' : '/finance/cashier'}
+      />
     ) : path.endsWith('/refunds') || path.endsWith('/cashier') ? (
       <BasicCashCounter {...access} />
     ) : path.endsWith('/students') ? (

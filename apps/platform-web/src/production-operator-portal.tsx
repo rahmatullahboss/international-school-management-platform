@@ -468,6 +468,7 @@ export function ProductionOperatorPortal(props: {
         <BasicFeeDemands
           capabilities={props.workspace.capabilities}
           assurance={props.workspace.assurance}
+          cashierHref="/finance/cashier"
         />
       ) : null}
       {isProductionOperatorRoute(props.pathname) ? (

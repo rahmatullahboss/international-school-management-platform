@@ -63,9 +63,11 @@ const errors: Record<string, string> = {
 export function BasicFeeDemands({
   capabilities,
   assurance,
+  cashierHref = '/finance/cashier',
 }: {
   capabilities: readonly string[];
   assurance: 'aal1' | 'aal2';
+  cashierHref?: '/admin/cashier' | '/finance/cashier';
 }): ReactElement {
   const [data, setData] = useState<FeeData>();
   const [revision, setRevision] = useState(0);
@@ -472,7 +474,9 @@ export function BasicFeeDemands({
           </table>
         </div>
       ) : null}
-      <a href="/finance/cashier">নগদ ফি আদায়</a>
+      {capabilities.includes('billing.payment.verify') ? (
+        <a href={cashierHref}>নগদ ফি আদায়</a>
+      ) : null}
     </section>
   );
 }
