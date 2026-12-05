@@ -11,6 +11,10 @@ function readJson(path: string): Record<string, unknown> {
 
 type Env = {
   name: string;
+  workers_dev?: boolean;
+  preview_urls?: boolean;
+  routes?: Array<{ pattern: string; custom_domain: boolean }>;
+  services?: Array<{ binding: string; service: string }>;
   hyperdrive?: Array<{ binding: string; id: string }>;
   triggers?: { crons?: string[] };
   vars: Record<string, string>;
@@ -20,11 +24,43 @@ const config = readJson('apps/platform-api/wrangler.jsonc');
 const environments = config.env as Record<string, Env>;
 const production = environments.production;
 const staging = environments.staging;
+const webConfig = readJson('apps/platform-web/wrangler.jsonc');
+const webEnvironments = webConfig.env as Record<string, Env>;
+const webProduction = webEnvironments.production;
+const webStaging = webEnvironments.staging;
 const projection = readJson('config/production/projection-operations-policy.json');
 const incident = readJson('config/production/incident-response-evidence-retention-policy.json');
 const release = readJson('config/production/activation-evidence.template.json');
 
 describe('Agent C production operations configuration (not live certification)', () => {
+  it('blocks public workers.dev and version URL bypasses for production API and Web Workers', () => {
+    expect(production.workers_dev).toBe(false);
+    expect(production.preview_urls).toBe(false);
+    expect(webProduction.workers_dev).toBe(false);
+    expect(webProduction.preview_urls).toBe(false);
+
+    // Production API remains reachable privately through the Web service binding.
+    expect(webProduction.services).toEqual([
+      {
+        binding: 'PLATFORM_API',
+        service: 'international-school-platform-api-production',
+      },
+    ]);
+    expect(webProduction.routes).toEqual([{ pattern: 'school.ozzyl.com', custom_domain: true }]);
+
+    // Staging remains available for separately configured, synthetic QA.
+    expect(staging.workers_dev).toBe(true);
+    expect(webStaging.workers_dev).toBe(true);
+  });
+
+  it('does not confuse locked-down Worker URLs with proof of Owner-only pilot admission', () => {
+    const pilot = readJson('config/production/owner-pilot-admission.template.json');
+    expect(pilot.pilotAuthorized).toBe(false);
+    expect(pilot.productionAuthorized).toBe(false);
+    expect((pilot.scope as Record<string, unknown>).tenantId).toBeNull();
+    expect((pilot.scope as Record<string, unknown>).publicRollout).toBe(false);
+  });
+
   it('declares a bounded scheduled projection Worker in production and staging', () => {
     expect(production.triggers?.crons).toEqual(['*/5 * * * *']);
     expect(staging.triggers?.crons).toEqual(['*/5 * * * *']);

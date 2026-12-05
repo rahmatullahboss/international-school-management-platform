@@ -1,18 +1,14 @@
 #!/usr/bin/env node
-// Read-only readiness probe: checks transport configuration, never certifies a release.
+// Read-only readiness probe through the production custom domain only.
+// The private API Worker must not require a public workers.dev route.
 import { fileURLToPath } from 'node:url';
 
-const api = 'https://international-school-platform-api-production.rahmatullahzisan.workers.dev';
-const web = 'https://international-school-platform-web-production.rahmatullahzisan.workers.dev';
-
+export const PRODUCTION_WEB_ORIGIN = 'https://school.ozzyl.com';
 const checks = [
-  ['health', api + '/health'],
-  ['nativeAuth', api + '/auth/v1/native/readiness'],
-  ['projectionWorker', api + '/auth/v1/runtime-projection-worker/readiness'],
-  ['mobileAuth', api + '/v1/mobile/readiness'],
-  ['webNativeAuthProxy', web + '/auth/v1/native/readiness'],
+  ['webLanding', PRODUCTION_WEB_ORIGIN + '/'],
+  ['nativeAuth', PRODUCTION_WEB_ORIGIN + '/auth/v1/native/readiness'],
+  ['projectionWorker', PRODUCTION_WEB_ORIGIN + '/auth/v1/runtime-projection-worker/readiness'],
 ];
-
 const knownStates = new Set(['ready', 'incomplete', 'disabled']);
 
 function isRecord(value) {
@@ -21,14 +17,7 @@ function isRecord(value) {
 
 function parseResponse(name, status, body) {
   if (!isRecord(body)) return { httpStatus: status, status: 'INVALID_RESPONSE' };
-  if (name === 'health') {
-    return {
-      httpStatus: status,
-      status: body.status === 'ok' ? 'ok' : 'unexpected',
-      environment: body.environment === 'production' ? 'production' : 'unverified',
-    };
-  }
-  if (name === 'nativeAuth' || name === 'webNativeAuthProxy') {
+  if (name === 'nativeAuth') {
     return {
       httpStatus: status,
       ready: body.schemaVersion === 1 && body.ready === true,
@@ -65,16 +54,15 @@ function nativeReady(value) {
 }
 
 export function evaluateReadiness(results) {
-  const healthy = results.health?.status === 'ok' && results.health?.environment === 'production';
+  const healthy = results.webLanding?.httpStatus === 200 && results.webLanding?.status === 'ok';
   const projection = stateReady(results.projectionWorker, 'ready');
-  const nativeTransportReady =
-    nativeReady(results.nativeAuth) && nativeReady(results.webNativeAuthProxy);
+  const nativeTransportReady = nativeReady(results.nativeAuth);
   const configurationReady = healthy && projection && nativeTransportReady;
   return {
     configurationReady,
     authTransport: nativeTransportReady ? 'native' : 'unready',
     nativeTransportReady,
-    // An unauthenticated readiness endpoint cannot establish login, AAL2 or authorization.
+    // Transport and anonymous readiness cannot establish account login, MFA, or authorization.
     productionAdmission: 'NOT_VERIFIED',
     required: [
       'exact SHA local CI',
@@ -82,6 +70,7 @@ export function evaluateReadiness(results) {
       'ordered production database migration, integrity and rollback-limitations evidence',
       'authenticated owner and least-privilege staff browser acceptance',
       'owner and security release authorization',
+      'verified owner-only pilot audience restriction and tenant isolation',
       'pilot tenant setup',
     ],
   };
@@ -101,6 +90,14 @@ export async function inspectProductionReadiness({
       });
       if (!response.ok) {
         results[name] = { httpStatus: response.status, status: 'FAIL' };
+        continue;
+      }
+      if (name === 'webLanding') {
+        const contentType = response.headers.get('content-type') ?? '';
+        results[name] = {
+          httpStatus: response.status,
+          status: contentType.toLowerCase().startsWith('text/html') ? 'ok' : 'INVALID_RESPONSE',
+        };
         continue;
       }
       const body = await response.json();
