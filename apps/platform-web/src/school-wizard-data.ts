@@ -77,7 +77,10 @@ export function wizardReadiness(s: Setup): boolean[] {
     academic,
     s.programs.some((p) => p.grades.length > 0),
     s.courses.length > 0,
-    s.sections.some((x) => Boolean(x.programId && x.gradeId)),
+    s.programs.some((p) => p.grades.length > 0) &&
+      s.programs.every((p) =>
+        p.grades.every((g) => s.sections.some((x) => x.programId === p.id && x.gradeId === g.id)),
+      ),
     s.financeReady,
     Boolean(s.dailyPolicyId && s.staff.some((x) => x.loginLinked) && s.assignments.length),
     false,
@@ -118,6 +121,96 @@ export function termRanges(start: string, end: string, count: number) {
 }
 
 export type WizardCommand = (action: Action, payload: Record<string, unknown>) => Promise<Setup>;
+
+export const earlyGrades = ['Pre-Play', 'Play', 'Nursery', 'KG', 'LKG', 'UKG'];
+export const regularGrades = Array.from({ length: 12 }, (_, i) => String(i + 1));
+export const defaultGradeChoices = [...earlyGrades, ...regularGrades];
+
+export function gradeKey(name: string): string {
+  const normalized = name
+    .normalize('NFKC')
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[০-৯]/g, (digit) => String('০১২৩৪৫৬৭৮৯'.indexOf(digit)))
+    .replace(/[\s_-]+/g, '');
+  const aliases: Record<string, string> = {
+    প্রিপ্লে: 'preplay',
+    প্লে: 'play',
+    নার্সারি: 'nursery',
+    নারসারি: 'nursery',
+    কেজি: 'kg',
+    এলকেজি: 'lkg',
+    ইউকেজি: 'ukg',
+  };
+  return aliases[normalized] ?? normalized;
+}
+
+export function sortedGradeNames(names: readonly string[]): string[] {
+  const unique = new Map<string, string>();
+  for (const raw of names) {
+    const name = raw.trim();
+    if (name && !unique.has(gradeKey(name))) unique.set(gradeKey(name), name);
+  }
+  const rank = (name: string) => {
+    const key = gradeKey(name);
+    const early = earlyGrades.findIndex((g) => gradeKey(g) === key);
+    if (early >= 0) return early;
+    return /^\d+$/.test(key) ? 10 + Number(key) : 100;
+  };
+  return [...unique.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.localeCompare(b, 'bn', { numeric: true }),
+  );
+}
+
+/** Existing published programs retain their identities. Additional grades get a
+ * separate additive program in the same curriculum, never a rewrite of old grades. */
+export async function addWizardGrades(
+  initial: Setup,
+  curriculumId: string,
+  requested: readonly string[],
+  save: WizardCommand,
+): Promise<{ state: Setup; addedProgram?: Setup['programs'][number] }> {
+  if (
+    !initial.canSetup ||
+    !initial.singleCampus ||
+    !initial.curricula.some((c) => c.id === curriculumId)
+  )
+    throw Error('পাঠ্যক্রম ও সেটআপের অনুমতি যাচাই করুন।');
+  const names = sortedGradeNames(requested);
+  if (!names.length || names.some((n) => n.length > 40))
+    throw Error('শ্রেণির নাম ১–৪০ অক্ষরে লিখুন।');
+  const existing = new Set(
+    initial.programs
+      .filter((p) => p.curriculumId === curriculumId)
+      .flatMap((p) => p.grades.map((g) => gradeKey(g.name))),
+  );
+  const missing = names.filter((n) => !existing.has(gradeKey(n)));
+  if (!missing.length) return { state: initial };
+  if (missing.length > 20) throw Error('একবারে সর্বোচ্চ ২০টি নতুন শ্রেণি যোগ করুন।');
+  const existingPrograms = new Set(initial.programs.map((p) => p.id));
+  const hasProgram = initial.programs.some((p) => p.curriculumId === curriculumId);
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify([curriculumId, missing.map(gradeKey).sort()])),
+  );
+  const suffix = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+  const state = await save('program', {
+    code: hasProgram ? 'ADD-' + suffix : 'SCHOOL-' + curriculumId.replaceAll('-', '').slice(0, 12),
+    name: hasProgram ? 'অতিরিক্ত শ্রেণি — ' + missing.join(', ').slice(0, 135) : 'স্কুল প্রোগ্রাম',
+    curriculumId,
+    grades: missing,
+  });
+  const addedProgram = state.programs.find(
+    (p) =>
+      !existingPrograms.has(p.id) &&
+      p.curriculumId === curriculumId &&
+      missing.every((n) => p.grades.some((g) => gradeKey(g.name) === gradeKey(n))),
+  );
+  if (!addedProgram) throw Error('নতুন শ্রেণি সংরক্ষণের প্রমাণ পাওয়া যায়নি। আবার চেষ্টা করুন।');
+  return { state, addedProgram };
+}
 
 /** Add only missing sections for the selected term/program/grade. Existing records and
  * names are preserved, including schools using a naming convention other than A/B/C. */

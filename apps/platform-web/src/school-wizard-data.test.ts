@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Setup } from './basic-school-setup';
 import {
+  addWizardGrades,
+  sortedGradeNames,
   createWizardSections,
   firstWizardStep,
   termRanges,
@@ -63,6 +65,36 @@ describe('school guided setup helpers', () => {
     for (let i = 1; i < terms.length; i++)
       expect(Date.parse(terms[i]!.startsOn) - Date.parse(terms[i - 1]!.endsOn)).toBe(86400000);
     expect(() => termRanges('2026-12-31', '2026-01-01', 2)).toThrow();
+  });
+  it('sorts preschool, Bengali/numeric and custom grades, and preserves old program on additive creation', async () => {
+    expect(
+      sortedGradeNames(['10', '2', '1', 'প্লে', 'Play', 'Nursery', 'Pre-Play', 'KG', '২']),
+    ).toEqual(['Pre-Play', 'প্লে', 'Nursery', 'KG', '1', '2', '10']);
+    const s = structuredClone(fixture);
+    const before = structuredClone(s.programs);
+    const calls: Record<string, unknown>[] = [];
+    const save = (_: string, payload: Record<string, unknown>): Promise<Setup> => {
+      calls.push(payload);
+      s.programs.push({
+        id: 'additional',
+        name: String(payload.name),
+        curriculumId: String(payload.curriculumId),
+        grades: (payload.grades as string[]).map((g) => ({ id: 'new-' + g, name: g })),
+      });
+      return Promise.resolve(structuredClone(s));
+    };
+    const result = await addWizardGrades(
+      s,
+      'curriculum',
+      ['1', '২', 'Nursery', 'Play', 'প্লে', 'Custom'],
+      save,
+    );
+    expect(result.addedProgram?.grades.map((g) => g.name)).toEqual(['Play', 'Nursery', 'Custom']);
+    expect(s.programs.slice(0, 1)).toEqual(before);
+    expect(calls).toHaveLength(1);
+    await addWizardGrades(s, 'curriculum', ['1', '২', 'Nursery', 'Play', 'প্লে', 'Custom'], save);
+    expect(calls).toHaveLength(1);
+    expect(firstWizardStep(s)).toBe(4);
   });
   it('creates only missing sections and never repeats a successful existing section', async () => {
     const s = structuredClone(fixture);
