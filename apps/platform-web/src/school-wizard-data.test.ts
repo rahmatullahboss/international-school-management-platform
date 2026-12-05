@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Setup } from './basic-school-setup';
 import {
   addWizardGrades,
+  addWizardSubjects,
   sortedGradeNames,
   createWizardSections,
   firstWizardStep,
@@ -95,6 +96,71 @@ describe('school guided setup helpers', () => {
     await addWizardGrades(s, 'curriculum', ['1', '২', 'Nursery', 'Play', 'প্লে', 'Custom'], save);
     expect(calls).toHaveLength(1);
     expect(firstWizardStep(s)).toBe(4);
+  });
+  it('adds selected madrasa and custom subjects without duplicates or touching other curricula', async () => {
+    const s = structuredClone(fixture);
+    const calls: Record<string, unknown>[] = [];
+    const save = (_: string, payload: Record<string, unknown>): Promise<Setup> => {
+      calls.push(payload);
+      s.courses.push({
+        id: 'new-' + calls.length,
+        name: String(payload.name),
+        curriculumId: String(payload.curriculumId),
+      });
+      return Promise.resolve(structuredClone(s));
+    };
+    const items = [
+      { code: 'AR', name: 'আরবি' },
+      { name: 'কুরআন শিক্ষা' },
+      { name: '  কুরআন   শিক্ষা ' },
+      { name: 'বাংলা' },
+    ];
+    await addWizardSubjects(s, 'curriculum', items, save);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.code).toMatch(/^SUB-[a-f0-9]{32}$/);
+    await addWizardSubjects(s, 'curriculum', items, save);
+    expect(calls).toHaveLength(2);
+    await expect(addWizardSubjects(s, 'other-curriculum', items, save)).rejects.toThrow();
+  });
+  it('supports named sections and standard counts greater than three without overwriting', async () => {
+    const s = structuredClone(fixture);
+    const calls: Record<string, unknown>[] = [];
+    const save = (_: string, payload: Record<string, unknown>): Promise<Setup> => {
+      calls.push(payload);
+      s.sections.push({
+        id: 's' + calls.length,
+        name: String(payload.name),
+        yearId: 'year',
+        termId: String(payload.termId),
+        courseId: String(payload.courseId),
+        programId: String(payload.programId),
+        gradeId: String(payload.gradeId),
+        capacity: Number(payload.capacity),
+      });
+      return Promise.resolve(structuredClone(s));
+    };
+    const base = {
+      termId: 'term',
+      programId: 'program',
+      courseId: 'course',
+      grades: ['grade1'],
+      count: 2,
+      capacity: 40,
+      sectionNames: ['গোলাপ', 'শাপলা'],
+    };
+    await createWizardSections(s, base, save);
+    await createWizardSections(s, base, save);
+    expect(s.sections.map((x) => x.name)).toEqual(['1 - গোলাপ', '1 - শাপলা']);
+    expect(calls[0]?.code).toMatch(/^WS-[a-f0-9]{32}$/);
+    await createWizardSections(
+      s,
+      { ...base, grades: ['grade2'], count: 5, sectionNames: [] },
+      save,
+    );
+    expect(s.sections.map((x) => x.name)).toContain('2 - E');
+    await expect(
+      createWizardSections(s, { ...base, sectionNames: ['A', 'a'] }, save),
+    ).rejects.toThrow();
   });
   it('creates only missing sections and never repeats a successful existing section', async () => {
     const s = structuredClone(fixture);

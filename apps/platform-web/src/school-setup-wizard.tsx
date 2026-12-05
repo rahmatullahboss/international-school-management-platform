@@ -4,7 +4,14 @@ import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import {
+  allSubjectChoices,
+  extraSubjectGroups,
+  institutionPresets,
+  subjectKey,
+} from './school-wizard-presets';
+import {
   addWizardGrades,
+  addWizardSubjects,
   createWizardSections,
   defaultGradeChoices,
   earlyGrades,
@@ -101,6 +108,14 @@ function WizardBody({
   const [addedGradeNames, setAddedGradeNames] = useState<string[]>([]);
   const [returnToSections, setReturnToSections] = useState(false);
   const [subjectCodes, setSubjectCodes] = useState<string[]>(subjectPresets.map((s) => s.code));
+  const [customSubject, setCustomSubject] = useState('');
+  const [customSubjects, setCustomSubjects] = useState<string[]>([]);
+  const [sectionMode, setSectionMode] = useState<'standard' | 'custom'>('standard');
+  const [sectionNames, setSectionNames] = useState('');
+  const customSectionLabels = sectionNames
+    .split(/[,，\n]+/u)
+    .map((x) => x.trim())
+    .filter(Boolean);
   const [rosterCourse, setRosterCourse] = useState('');
   const [sectionCount, setSectionCount] = useState(1);
   const [capacity, setCapacity] = useState(40);
@@ -265,17 +280,18 @@ function WizardBody({
       } else if (step === 3) {
         const curriculum = s.curricula.find((c) => c.id === chosenCurriculum?.id);
         if (!curriculum) throw Error('আগে শ্রেণি ও পাঠ্যক্রম সেট করুন।');
-        for (const subject of subjectPresets.filter((p) => subjectCodes.includes(p.code))) {
-          if (
-            s.courses.some(
-              (c) =>
-                c.curriculumId === curriculum.id &&
-                c.name.normalize('NFKC').trim() === subject.name,
-            )
-          )
-            continue;
-          await save('course', { ...subject, curriculumId: curriculum.id });
-        }
+        s = await addWizardSubjects(
+          s,
+          curriculum.id,
+          [
+            ...allSubjectChoices.filter((p) => subjectCodes.includes(p.code)),
+            ...customSubjects.map((name) => ({ name })),
+            ...(customSubject.trim() ? [{ name: customSubject.trim() }] : []),
+          ],
+          save,
+        );
+        setCustomSubjects([]);
+        setCustomSubject('');
         if (!s.courses.some((c) => c.curriculumId === curriculum.id))
           throw Error('অন্তত একটি বিষয় নির্বাচন করুন।');
       } else if (step === 4) {
@@ -291,7 +307,8 @@ function WizardBody({
             programId: chosenProgram.id,
             courseId: chosenCourse.id,
             grades: ids,
-            count: sectionCount,
+            count: sectionMode === 'custom' ? customSectionLabels.length : sectionCount,
+            ...(sectionMode === 'custom' ? { sectionNames: customSectionLabels } : {}),
             capacity,
           },
           save,
@@ -476,6 +493,15 @@ function WizardBody({
             ১–১০ শ্রেণি
           </button>
         </div>
+        <div className="wizard-preset-buttons">
+          {institutionPresets
+            .filter((p) => p.id !== 'general')
+            .map((p) => (
+              <button key={p.id} type="button" onClick={() => selectGradePreset([...p.grades])}>
+                {p.name}
+              </button>
+            ))}
+        </div>
         {existingGradeNames.length ? (
           <p className="wizard-info">
             আগে তৈরি: {sortedGradeNames(existingGradeNames).join(', ')}। নতুন শ্রেণি যোগ করলে পুরোনো
@@ -483,7 +509,17 @@ function WizardBody({
           </p>
         ) : null}
         <Choices
-          items={availableGrades.map((name) => ({ id: name, name }))}
+          items={availableGrades
+            .filter((name) =>
+              [
+                ...earlyGrades,
+                ...regularGrades,
+                ...existingGradeNames,
+                ...addedGradeNames,
+                ...gradeNames,
+              ].some((g) => gradeKey(g) === gradeKey(name)),
+            )
+            .map((name) => ({ id: name, name }))}
           selected={gradeNames}
           change={setGradeNames}
         />
@@ -532,12 +568,89 @@ function WizardBody({
         ) : null}
         <Choices
           items={subjectPresets
-            .filter((p) => !courses.some((c) => c.name.normalize('NFKC').trim() === p.name))
+            .filter((p) => !courses.some((c) => subjectKey(c.name) === subjectKey(p.name)))
             .map((p) => ({ id: p.code, name: p.name }))}
           selected={subjectCodes}
           change={setSubjectCodes}
         />
-        <p className="wizard-note">অন্য বিষয় পরে বিস্তারিত সেটিংস থেকে যোগ করুন।</p>
+        {extraSubjectGroups.map((group) => (
+          <details key={group.name} open={undefined}>
+            <summary>{group.name} — আরও বিষয় বাছাই করুন</summary>
+            <div className="wizard-preset-buttons">
+              <button
+                type="button"
+                onClick={() =>
+                  setSubjectCodes((v) => [...new Set([...v, ...group.items.map((p) => p.code)])])
+                }
+              >
+                সব নির্বাচন
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setSubjectCodes((v) =>
+                    v.filter((code) => !group.items.some((p) => p.code === code)),
+                  )
+                }
+              >
+                নির্বাচন বাতিল
+              </button>
+            </div>
+            <Choices
+              items={group.items
+                .filter((p) => !courses.some((c) => subjectKey(c.name) === subjectKey(p.name)))
+                .map((p) => ({ id: p.code, name: p.name }))}
+              selected={subjectCodes}
+              change={setSubjectCodes}
+            />
+          </details>
+        ))}
+        <div className="wizard-fields">
+          <label>
+            নিজের বিষয় লিখুন
+            <input
+              maxLength={160}
+              value={customSubject}
+              placeholder="যেমন: কুরআন শিক্ষা"
+              onChange={(e) => setCustomSubject(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!customSubject.trim()}
+            onClick={() => {
+              const name = customSubject.trim();
+              const preset = allSubjectChoices.find((p) => subjectKey(p.name) === subjectKey(name));
+              if (preset) setSubjectCodes((v) => [...new Set([...v, preset.code])]);
+              else if (!courses.some((c) => subjectKey(c.name) === subjectKey(name)))
+                setCustomSubjects((v) =>
+                  v.some((n) => subjectKey(n) === subjectKey(name)) ? v : [...v, name],
+                );
+              setCustomSubject('');
+            }}
+          >
+            + বিষয় যোগ করুন
+          </button>
+        </div>
+        {customSubjects.length ? (
+          <ul>
+            {customSubjects.map((name) => (
+              <li key={name}>
+                {name}{' '}
+                <button
+                  type="button"
+                  aria-label={name + ' বাদ দিন'}
+                  onClick={() => setCustomSubjects((v) => v.filter((n) => n !== name))}
+                >
+                  বাদ দিন
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="wizard-note">
+          শুধু নির্বাচিত বিষয় সংরক্ষণ হবে। এগুলো প্রস্তাবিত তালিকা, বাধ্যতামূলক পাঠ্যক্রম নয়।
+        </p>
       </>
     );
   else if (step === 4)
@@ -573,13 +686,39 @@ function WizardBody({
             change={setRosterCourse}
           />
           <label>
-            প্রতি শ্রেণিতে শাখা
-            <select value={sectionCount} onChange={(e) => setSectionCount(Number(e.target.value))}>
-              <option value="1">১টি (A)</option>
-              <option value="2">২টি (A, B)</option>
-              <option value="3">৩টি (A, B, C)</option>
+            শাখার ধরন
+            <select
+              value={sectionMode}
+              onChange={(e) => setSectionMode(e.target.value === 'custom' ? 'custom' : 'standard')}
+            >
+              <option value="standard">A, B, C …</option>
+              <option value="custom">নিজের শাখার নাম</option>
             </select>
           </label>
+          {sectionMode === 'standard' ? (
+            <label>
+              প্রতি শ্রেণিতে শাখা
+              <select
+                value={sectionCount}
+                onChange={(e) => setSectionCount(Number(e.target.value))}
+              >
+                {Array.from({ length: 26 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>
+                    {i + 1}টি ({i === 0 ? 'A' : 'A–' + String.fromCharCode(65 + i)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <label>
+              শাখার নাম (কমা দিয়ে আলাদা করুন)
+              <input
+                value={sectionNames}
+                onChange={(e) => setSectionNames(e.target.value)}
+                placeholder="যেমন: গোলাপ, শাপলা, সকাল"
+              />
+            </label>
+          )}
           <label>
             প্রতি শাখায় সর্বোচ্চ শিক্ষার্থী
             <input
@@ -615,11 +754,13 @@ function WizardBody({
         ) : null}
         <div className="wizard-info">
           <strong>
-            {gradeNames.length} শ্রেণি · সর্বমোট লক্ষ্যমাত্রা {gradeNames.length * sectionCount}{' '}
+            {gradeNames.length} শ্রেণি · সর্বমোট লক্ষ্যমাত্রা{' '}
+            {gradeNames.length *
+              (sectionMode === 'custom' ? customSectionLabels.length : sectionCount)}{' '}
             শাখা
           </strong>
           <p>
-            বিদ্যমান শাখা গণনায় ধরা হবে। মূল বিষয় শুধু বিদ্যমান রোস্টার কাঠামোর জন্য; সব বিষয় পরে
+            বিদ্যমান শাখা অপরিবর্তিত থাকবে। মূল বিষয় শুধু বিদ্যমান রোস্টার কাঠামোর জন্য; সব বিষয় পরে
             রুটিনে যোগ করা যাবে।
           </p>
         </div>

@@ -266,6 +266,30 @@ describe('guided school setup journey', () => {
     expect(state.sections.every((x) => x.programId === 'program-2')).toBe(true);
     expect(state.programs[0]).toEqual(old);
   });
+  it('adds a Noorani class preset and a manually entered subject using canonical writes', async () => {
+    await render();
+    await next();
+    await next();
+    await click('নূরানী / মক্তব');
+    await next();
+    expect(current()).toBe('বিষয়');
+    expect(state.programs[0]?.grades.map((g) => g.name)).toContain('নূরানী প্রথম');
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="যেমন: কুরআন শিক্ষা"]');
+    if (!input) throw Error('missing subject input');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        input,
+        'নিজস্ব কুরআন শিক্ষা',
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    await click('+ বিষয় যোগ করুন');
+    expect(host.textContent).toContain('নিজস্ব কুরআন শিক্ষা');
+    await next();
+    expect(current()).toBe('শ্রেণি-শাখা');
+    expect(state.courses.map((c) => c.name)).toContain('নিজস্ব কুরআন শিক্ষা');
+  });
   it('skips without mutating and preserves the existing advanced settings', async () => {
     await render();
     await click('পরে করব');

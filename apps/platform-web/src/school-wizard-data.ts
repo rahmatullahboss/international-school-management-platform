@@ -1,5 +1,6 @@
 import type { Action, Setup } from './basic-school-setup';
 import { readBasicJson } from './basic-json';
+import { institutionPresets, subjectKey } from './school-wizard-presets';
 
 export const wizardStages = [
   'স্কুল পরিচিতি',
@@ -124,7 +125,11 @@ export type WizardCommand = (action: Action, payload: Record<string, unknown>) =
 
 export const earlyGrades = ['Pre-Play', 'Play', 'Nursery', 'KG', 'LKG', 'UKG'];
 export const regularGrades = Array.from({ length: 12 }, (_, i) => String(i + 1));
-export const defaultGradeChoices = [...earlyGrades, ...regularGrades];
+export const defaultGradeChoices = [
+  ...earlyGrades,
+  ...regularGrades,
+  ...institutionPresets.flatMap((p) => [...p.grades]),
+];
 
 export function gradeKey(name: string): string {
   const normalized = name
@@ -212,6 +217,45 @@ export async function addWizardGrades(
   return { state, addedProgram };
 }
 
+export async function addWizardSubjects(
+  initial: Setup,
+  curriculumId: string,
+  requested: readonly { code?: string; name: string }[],
+  save: WizardCommand,
+): Promise<Setup> {
+  if (
+    !initial.canSetup ||
+    !initial.singleCampus ||
+    !initial.curricula.some((c) => c.id === curriculumId)
+  )
+    throw Error('পাঠ্যক্রম ও সেটআপের অনুমতি যাচাই করুন।');
+  if (
+    requested.some(
+      (p) =>
+        !p.name.trim() || p.name.trim().length > 160 || p.name.includes(String.fromCharCode(0)),
+    )
+  )
+    throw Error('বিষয়ের নাম ১–১৬০ অক্ষরে লিখুন।');
+  let state = initial;
+  for (const item of requested) {
+    const name = item.name.trim();
+    const key = subjectKey(name);
+    if (state.courses.some((c) => c.curriculumId === curriculumId && subjectKey(c.name) === key))
+      continue;
+    const digest = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(JSON.stringify([curriculumId, key])),
+    );
+    const suffix = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .slice(0, 32);
+    state = await save('course', { code: item.code ?? 'SUB-' + suffix, name, curriculumId });
+    if (!state.courses.some((c) => c.curriculumId === curriculumId && subjectKey(c.name) === key))
+      throw Error('নতুন বিষয় সংরক্ষণ যাচাই হয়নি।');
+  }
+  return state;
+}
+
 /** Add only missing sections for the selected term/program/grade. Existing records and
  * names are preserved, including schools using a naming convention other than A/B/C. */
 export async function createWizardSections(
@@ -223,6 +267,7 @@ export async function createWizardSections(
     grades: readonly string[];
     count: number;
     capacity: number;
+    sectionNames?: readonly string[];
   },
   save: WizardCommand,
 ): Promise<Setup> {
@@ -239,30 +284,49 @@ export async function createWizardSections(
     input.capacity > 500 ||
     !Number.isInteger(input.count) ||
     input.count < 1 ||
-    input.count > 3 ||
+    input.count > 26 ||
     !input.grades.length ||
     input.grades.some((g) => !program.grades.some((x) => x.id === g))
   )
     throw new Error('টার্ম, শ্রেণি, মূল বিষয় ও ধারণক্ষমতা নির্বাচন করুন।');
+  const custom = input.sectionNames?.map((n) => n.trim()) ?? [];
+  if (
+    custom.length &&
+    (custom.length > 26 ||
+      custom.some((n) => !n || n.length > 60 || n.includes(String.fromCharCode(0))) ||
+      new Set(custom.map(subjectKey)).size !== custom.length)
+  )
+    throw Error('১–২৬টি আলাদা শাখার নাম দিন (প্রতি নাম সর্বোচ্চ ৬০ অক্ষর)।');
+  const labels = custom.length
+    ? custom
+    : Array.from({ length: input.count }, (_, i) => String.fromCharCode(65 + i));
   for (const grade of program.grades.filter((g) => input.grades.includes(g.id))) {
-    for (let attempt = 0; attempt < input.count; attempt++) {
+    for (let attempt = 0; attempt < labels.length; attempt++) {
       const existing = state.sections.filter(
         (s) => s.termId === input.termId && s.programId === program.id && s.gradeId === grade.id,
       );
-      if (existing.length >= input.count) break;
+      if (!custom.length && existing.length >= input.count) break;
       // Pick a free explicit label; don't reinterpret or re-map a different section.
-      const letter = ['A', 'B', 'C'].find(
-        (l) => !existing.some((s) => s.name.trim() === grade.name + ' - ' + l),
+      const letter = labels.find(
+        (l) => !existing.some((s) => subjectKey(s.name) === subjectKey(grade.name + ' - ' + l)),
       );
-      if (!letter) throw new Error('বিদ্যমান শাখার নাম যাচাই করুন।');
+      if (!letter) break;
+      const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(JSON.stringify([input.termId, grade.id, subjectKey(letter)])),
+      );
+      const suffix = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+        .join('')
+        .slice(0, 32);
       state = await save('section', {
-        code:
-          'W-' +
-          input.termId.replaceAll('-', '').slice(0, 12) +
-          '-' +
-          grade.id.replaceAll('-', '').slice(0, 12) +
-          '-' +
-          letter,
+        code: custom.length
+          ? 'WS-' + suffix
+          : 'W-' +
+            input.termId.replaceAll('-', '').slice(0, 12) +
+            '-' +
+            grade.id.replaceAll('-', '').slice(0, 12) +
+            '-' +
+            letter,
         name: grade.name + ' - ' + letter,
         termId: input.termId,
         courseId: input.courseId,
