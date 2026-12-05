@@ -819,6 +819,58 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(document.activeElement).toBe(element('input[type="search"]'));
   });
 
+  it('uses progressive admission fields, an authorized class default and advisory duplicate lookup', async () => {
+    await render(<BasicOfficeStudents />);
+    await click('+ নতুন শিক্ষার্থী');
+    const form = formByButton('নিবন্ধন করুন');
+    expect(element<HTMLSelectElement>('[name="sectionId"]', form).value).toBe(section.id);
+    expect(form.querySelectorAll('input[name="familyName"]')).toHaveLength(1);
+    expect(form.querySelectorAll('input[name="birthDate"]')).toHaveLength(1);
+    const optional = element<HTMLDetailsElement>('.management-student-optional', form);
+    expect(optional.open).toBe(false);
+    const number = element<HTMLInputElement>('[name="studentNumber"]', form);
+    const inputSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )?.set?.bind(number);
+    expect(inputSetter).toBeDefined();
+    await act(async () => {
+      inputSetter?.('QA-1');
+      number.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    await act(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 420));
+      await settle();
+    });
+    expect(form.textContent).toContain('সতর্কতা: QA-1');
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([input]) =>
+          (typeof input === 'string'
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.href
+          ).includes('search=QA-1&page=1'),
+        ),
+    ).toBe(true);
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      inputSetter?.('NEW-123');
+      number.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    await vi.waitFor(
+      async () => {
+        await act(settle);
+        expect(form.textContent).not.toContain('সতর্কতা: QA-1');
+      },
+      { timeout: 2000 },
+    );
+  });
+
   it('registers and edits a student with the canonical payload and opens scoped history', async () => {
     await render(<BasicOfficeStudents />);
     expect(host.textContent).toContain('QA Pupil');
