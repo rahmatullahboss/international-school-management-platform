@@ -194,6 +194,22 @@ export function BasicStaff({
       />
       {data ? (
         <>
+          {!loading && !readError ? (
+            <dl className="management-finance-summary" aria-label="লোড করা কর্মচারীর সারাংশ">
+              <div>
+                <dt>লোড করা কর্মচারী</dt>
+                <dd>{data.staff.length}</dd>
+              </div>
+              <div data-tone="positive">
+                <dt>সক্রিয় কর্মচারী</dt>
+                <dd>{data.staff.filter((staff) => staff.status === 'active').length}</dd>
+              </div>
+              <div data-tone="attention">
+                <dt>ছুটিতে কর্মচারী</dt>
+                <dd>{data.staff.filter((staff) => staff.status === 'on-leave').length}</dd>
+              </div>
+            </dl>
+          ) : null}
           <div className="management-student-actions management-filter-toolbar">
             <label>
               নাম, কর্মচারী নম্বর বা ইমেইল
