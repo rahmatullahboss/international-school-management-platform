@@ -1433,7 +1433,9 @@
     background: var(--mg-primary);
     border-color: var(--mg-primary);
   }
-  .management-shell .management-attendance-options button[data-mark='present'][aria-pressed='true'] {
+  .management-shell
+    .management-attendance-options
+    button[data-mark='present'][aria-pressed='true'] {
     background: #edf9f2;
     border-color: #188653;
     color: #176345;

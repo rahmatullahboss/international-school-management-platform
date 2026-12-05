@@ -76,7 +76,9 @@ function useCampusSummary() {
 export function attendanceDistribution(attendance: NonNullable<Dashboard['attendance']>) {
   const { present, absent, excused, recorded } = attendance;
   if (
-    ![present, absent, excused, recorded].every((value) => Number.isSafeInteger(value) && value >= 0) ||
+    ![present, absent, excused, recorded].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    ) ||
     recorded === 0 ||
     present + absent + excused !== recorded
   )

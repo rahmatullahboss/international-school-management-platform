@@ -3,9 +3,11 @@ import { attendanceDistribution } from './management-reads';
 
 describe('management attendance distribution', () => {
   it('uses only the recorded final attendance as the denominator', () => {
-    expect(
-      attendanceDistribution({ present: 18, absent: 1, excused: 1, recorded: 20 }),
-    ).toEqual({ present: 90, absent: 5, excused: 5 });
+    expect(attendanceDistribution({ present: 18, absent: 1, excused: 1, recorded: 20 })).toEqual({
+      present: 90,
+      absent: 5,
+      excused: 5,
+    });
   });
 
   it('does not invent a percentage for an empty register', () => {
