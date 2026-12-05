@@ -1,0 +1,108 @@
+.staff-attendance-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.management-shell .staff-attendance-tabs button {
+  flex: 1 1 85px;
+  min-height: 44px;
+}
+.management-shell .staff-attendance-correction-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.management-shell .staff-attendance-correction-toggle input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.staff-attendance-progress {
+  margin: 0;
+  font-weight: 600;
+  color: #075e57;
+  font-variant-numeric: tabular-nums;
+}
+@media screen and (max-width: 767px) {
+  .management-shell .basic-staff-attendance .staff-attendance-roster {
+    max-height: none;
+    overflow: visible;
+  }
+  .management-shell .basic-staff-attendance .staff-attendance-roster table,
+  .basic-staff-attendance .staff-attendance-roster tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+  .basic-staff-attendance .staff-attendance-roster thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .basic-staff-attendance .staff-attendance-roster tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .basic-staff-attendance .staff-attendance-roster tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+    padding: 10px;
+    background: white;
+    border: 1px solid #d8e0ed;
+    border-radius: 8px;
+  }
+  .basic-staff-attendance .staff-attendance-roster td {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .basic-staff-attendance .staff-attendance-roster td[data-field]::before {
+    content: attr(data-field);
+    color: #536675;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .basic-staff-attendance .staff-attendance-roster td[data-field='নাম'],
+  .basic-staff-attendance .staff-attendance-roster td[data-field='মন্তব্য / কারণ'] {
+    grid-column: 1 / -1;
+  }
+  .basic-staff-attendance .staff-attendance-roster :is(input, select) {
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+  }
+  .management-shell .basic-staff-attendance .staff-attendance-save {
+    min-height: 44px;
+    width: 100%;
+  }
+  .management-shell .basic-staff-attendance .staff-attendance-save:not(:disabled) {
+    position: sticky;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    width: 100%;
+    min-height: 44px;
+    background: #0f766e;
+    border-color: #0f766e;
+    color: white;
+  }
+}
+@media print {
+  .basic-staff-attendance .staff-attendance-save {
+    display: none;
+  }
+}
