@@ -709,6 +709,23 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(documentRequests).toBe(1);
     expect(workspaceRequests).toBe(1);
     const marks = page.getByRole('group', { name: 'পরীক্ষামূলক শিক্ষার্থী হাজিরা' });
+    await marks.waitFor();
+    await page.screenshot({ path: 'test-results/operational-attendance-mobile.png' });
+    const buttonGeometry = await marks.evaluate((el) =>
+      Array.from(el.querySelectorAll('button')).map((button) => ({
+        label: button.textContent,
+        right: button.getBoundingClientRect().right,
+        windowWidth: window.innerWidth,
+      })),
+    );
+    expect(buttonGeometry.filter((item) => item.right > item.windowWidth + 1)).toEqual([]);
+    const attendanceActions = page.locator('.daily-attendance-actions');
+    expect(await attendanceActions.isVisible()).toBe(true);
+    expect(await attendanceActions.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    expect(
+      await attendanceActions.getByRole('button', { name: 'হাজিরা জমা দিন' }).isDisabled(),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/operational-attendance-mobile.png' });
     await marks.getByRole('button', { name: 'উপস্থিত', exact: true }).click();
     expect(
       await marks
@@ -777,7 +794,16 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.getByRole('button', { name: 'নগদ', exact: true }).click();
     const amount = page.locator('.management-payment-panel input');
     expect(await amount.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(
+      await page.locator('.management-payment-context').getByText('এখন বকেয়া').isVisible(),
+    ).toBe(true);
+    await amount.fill('200.00');
+    expect(await page.getByRole('button', { name: 'জমা গ্রহণ ও রশিদ' }).isDisabled()).toBe(true);
+    expect(
+      await page.getByText('নির্বাচিত ইনভয়েসের বকেয়ার বেশি আদায় করা যাবে না।').isVisible(),
+    ).toBe(true);
     await page.getByRole('button', { name: 'সম্পূর্ণ বকেয়া' }).click();
+    await page.screenshot({ path: 'test-results/operational-cashier-mobile.png' });
     expect(await amount.inputValue()).toBe('123.45');
     await page.getByRole('button', { name: 'রশিদ', exact: true }).click();
     expect(await page.getByRole('heading', { name: 'রশিদ পুনর্মুদ্রণ' }).isVisible()).toBe(true);

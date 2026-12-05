@@ -7,8 +7,114 @@
   gap: 0.75rem;
   align-items: end;
 }
+.daily-attendance-progress {
+  font-weight: 600;
+}
+.daily-attendance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+}
+.daily-attendance-actions__count {
+  margin-inline-end: auto;
+  font-variant-numeric: tabular-nums;
+}
+@media screen and (max-width: 767px) {
+  .daily-attendance-actions {
+    position: sticky;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    gap: 6px;
+    padding: 8px 10px;
+    background: #fff;
+    border: 1px solid #d8e0ed;
+    border-radius: 10px;
+    box-shadow: 0 -3px 12px rgb(25 42 64 / 8%);
+  }
+  .daily-attendance-actions__count {
+    flex: 0 0 100%;
+    font-size: 13px;
+  }
+  .daily-attendance-actions button {
+    flex: 1 1 0;
+    min-height: 44px;
+    min-width: 0;
+  }
+}
 .daily-attendance-monthly {
   margin-block-start: 1.5rem;
+}
+
+@media screen and (max-width: 767px) {
+  .basic-daily-attendance .daily-attendance-roster {
+    overflow: visible;
+    max-height: none;
+  }
+  .management-shell .basic-daily-attendance .daily-attendance-roster table,
+  .basic-daily-attendance .daily-attendance-roster tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+  .basic-daily-attendance .daily-attendance-roster thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .basic-daily-attendance .daily-attendance-roster tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .basic-daily-attendance .daily-attendance-roster tr {
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #d8e0ed;
+    border-radius: 8px;
+  }
+  .basic-daily-attendance .daily-attendance-roster td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .basic-daily-attendance .daily-attendance-roster td[data-field='রোল']::before {
+    content: 'রোল ';
+    font-weight: 600;
+  }
+  .basic-daily-attendance .daily-attendance-roster td[data-field='শিক্ষার্থী'] {
+    font-weight: 600;
+  }
+  .basic-daily-attendance .daily-attendance-roster td[data-field='হাজিরা'] {
+    grid-column: 1 / -1;
+  }
+  .basic-daily-attendance .daily-attendance-roster .management-attendance-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .basic-daily-attendance .daily-attendance-roster .management-attendance-options button {
+    min-height: 44px;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @page daily-attendance-a4 {

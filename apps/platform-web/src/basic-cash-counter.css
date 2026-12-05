@@ -1,6 +1,49 @@
 .basic-cash-counter {
   min-width: 0;
 }
+.management-payment-context {
+  min-width: 0;
+  padding: 12px;
+  background: #f5f7fb;
+  border: 1px solid #d8e0ed;
+  border-radius: 8px;
+}
+.management-payment-context p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.management-payment-context dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.management-payment-context dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.management-payment-context dt {
+  overflow-wrap: anywhere;
+}
+.management-payment-context dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.management-payment-warning {
+  border-inline-start: 3px solid #b42318;
+  color: #8d1d15;
+  padding: 6px 8px;
+}
+.management-payment-estimate {
+  font-weight: 600;
+  color: #176a50;
+}
+@media screen and (max-width: 767px) {
+  .management-payment-panel button {
+    min-height: 44px;
+  }
+}
 .basic-cash-receipt {
   border: 1px solid currentColor;
   padding: 1rem;
