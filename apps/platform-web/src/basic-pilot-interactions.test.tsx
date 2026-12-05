@@ -1464,6 +1464,73 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(host.textContent).toContain('QA School');
     expect(requests).toHaveLength(0);
   });
+  it('opens the selected settings group without eager finance loading or any write', async () => {
+    await render(<BasicSchoolSetup />);
+    const financialReads = () =>
+      vi.mocked(fetch).mock.calls.filter(([input]) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        return url.includes('/auth/v1/school/finance-setup');
+      });
+    expect(financialReads()).toHaveLength(0);
+    const navigation = element<HTMLElement>('nav[aria-label="সেটিংসের অংশে যান"]');
+    expect(navigation.textContent).toContain('শিক্ষাবর্ষ ও শ্রেণি');
+    expect(navigation.querySelectorAll('button')).toHaveLength(8);
+    await click('শিক্ষাবর্ষ ও শ্রেণি', navigation);
+    const academic = element<HTMLDetailsElement>('#school-settings-academics');
+    expect(academic.open).toBe(true);
+    expect(document.activeElement).toBe(element('summary', academic));
+    await click('হিসাব সেটআপ', navigation);
+    expect(element<HTMLDetailsElement>('#school-settings-finance').open).toBe(true);
+    await act(async () => {
+      await settle();
+    });
+    expect(financialReads()).toHaveLength(1);
+    await click('কাজের অনুমতি', navigation);
+    expect(element<HTMLDetailsElement>('#school-settings-permissions').open).toBe(true);
+    expect(host.querySelector('table[aria-label="ভূমিকার অনুমতি"]')).toBeNull();
+    expect(requests).toHaveLength(0);
+    await click('বর্তমান অবস্থা', navigation);
+    const sections = element<HTMLDetailsElement>('#school-settings-overview');
+    expect(sections.open).toBe(true);
+    expect(
+      sections.querySelector('table[aria-label="শ্রেণি-শাখার বর্তমান অবস্থা"]'),
+    ).not.toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+
+  it('filters only the selected role permissions without mutation or permission leakage', async () => {
+    await render(<BasicSchoolSetup />);
+    await click('কাজের অনুমতি', element('nav[aria-label="সেটিংসের অংশে যান"]'));
+    const group = element<HTMLDetailsElement>('#school-settings-permissions');
+    await select(element<HTMLSelectElement>('select', group), 'role-1');
+    const table = () => group.querySelector('table[aria-label="ভূমিকার অনুমতি"]');
+    expect(table()).not.toBeNull();
+    const search = element<HTMLInputElement>('input[type="search"]', group);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.bind(
+      search,
+    );
+    await act(async () => {
+      setter?.('unmatched permission');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(table()).toBeNull();
+    expect(group.textContent).toContain('এই অনুসন্ধানে কোনো অনুমতি পাওয়া যায়নি');
+    await act(async () => {
+      setter?.('attendance.take');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(table()).not.toBeNull();
+    await act(async () => {
+      element<HTMLInputElement>('.management-permission-filter-toggle input', group).click();
+      await settle();
+    });
+    expect(table()).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+
   it('loads complete school settings and role-scoped master data', async () => {
     await render(<BasicSchoolSetup />);
     expect(host.textContent).toContain('QA School');
