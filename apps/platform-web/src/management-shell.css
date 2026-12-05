@@ -1105,6 +1105,26 @@
   }
 }
 
+.management-student-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px 4px;
+}
+.management-student-pagination button {
+  min-height: 44px;
+}
+.management-student-pagination span {
+  font-variant-numeric: tabular-nums;
+}
+@media print {
+  .management-student-pagination {
+    display: none;
+  }
+}
+
 /* Mobile task shortcuts share the existing capability-filtered navigation. */
 .management-mobile-shortcuts {
   display: none;
