@@ -1513,3 +1513,95 @@
     flex: 1 1 125px;
   }
 }
+
+/* Reusable report comparison and module toolbar styles, with no print changes. */
+@media screen {
+  .management-ledger-comparison {
+    display: grid;
+    gap: 12px;
+    margin-block-start: 12px;
+    padding: 16px;
+    border: 1px solid var(--mg-border);
+    border-radius: var(--mg-radius);
+    background: var(--mg-card);
+  }
+  .management-ledger-comparison h3,
+  .management-ledger-comparison p {
+    margin: 0;
+  }
+  .management-ledger-row {
+    display: grid;
+    gap: 6px;
+  }
+  .management-ledger-row > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .management-ledger-track {
+    height: 10px;
+    background: #e9eef5;
+    overflow: hidden;
+    border-radius: 8px;
+  }
+  .management-ledger-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: #188653;
+  }
+  .management-ledger-track > span[data-kind='expense'] {
+    background: #c33e53;
+  }
+  .management-ledger-net {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block-start: 8px;
+    border-top: 1px solid var(--mg-border);
+  }
+  .management-shell .management-filter-toolbar {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+    background: #f8fafd;
+    border: 1px solid var(--mg-border);
+    border-radius: var(--mg-radius);
+  }
+  .management-filter-toolbar > label {
+    flex: 1 1 180px;
+    max-width: 360px;
+  }
+  .management-filter-toolbar :is(input, select) {
+    width: 100%;
+  }
+  .management-week-grid > section {
+    border-radius: 10px;
+    background: #f7faff;
+    padding: 8px;
+  }
+  .management-week-period {
+    border-radius: 8px;
+    padding: 10px;
+    box-shadow: var(--mg-shadow);
+  }
+  .management-week-period small {
+    font-variant-numeric: tabular-nums;
+  }
+}
+@media screen and (max-width: 767px) {
+  .management-filter-toolbar > label {
+    max-width: none;
+  }
+  .management-filter-toolbar > button {
+    flex: 1 1 auto;
+  }
+  .management-ledger-comparison {
+    padding: 12px;
+  }
+}
