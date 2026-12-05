@@ -194,7 +194,7 @@ export function BasicStaff({
       />
       {data ? (
         <>
-          <div className="management-student-actions">
+          <div className="management-student-actions management-filter-toolbar">
             <label>
               নাম, কর্মচারী নম্বর বা ইমেইল
               <input
