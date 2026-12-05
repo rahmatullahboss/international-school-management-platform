@@ -105,7 +105,9 @@ function AttendanceOverview({ attendance }: { attendance: NonNullable<Dashboard[
       </div>
       <div>
         <h3>চূড়ান্ত হাজিরার হার</h3>
-        <p><strong>{present.toLocaleString('bn-BD', { maximumFractionDigits: 1 })}%</strong> উপস্থিত</p>
+        <p>
+          <strong>{present.toLocaleString('bn-BD', { maximumFractionDigits: 1 })}%</strong> উপস্থিত
+        </p>
         <p className="management-list-count">চূড়ান্ত রেকর্ডের ভিত্তিতে</p>
       </div>
     </div>
