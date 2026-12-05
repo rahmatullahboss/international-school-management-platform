@@ -28,12 +28,14 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(rows.some((m) => m.stream === 'BASIC-25')).toBe(true);
   });
 
-  it('derives its expected count from the manifest instead of a magic receipt number', () => {
-    expect(recovery).toContain('basic-v1-migration-manifest.json');
-    expect(recovery).toContain('expected_basic_receipts');
-    expect(recovery).toContain('actual_basic_receipts');
-    expect(recovery).toContain('"$actual_basic_receipts" == "$expected_basic_receipts"');
-    expect(recovery).not.toMatch(/BASIC-%'\)\s*<>\s*\d+/u);
+  it('matches both legacy and native-receipt counts in the canonical manifest', () => {
+    const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
+    const legacyCount = rows.filter((m) => m.stream !== 'BASIC-25').length;
+    expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
+    expect(recovery).toContain(`expected_basic_receipts=${rows.length}`);
+    expect(recovery).toContain('SCHOOL_NATIVE_AUTH');
+    expect(recovery).toContain('BASIC-25 pagination receipt missing');
+    expect(recovery).toContain("current_setting('school.expected_basic_receipts')::int");
   });
 
   it('checks both independent cold restores without relaxing actual data, RLS or ACL integrity', () => {
