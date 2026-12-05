@@ -11,6 +11,11 @@ import {
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { schoolSetupDefaults, singleChoice, subjectPresets } from './school-setup-defaults';
+import {
+  applySchoolAutoSetup,
+  schoolAutoSetupPreview,
+  type SchoolAutoSetupTask,
+} from './school-setup-auto';
 const endpoint = '/auth/v1/school/setup';
 type Action =
   | 'profile'
@@ -283,6 +288,8 @@ export function BasicSchoolSetup(): ReactElement {
   const [permissionQuery, setPermissionQuery] = useState('');
   const [onlyEnabledPermissions, setOnlyEnabledPermissions] = useState(false);
   const [financeOpened, setFinanceOpened] = useState(false);
+  const [autoProgress, setAutoProgress] = useState('');
+  const [autoMessage, setAutoMessage] = useState('');
   const settingsRef = useRef<HTMLElement>(null);
   const openSetting = (id: string) => {
     const section = settingsRef.current?.querySelector<HTMLDetailsElement>('#' + id);
@@ -350,6 +357,85 @@ export function BasicSchoolSetup(): ReactElement {
     } finally {
       inFlight.current = false;
       setPending(false);
+    }
+  }
+  async function applyDefaults(): Promise<void> {
+    if (
+      !data?.canSetup ||
+      !data.singleCampus ||
+      loading ||
+      pending ||
+      inFlight.current ||
+      retry.current
+    )
+      return;
+    const preview = schoolAutoSetupPreview(data);
+    if (!preview.length) return;
+    if (
+      !window.confirm(
+        'নিচের প্রস্তাবিত ডিফল্টগুলো তৈরি করবেন?\n' +
+          preview.map((item) => '• ' + item).join('\n') +
+          '\n\nবিদ্যমান তথ্য অপরিবর্তিত থাকবে। ফি, হিসাব, শিক্ষক/শিক্ষার্থী, শাখা ও অনুমতি নিজে সেট করবেন।',
+      )
+    )
+      return;
+    inFlight.current = true;
+    setPending(true);
+    setAutoProgress('সর্বশেষ সেটিংস যাচাই হচ্ছে…');
+    setAutoMessage('');
+    setMessage('');
+    try {
+      const total = await applySchoolAutoSetup({
+        read: async () => {
+          const r = await fetch(endpoint, { credentials: 'include', cache: 'no-store' });
+          const v = await readBasicJson<Setup & { reason?: string }>(r);
+          if (
+            !r.ok ||
+            !v.ok ||
+            !Array.isArray(v.years) ||
+            !Array.isArray(v.curricula) ||
+            !Array.isArray(v.terms) ||
+            !Array.isArray(v.policies)
+          )
+            throw new Error(errors[v.reason ?? ''] ?? 'স্কুল সেটিংস যাচাই করা যাচ্ছে না।');
+          return v;
+        },
+        write: async (task: SchoolAutoSetupTask) => {
+          setAutoProgress('তৈরি হচ্ছে: ' + task.label);
+          const body = JSON.stringify({ action: task.action, ...task.payload });
+          const r = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+              'content-type': 'application/json',
+              'idempotency-key': 'school-defaults:' + crypto.randomUUID(),
+            },
+            body,
+          });
+          const v = await readBasicJson<{ ok: boolean; reason?: string }>(r);
+          if (!r.ok || !v.ok)
+            throw new Error(errors[v.reason ?? ''] ?? task.label + ' সংরক্ষণ হয়নি।');
+        },
+        onProgress: (completed, task) => {
+          setAutoProgress(completed + 'টি ধাপ সম্পন্ন · সর্বশেষ: ' + task.label);
+        },
+      });
+      setAutoMessage(
+        total
+          ? total + 'টি ডিফল্ট ধাপ সম্পন্ন। বাকি স্কুলভিত্তিক সেটিংস নিজে যাচাই করুন।'
+          : 'প্রস্তাবিত ডিফল্টগুলো ইতিমধ্যে আছে। কোনো তথ্য পরিবর্তন হয়নি।',
+      );
+    } catch (error) {
+      setAutoMessage(
+        (error instanceof Error ? error.message : 'সেটআপ অসম্পূর্ণ।') +
+          ' সংরক্ষিত ধাপগুলো থাকবে; আবার ডিফল্ট সেটআপ চালালে বাকি ধাপ সম্পন্ন হবে।',
+      );
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+      setAutoProgress('');
+      setRevision((x) => x + 1);
     }
   }
   const send = (action: Action, payload: Record<string, unknown>) =>
@@ -446,6 +532,39 @@ export function BasicSchoolSetup(): ReactElement {
                 ) : null}
               </div>
             </nav>
+          ) : null}
+          {data.canSetup && data.singleCampus ? (
+            <section className="management-settings-group" aria-label="ডিফল্ট স্কুল সেটআপ">
+              <h3>এক ক্লিকে ডিফল্ট সেটআপ</h3>
+              <p>
+                আগে থেকে থাকা তথ্য না বদলে প্রস্তাবিত শিক্ষাবর্ষ, টার্ম, পাঠ্যক্রম, শ্রেণি, বিষয় ও
+                হাজিরা নীতি তৈরি হবে। স্কুলের ধরন অনুযায়ী পরে পরিবর্তন করতে পারবেন।
+              </p>
+              {schoolAutoSetupPreview(data).length > 0 ? (
+                <>
+                  <p>এখন যে ডিফল্টগুলো দেওয়া যাবে:</p>
+                  <ul>
+                    {schoolAutoSetupPreview(data).map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                  <button type="button" disabled={disabled} onClick={() => void applyDefaults()}>
+                    {pending ? 'ডিফল্ট সেটআপ চলছে…' : 'ডিফল্ট সেটআপ করুন'}
+                  </button>
+                </>
+              ) : (
+                <p>
+                  প্রস্তাবিত ডিফল্টগুলো দেওয়া আছে, অথবা একাধিক বিকল্প থেকে নিজে নির্বাচন প্রয়োজন।
+                </p>
+              )}
+              {autoProgress ? <p role="status">{autoProgress}</p> : null}
+              {autoMessage ? <p role="status">{autoMessage}</p> : null}
+              <p>
+                শিক্ষাবর্ষের তারিখ, বাস্তব শ্রেণি-শাখা, ফি/হিসাব, কর্মী ও শিক্ষক বরাদ্দ, স্কুলের
+                পরিচিতি এবং অনুমতি অবশ্যই যাচাই করতে হবে। একাধিক পাঠ্যক্রম বা নীতি থাকলে সিস্টেম
+                নিজে অনুমান করবে না।
+              </p>
+            </section>
           ) : null}
           {data.canSetup ? (
             <section className="management-settings-group" aria-label="স্কুল চালুর প্রস্তুতি">
