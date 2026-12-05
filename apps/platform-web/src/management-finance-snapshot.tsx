@@ -34,10 +34,12 @@ export function ManagementLedgerComparison({
   return (
     <section className="management-ledger-comparison" aria-label="দৈনিক লেজার আয়-ব্যয়ের তুলনা">
       <h3>দৈনিক আয়-ব্যয়ের তুলনা</h3>
-      {([
-        ['লেজার আয়', totals.incomeMinor, chart.incomeWidth, 'income'],
-        ['লেজার ব্যয়', totals.expenseMinor, chart.expenseWidth, 'expense'],
-      ] as const).map(([label, amount, width, kind]) => (
+      {(
+        [
+          ['আয়', totals.incomeMinor, chart.incomeWidth, 'income'],
+          ['ব্যয়', totals.expenseMinor, chart.expenseWidth, 'expense'],
+        ] as const
+      ).map(([label, amount, width, kind]) => (
         <div className="management-ledger-row" key={kind}>
           <div>
             <span>{label}</span>
@@ -49,7 +51,7 @@ export function ManagementLedgerComparison({
         </div>
       ))}
       <p className="management-ledger-net">
-        আয়-ব্যয়ের পার্থক্য <strong>{money(chart.difference)}</strong>
+        নিট লেজার ফল <strong>{money(chart.difference)}</strong>
       </p>
       <p className="management-list-count">বারের দৈর্ঘ্য পরিমাণের তুলনা; এটি নগদ ব্যালেন্স নয়।</p>
     </section>
