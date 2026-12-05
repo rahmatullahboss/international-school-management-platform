@@ -15,6 +15,107 @@
   padding: 2mm;
   text-align: left;
 }
+.marks-invalid-hint {
+  display: block;
+  color: #b42318;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.basic-exam-marks .marks-entry-roster input[aria-invalid='true'] {
+  border-color: #b42318;
+}
+@media screen and (max-width: 767px) {
+  .basic-exam-marks .marks-entry-roster {
+    overflow: visible;
+    max-height: none;
+  }
+  .management-shell .basic-exam-marks .marks-entry-roster table,
+  .basic-exam-marks .marks-entry-roster tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+  .basic-exam-marks .marks-entry-roster thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .basic-exam-marks .marks-entry-roster tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .basic-exam-marks .marks-entry-roster tr {
+    display: grid;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid #d8e0ed;
+    border-radius: 8px;
+    background: #fff;
+  }
+  .basic-exam-marks .marks-entry-roster td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .basic-exam-marks .marks-entry-roster td[data-field='রোল']::before {
+    content: 'রোল ';
+    font-weight: 600;
+  }
+  .basic-exam-marks .marks-entry-roster td[data-field='শিক্ষার্থী'] {
+    font-weight: 600;
+  }
+  .basic-exam-marks .marks-entry-roster td[data-field='নম্বর'] {
+    grid-column: 1 / -1;
+  }
+  .basic-exam-marks .marks-entry-roster input[data-mark-input] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .basic-exam-marks .marks-entry-roster label {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 44px;
+    gap: 8px;
+  }
+  .basic-exam-marks .marks-entry-roster label input[type='checkbox'] {
+    box-sizing: border-box;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+    max-width: 18px;
+    padding: 0;
+    accent-color: #2459a6;
+  }
+  .basic-exam-marks .marks-save-action {
+    position: sticky;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+    z-index: 3;
+    min-height: 44px;
+    width: 100%;
+    background: #2459a6;
+    color: #fff;
+  }
+}
 @page basic-marksheet-page {
   size: A4 portrait;
   margin: 12mm;

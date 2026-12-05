@@ -241,8 +241,24 @@ export function BasicExamMarks(): ReactElement {
     act({ action: 'save', examId: exam, subjectId: current.id, version: current.version, lines });
   }
   const candidate = detail?.subjects[0]?.rows.find((r) => r.studentId === student);
+  const invalidIds = new Set(
+    current?.rows
+      .filter((r) => {
+        const value = values[r.studentId] ?? '';
+        return (
+          value !== '' &&
+          value !== 'absent' &&
+          (!/^\d{1,4}(?:\.\d{1,2})?$/.test(value) || Number(value) > current.maxMarks)
+        );
+      })
+      .map((r) => r.studentId) ?? [],
+  );
+  const completedCount =
+    current?.rows.filter((r) =>
+      detail?.final || !current.canWrite ? r.state !== null : (values[r.studentId] ?? '') !== '',
+    ).length ?? 0;
   return (
-    <section className="operator-register">
+    <section className="operator-register basic-exam-marks">
       <h2>পরীক্ষার নম্বর ও মার্কশিট</h2>
       <p>নম্বর না দেওয়া ও অনুপস্থিতি আলাদা। অনুমোদিত চূড়ান্ত ফলের পর মার্কশিট প্রিন্ট করুন।</p>
       <button
@@ -461,18 +477,13 @@ export function BasicExamMarks(): ReactElement {
                       ]}
                     />
                   ) : null}
-                  <p className="management-marks-progress" role="status">
+                  <p className="management-marks-progress" role="status" aria-live="polite">
                     মোট {current.rows.length} ·{' '}
-                    {detail.final || !current.canWrite ? 'সংরক্ষিত' : 'পূরণ হয়েছে'}{' '}
-                    {
-                      current.rows.filter((r) =>
-                        detail.final || !current.canWrite
-                          ? r.state !== null
-                          : (values[r.studentId] ?? '') !== '',
-                      ).length
-                    }
+                    {detail.final || !current.canWrite ? 'সংরক্ষিত' : 'পূরণ হয়েছে'} {completedCount}{' '}
+                    · বাকি {current.rows.length - completedCount}
+                    {invalidIds.size > 0 ? ' · ভুল নম্বর ' + invalidIds.size : ''}
                   </p>
-                  <div className="operator-register__table">
+                  <div className="operator-register__table marks-entry-roster">
                     <table>
                       <thead>
                         <tr>
@@ -484,14 +495,15 @@ export function BasicExamMarks(): ReactElement {
                       <tbody>
                         {current.rows.map((r) => (
                           <tr key={r.studentId}>
-                            <td>{r.roll}</td>
-                            <td>{r.name}</td>
-                            <td>
+                            <td data-field="রোল">{r.roll}</td>
+                            <td data-field="শিক্ষার্থী">{r.name}</td>
+                            <td data-field="নম্বর">
                               {current.canWrite && !detail.final ? (
                                 <>
                                   <input
                                     aria-label={r.name + ' নম্বর'}
                                     data-mark-input="true"
+                                    aria-invalid={invalidIds.has(r.studentId)}
                                     onKeyDown={(e) => {
                                       if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
                                       e.preventDefault();
@@ -518,6 +530,11 @@ export function BasicExamMarks(): ReactElement {
                                       setValues((v) => ({ ...v, [r.studentId]: e.target.value }))
                                     }
                                   />
+                                  {invalidIds.has(r.studentId) ? (
+                                    <span className="marks-invalid-hint" role="alert">
+                                      ০ থেকে {current.maxMarks} পর্যন্ত নম্বর লিখুন।
+                                    </span>
+                                  ) : null}
                                   <label>
                                     <input
                                       type="checkbox"
@@ -562,7 +579,14 @@ export function BasicExamMarks(): ReactElement {
                     </table>
                   </div>
                   {current.canWrite && !detail.final ? (
-                    <button type="button" disabled={busy || !!retry.current} onClick={save}>
+                    <button
+                      className="marks-save-action"
+                      type="button"
+                      disabled={
+                        busy || !!retry.current || completedCount === 0 || invalidIds.size > 0
+                      }
+                      onClick={save}
+                    >
                       নম্বর সংরক্ষণ
                     </button>
                   ) : null}
