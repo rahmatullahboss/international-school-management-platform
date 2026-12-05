@@ -31,6 +31,11 @@ export function BasicStaff({
   const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
   const [selected, setSelected] = useState('');
+  const editFormRef = useRef<HTMLFormElement>(null);
+  const editOpenerRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (selected) editFormRef.current?.focus();
+  }, [selected]);
   const current = data?.staff.find((s) => s.id === selected);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -284,7 +289,7 @@ export function BasicStaff({
           </p>
           {visibleStaff.length ? (
             <div
-              className="operator-register__table"
+              className="operator-register__table management-student-list"
               role="region"
               aria-label="কর্মচারী তালিকা"
               tabIndex={0}
@@ -304,10 +309,10 @@ export function BasicStaff({
                 <tbody>
                   {visibleStaff.map((s) => (
                     <tr key={s.id}>
-                      <td>{s.number}</td>
-                      <td>{s.name}</td>
-                      <td>{s.email}</td>
-                      <td>
+                      <td data-field="নম্বর">{s.number}</td>
+                      <td data-field="নাম">{s.name}</td>
+                      <td data-field="ইমেইল">{s.email}</td>
+                      <td data-field="অবস্থা">
                         {{
                           active: 'সক্রিয়',
                           'on-leave': 'ছুটিতে',
@@ -315,8 +320,8 @@ export function BasicStaff({
                           ended: 'চাকরি শেষ',
                         }[s.status] ?? s.status}
                       </td>
-                      <td>{s.linked ? 'সংযুক্ত' : 'সংযোগ বাকি'}</td>
-                      <td>
+                      <td data-field="লগইন">{s.linked ? 'সংযুক্ত' : 'সংযোগ বাকি'}</td>
+                      <td data-field="কাজ">
                         <button
                           type="button"
                           disabled={
@@ -326,7 +331,10 @@ export function BasicStaff({
                             !!pending.current ||
                             s.status === 'ended'
                           }
-                          onClick={() => setSelected(s.id)}
+                          onClick={(event) => {
+                            editOpenerRef.current = event.currentTarget;
+                            setSelected(s.id);
+                          }}
                         >
                           সংশোধন
                         </button>
@@ -338,7 +346,13 @@ export function BasicStaff({
             </div>
           ) : null}
           {assurance === 'aal2' && current && current.status !== 'ended' ? (
-            <form key={current.id + ':' + current.version} onSubmit={(e) => submit(e, 'update')}>
+            <form
+              ref={editFormRef}
+              tabIndex={-1}
+              aria-label="কর্মচারী সংশোধন"
+              key={current.id + ':' + current.version}
+              onSubmit={(e) => submit(e, 'update')}
+            >
               <fieldset disabled={loading || busy || !!pending.current}>
                 <legend>কর্মচারী সংশোধন — {current.number}</legend>
                 <label>
@@ -371,7 +385,13 @@ export function BasicStaff({
                 </label>
                 <p>স্থগিত কর্মচারীকে সক্রিয় করলেও লগইন স্বয়ংক্রিয়ভাবে চালু হবে না।</p>
                 <button type="submit">পরিবর্তন সংরক্ষণ</button>
-                <button type="button" onClick={() => setSelected('')}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected('');
+                    editOpenerRef.current?.focus();
+                  }}
+                >
                   বন্ধ করুন
                 </button>
               </fieldset>

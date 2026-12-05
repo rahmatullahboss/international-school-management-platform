@@ -980,6 +980,19 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(host.textContent).not.toContain('তথ্য লোড হচ্ছে');
     expect(button('কর্মচারী নিবন্ধন').closest('fieldset')?.disabled).toBe(false);
   });
+  it('reuses accessible mobile staff cards and restores the edit opener focus', async () => {
+    await render(<BasicStaff />);
+    expect(host.querySelector('.management-student-list td[data-field="ইমেইল"]')).not.toBeNull();
+    const opener = button('সংশোধন');
+    await click('সংশোধন');
+    const form = element<HTMLFormElement>('form[aria-label="কর্মচারী সংশোধন"]');
+    expect(document.activeElement).toBe(form);
+    expect(form.textContent).toContain('কর্মচারী সংশোধন');
+    await click('বন্ধ করুন');
+    expect(host.querySelector('form[aria-label="কর্মচারী সংশোধন"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('shows a staff empty-filter state and restores the authorized list', async () => {
     await render(<BasicStaff />);
     const status = element<HTMLSelectElement>('select', host);
@@ -1096,6 +1109,40 @@ describe('Basic V1 mounted UI interactions', () => {
     await click('সংশোধন ও অনুমোদন');
     expect(host.textContent).toContain('সংশোধন ও অনুমোদন');
   });
+  it('shows the selected invoice breakdown and blocks over-collection before a write', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    expect(host.textContent).toContain('মোট দাবি');
+    expect(host.textContent).toContain('আগে আদায়');
+    expect(host.textContent).toContain('এখন বকেয়া');
+    const send = button('জমা গ্রহণ ও রশিদ');
+    expect(send.disabled).toBe(true);
+    await click('সম্পূর্ণ বকেয়া');
+    expect(host.textContent).toContain('আনুমানিক বাকি ৳০.০০');
+    expect(send.disabled).toBe(false);
+    const field = element<HTMLInputElement>('.management-payment-panel input');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.bind(
+      field,
+    );
+    expect(setter).toBeDefined();
+    await act(async () => {
+      setter?.('200.00');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(host.textContent).toContain('বকেয়ার বেশি আদায় করা যাবে না');
+    expect(send.disabled).toBe(true);
+    expect(requests).toHaveLength(0);
+    await click('নির্বাচন বাতিল');
+    expect(host.querySelector('.management-payment-context')).toBeNull();
+    expect(document.activeElement).toBe(element('input[type="search"]'));
+  });
+
   it('locks cashier collection while the invoice list refreshes', async () => {
     await render(
       <BasicCashCounter
@@ -1313,6 +1360,59 @@ describe('Basic V1 mounted UI interactions', () => {
     await select(subjectSelect, subject.id);
     expect(element<HTMLTextAreaElement>('textarea').value).toBe('QA question');
   });
+  it('keeps attendance save/submit visible with an unmarked counter and no automatic submit', async () => {
+    await render(<BasicDailyAttendance />);
+    const options = element('[role="group"][aria-label="QA Pupil হাজিরা"]');
+    const actions = element('.daily-attendance-actions');
+    expect(actions.textContent).toContain('বাকি 1 জন');
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(true);
+    expect(requests).toHaveLength(0);
+    await click('উপস্থিত', options);
+    expect(actions.textContent).toContain('সবাই চিহ্নিত');
+    expect(actions.textContent).toContain('পরিবর্তন বাকি');
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(false);
+    expect(requests).toHaveLength(0);
+    await click('চিহ্নিত হয়নি', options);
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(true);
+  });
+
+  it('highlights invalid exam marks and never submits without an explicit action', async () => {
+    await render(<BasicExamMarks />);
+    const examSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === exam.id),
+    );
+    if (!examSelect) throw Error('Missing exam');
+    await select(examSelect, exam.id);
+    const subjectSelect = Array.from(host.querySelectorAll('select')).find((s) =>
+      Array.from(s.options).some((o) => o.value === subject.id),
+    );
+    if (!subjectSelect) throw Error('Missing subject');
+    await select(subjectSelect, subject.id);
+    const markInput = element<HTMLInputElement>('input[data-mark-input]');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.bind(
+      markInput,
+    );
+    expect(setter).toBeDefined();
+    await act(async () => {
+      setter?.('120.00');
+      markInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(markInput.getAttribute('aria-invalid')).toBe('true');
+    expect(host.textContent).toContain('ভুল নম্বর 1');
+    expect(button('নম্বর সংরক্ষণ').disabled).toBe(true);
+    expect(requests).toHaveLength(0);
+    await act(async () => {
+      setter?.('85.25');
+      markInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(markInput.getAttribute('aria-invalid')).toBe('false');
+    expect(button('নম্বর সংরক্ষণ').disabled).toBe(false);
+    expect(host.textContent).toContain('বাকি 0');
+    expect(requests).toHaveLength(0);
+  });
+
   it('loads marks and daily attendance for the selected school class', async () => {
     await render(<BasicExamMarks />);
     const examSelect = Array.from(host.querySelectorAll('select')).find((s) =>

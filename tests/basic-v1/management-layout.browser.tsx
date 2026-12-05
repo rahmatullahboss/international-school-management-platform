@@ -116,6 +116,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     const host = 'international-school-platform-web-production.rahmatullahzisan.workers.dev';
     const day = '2026-12-03';
     const branch = { id: 'section-fixture', name: 'ষষ্ঠ শ্রেণি ক' };
+    const markExam = { id: 'exam-1', title: 'বার্ষিক পরীক্ষা', section: branch.name };
     const school = 'পরীক্ষামূলক বিদ্যালয়';
     const students = [
       {
@@ -179,6 +180,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                     'attendance.daily.approve',
                     'academics.exam.manage',
                     'academics.exam.approve',
+                    'academics.marks.approve',
                     'billing.refund.approve',
                     'billing.expense.approve',
                     'billing.invoice.post',
@@ -539,6 +541,44 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
             candidates: [],
           });
       }
+      if (url.pathname === '/auth/v1/academics/marks') {
+        if (route.request().method() !== 'GET') throw Error('unexpected synthetic marks mutation');
+        if (!url.searchParams.has('examId'))
+          return json({
+            ok: true,
+            canApprove: true,
+            exams: [{ ...markExam, prepared: true }],
+          });
+        return json({
+          ok: true,
+          examId: markExam.id,
+          title: markExam.title,
+          section: markExam.section,
+          prepared: true,
+          version: 1,
+          final: false,
+          canApprove: true,
+          subjects: [
+            {
+              id: 'subject-fixture',
+              name: 'বাংলা',
+              maxMarks: 100,
+              version: 1,
+              canWrite: true,
+              rows: [
+                {
+                  studentId: 'pupil-fixture',
+                  name: 'পরীক্ষামূলক শিক্ষার্থী',
+                  number: 'QA-PUPIL-1',
+                  roll: 1,
+                  state: null,
+                  score: null,
+                },
+              ],
+            },
+          ],
+        });
+      }
       if (url.pathname === '/auth/v1/attendance/daily') {
         if (route.request().method() !== 'GET') throw Error('unexpected write');
         const view = url.searchParams.get('view');
@@ -709,6 +749,23 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(documentRequests).toBe(1);
     expect(workspaceRequests).toBe(1);
     const marks = page.getByRole('group', { name: 'পরীক্ষামূলক শিক্ষার্থী হাজিরা' });
+    await marks.waitFor();
+    await page.screenshot({ path: 'test-results/operational-attendance-mobile.png' });
+    const buttonGeometry = await marks.evaluate((el) =>
+      Array.from(el.querySelectorAll('button')).map((button) => ({
+        label: button.textContent,
+        right: button.getBoundingClientRect().right,
+        windowWidth: window.innerWidth,
+      })),
+    );
+    expect(buttonGeometry.filter((item) => item.right > item.windowWidth + 1)).toEqual([]);
+    const attendanceActions = page.locator('.daily-attendance-actions');
+    expect(await attendanceActions.isVisible()).toBe(true);
+    expect(await attendanceActions.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    expect(
+      await attendanceActions.getByRole('button', { name: 'হাজিরা জমা দিন' }).isDisabled(),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/operational-attendance-mobile.png' });
     await marks.getByRole('button', { name: 'উপস্থিত', exact: true }).click();
     expect(
       await marks
@@ -744,6 +801,30 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       false,
     );
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/admin/marks"]').click();
+    await page.getByRole('heading', { name: 'পরীক্ষার নম্বর ও মার্কশিট' }).waitFor();
+    await page
+      .locator('select')
+      .filter({ has: page.locator('option[value="' + markExam.id + '"]') })
+      .selectOption(markExam.id);
+    await page
+      .locator('select')
+      .filter({ has: page.locator('option[value="subject-fixture"]') })
+      .selectOption('subject-fixture');
+    const markInput = page.locator('input[data-mark-input]');
+    await markInput.waitFor();
+    await markInput.fill('120');
+    expect(await markInput.getAttribute('aria-invalid')).toBe('true');
+    expect(await page.getByRole('button', { name: 'নম্বর সংরক্ষণ' }).isDisabled()).toBe(true);
+    await markInput.fill('85');
+    expect(await markInput.getAttribute('aria-invalid')).toBe('false');
+    expect(await page.getByRole('button', { name: 'নম্বর সংরক্ষণ' }).isDisabled()).toBe(false);
+    const marksRoster = page.locator('.marks-entry-roster');
+    expect(
+      await marksRoster.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth + 1),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/academic-marks-mobile.png' });
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     await page.locator('.management-nav a[href="/admin/settings"]').click();
     await page.getByRole('heading', { name: 'স্কুল সেটিংস' }).waitFor();
     expect(await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).isVisible()).toBe(true);
@@ -777,7 +858,16 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.getByRole('button', { name: 'নগদ', exact: true }).click();
     const amount = page.locator('.management-payment-panel input');
     expect(await amount.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(
+      await page.locator('.management-payment-context').getByText('এখন বকেয়া').isVisible(),
+    ).toBe(true);
+    await amount.fill('200.00');
+    expect(await page.getByRole('button', { name: 'জমা গ্রহণ ও রশিদ' }).isDisabled()).toBe(true);
+    expect(
+      await page.getByText('নির্বাচিত ইনভয়েসের বকেয়ার বেশি আদায় করা যাবে না।').isVisible(),
+    ).toBe(true);
     await page.getByRole('button', { name: 'সম্পূর্ণ বকেয়া' }).click();
+    await page.screenshot({ path: 'test-results/operational-cashier-mobile.png' });
     expect(await amount.inputValue()).toBe('123.45');
     await page.getByRole('button', { name: 'রশিদ', exact: true }).click();
     expect(await page.getByRole('heading', { name: 'রশিদ পুনর্মুদ্রণ' }).isVisible()).toBe(true);

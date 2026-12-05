@@ -306,9 +306,10 @@ export function BasicDailyAttendance(): ReactElement {
       </div>
       {register ? (
         <>
-          <p>
+          <p className="daily-attendance-progress" role="status" aria-live="polite">
             {register.state === 'finalized' ? 'জমা হয়েছে' : 'খসড়া'} · {marked}/
             {register.students.length} চিহ্নিত · বাকি {register.students.length - marked}
+            {dirty ? ' · সংরক্ষণ করা হয়নি' : ''}
           </p>
           {!register.policyReady ? <p>হাজিরা নীতি সেটআপ প্রয়োজন।</p> : null}
           {editable ? (
@@ -325,7 +326,7 @@ export function BasicDailyAttendance(): ReactElement {
               সবাই উপস্থিত চিহ্নিত করুন
             </button>
           ) : null}
-          <div className="operator-register__table">
+          <div className="operator-register__table daily-attendance-roster">
             <table>
               <thead>
                 <tr>
@@ -337,9 +338,9 @@ export function BasicDailyAttendance(): ReactElement {
               <tbody>
                 {register.students.map((s) => (
                   <tr key={s.studentId}>
-                    <td>{s.roll ?? '—'}</td>
-                    <td>{s.name}</td>
-                    <td>
+                    <td data-field="রোল">{s.roll ?? '—'}</td>
+                    <td data-field="শিক্ষার্থী">{s.name}</td>
+                    <td data-field="হাজিরা">
                       {editable ? (
                         <div
                           className="management-attendance-options"
@@ -384,7 +385,13 @@ export function BasicDailyAttendance(): ReactElement {
             </table>
           </div>
           {editable ? (
-            <div className="daily-attendance-controls">
+            <div className="daily-attendance-actions" aria-label="হাজিরা সংরক্ষণ ও জমা">
+              <span className="daily-attendance-actions__count" aria-live="polite">
+                {register.students.length - marked === 0
+                  ? 'সবাই চিহ্নিত'
+                  : 'বাকি ' + (register.students.length - marked) + ' জন'}
+                {dirty ? ' · পরিবর্তন বাকি' : ''}
+              </span>
               <button type="button" disabled={pending} onClick={() => save('save')}>
                 খসড়া সংরক্ষণ
               </button>
