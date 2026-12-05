@@ -456,7 +456,7 @@ export function BasicCashCounter({
               </thead>
               <tbody>
                 {data?.invoices.map((i) => (
-                  <tr key={i.invoiceId}>
+                  <tr key={i.invoiceId} data-selected={selected === i.invoiceId}>
                     <td>{i.studentName}</td>
                     <td>{i.invoiceNumber}</td>
                     <td>{i.dueDate}</td>
