@@ -101,7 +101,7 @@ export function SchoolSetupChecklist({ allowed }: { allowed: readonly string[] }
         <>
           <p>
             {steps.filter((step) => step.ready).length}/{steps.length} প্রাথমিক ধাপ প্রস্তুত।
-            স্কুলের পরিচিতি ও লোগো সেটিংসে যাচাই করুন।
+            অসম্পূর্ণ কাজ থেকে আবার শুরু করতে পারবেন।
           </p>
           <progress
             className="management-setup-progress"
@@ -111,12 +111,17 @@ export function SchoolSetupChecklist({ allowed }: { allowed: readonly string[] }
           />
           <ol>
             {steps.map((step) => (
-              <li key={step.label}>
-                <a href={step.href}>{step.label}</a>
+              <li key={step.label} data-ready={step.ready}>
+                <span className="setup-task-label">
+                  <span aria-hidden="true">{step.ready ? '✓' : '○'}</span> {step.label}
+                </span>
                 <span>{step.ready ? 'প্রাথমিক তথ্য আছে' : 'সেটআপ প্রয়োজন'}</span>
               </li>
             ))}
           </ol>
+          <a className="management-setup-continue" href="/admin/settings">
+            সেটআপ চালিয়ে যান →
+          </a>
         </>
       ) : (
         <p role="status">সেটআপের অবস্থা লোড হচ্ছে…</p>

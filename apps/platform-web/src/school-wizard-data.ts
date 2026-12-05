@@ -1,0 +1,189 @@
+import type { Action, Setup } from './basic-school-setup';
+import { readBasicJson } from './basic-json';
+
+export const wizardStages = [
+  'স্কুল পরিচিতি',
+  'শিক্ষাবর্ষ ও টার্ম',
+  'শ্রেণি',
+  'বিষয়',
+  'শ্রেণি-শাখা',
+  'প্রাথমিক হিসাব',
+  'শিক্ষক ও হাজিরা',
+  'চূড়ান্ত যাচাই',
+] as const;
+export const setupEndpoint = '/auth/v1/school/setup';
+const messages: Record<string, string> = {
+  'permission-denied': 'এই কাজের বর্তমান অনুমতি নেই। অ্যাকাউন্ট নিরাপত্তা যাচাই করুন।',
+  'tenant-admin-required': 'একাধিক ক্যাম্পাসের যৌথ সেটিংস কেন্দ্রীয় প্রশাসন থেকে পরিবর্তন করুন।',
+  'scope-not-found': 'নির্বাচিত তথ্য এখন আর পাওয়া যাচ্ছে না। পুনরায় নির্বাচন করুন।',
+  'schedule-conflict': 'বিদ্যমান শিক্ষাবর্ষ বা টার্মের সঙ্গে তারিখ মিলে গেছে।',
+  'revision-conflict': 'অন্য ব্যবহারকারী তথ্য পরিবর্তন করেছেন। আবার খুলুন।',
+  conflict: 'এই তথ্য আগে থেকেই আছে বা কোড মিলে গেছে। পুনরায় যাচাই করুন।',
+  invalid: 'দেওয়া তথ্য সঠিক নয়। তারিখ ও নির্বাচন যাচাই করুন।',
+  'session-inactive': 'লগইন সেশনের মেয়াদ শেষ হয়েছে। আবার লগইন করুন।',
+};
+export async function readWizardSetup(signal?: AbortSignal): Promise<Setup> {
+  const response = await fetch(setupEndpoint, {
+    credentials: 'include',
+    cache: 'no-store',
+    ...(signal ? { signal } : {}),
+  });
+  const data = await readBasicJson<Setup & { reason?: string }>(response);
+  if (
+    !response.ok ||
+    data.ok !== true ||
+    ![
+      data.years,
+      data.terms,
+      data.curricula,
+      data.programs,
+      data.courses,
+      data.sections,
+      data.staff,
+      data.assignments,
+      data.policies,
+    ].every(Array.isArray)
+  )
+    throw new Error(messages[data.reason ?? ''] ?? 'স্কুল সেটিংস পাওয়া যায়নি।');
+  return data;
+}
+export async function writeWizardSetup(
+  action: Action,
+  payload: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<void> {
+  if (signal.aborted) throw new Error('সেটআপ বন্ধ হয়েছে।');
+  const response = await fetch(setupEndpoint, {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      'idempotency-key': 'school-wizard:' + crypto.randomUUID(),
+    },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const data = await readBasicJson<{ ok: boolean; reason?: string }>(response);
+  if (!response.ok || !data.ok)
+    throw new Error(messages[data.reason ?? ''] ?? 'সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+}
+
+export function wizardReadiness(s: Setup): boolean[] {
+  const academic = s.years.some((y) => s.terms.some((t) => t.yearId === y.id));
+  return [
+    // School name is prefilled by provisioning; the wizard still allows verification.
+    Boolean(s.school.trim() && s.campus.trim()),
+    academic,
+    s.programs.some((p) => p.grades.length > 0),
+    s.courses.length > 0,
+    s.sections.some((x) => Boolean(x.programId && x.gradeId)),
+    s.financeReady,
+    Boolean(s.dailyPolicyId && s.staff.some((x) => x.loginLinked) && s.assignments.length),
+    false,
+  ];
+}
+export function firstWizardStep(s: Setup): number {
+  // For a brand-new school, verify profile first even when provisioning supplied a name.
+  if (s.years.length === 0) return 0;
+  const index = wizardReadiness(s).findIndex((ready) => !ready);
+  return index < 0 ? wizardStages.length - 1 : index;
+}
+export function onlyId<T extends { id: string }>(items: readonly T[]): string {
+  return items.length === 1 ? (items[0]?.id ?? '') : '';
+}
+export function termRanges(start: string, end: string, count: number) {
+  const from = Date.parse(start + 'T00:00:00Z');
+  const to = Date.parse(end + 'T00:00:00Z');
+  const day = 86_400_000;
+  const total = (to - from) / day + 1;
+  if (
+    !Number.isInteger(total) ||
+    total < count ||
+    total > 731 ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 3
+  )
+    throw new Error('শিক্ষাবর্ষের তারিখ ও টার্ম সংখ্যা যাচাই করুন।');
+  const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
+  return Array.from({ length: count }, (_, i) => ({
+    code: 'T' + (i + 1),
+    name:
+      count === 1 ? 'পূর্ণ শিক্ষাবর্ষ' : (['প্রথম টার্ম', 'দ্বিতীয় টার্ম', 'তৃতীয় টার্ম'][i] ?? ''),
+    sequence: i + 1,
+    startsOn: iso(from + Math.floor((i * total) / count) * day),
+    endsOn: iso(from + (Math.floor(((i + 1) * total) / count) - 1) * day),
+  }));
+}
+
+export type WizardCommand = (action: Action, payload: Record<string, unknown>) => Promise<Setup>;
+
+/** Add only missing sections for the selected term/program/grade. Existing records and
+ * names are preserved, including schools using a naming convention other than A/B/C. */
+export async function createWizardSections(
+  initial: Setup,
+  input: {
+    termId: string;
+    programId: string;
+    courseId: string;
+    grades: readonly string[];
+    count: number;
+    capacity: number;
+  },
+  save: WizardCommand,
+): Promise<Setup> {
+  let state = initial;
+  const program = state.programs.find((p) => p.id === input.programId);
+  if (
+    !program ||
+    !state.terms.some((t) => t.id === input.termId) ||
+    !state.courses.some(
+      (c) => c.id === input.courseId && c.curriculumId === program.curriculumId,
+    ) ||
+    !Number.isInteger(input.capacity) ||
+    input.capacity < 1 ||
+    input.capacity > 500 ||
+    !Number.isInteger(input.count) ||
+    input.count < 1 ||
+    input.count > 3 ||
+    !input.grades.length ||
+    input.grades.some((g) => !program.grades.some((x) => x.id === g))
+  )
+    throw new Error('টার্ম, শ্রেণি, মূল বিষয় ও ধারণক্ষমতা নির্বাচন করুন।');
+  for (const grade of program.grades.filter((g) => input.grades.includes(g.id))) {
+    for (let attempt = 0; attempt < input.count; attempt++) {
+      const existing = state.sections.filter(
+        (s) => s.termId === input.termId && s.programId === program.id && s.gradeId === grade.id,
+      );
+      if (existing.length >= input.count) break;
+      // Pick a free explicit label; don't reinterpret or re-map a different section.
+      const letter = ['A', 'B', 'C'].find(
+        (l) => !existing.some((s) => s.name.trim() === grade.name + ' - ' + l),
+      );
+      if (!letter) throw new Error('বিদ্যমান শাখার নাম যাচাই করুন।');
+      state = await save('section', {
+        code:
+          'W-' +
+          input.termId.replaceAll('-', '').slice(0, 12) +
+          '-' +
+          grade.id.replaceAll('-', '').slice(0, 12) +
+          '-' +
+          letter,
+        name: grade.name + ' - ' + letter,
+        termId: input.termId,
+        courseId: input.courseId,
+        programId: program.id,
+        gradeId: grade.id,
+        capacity: input.capacity,
+      });
+      if (
+        state.sections.filter(
+          (s) => s.termId === input.termId && s.programId === program.id && s.gradeId === grade.id,
+        ).length <= existing.length
+      )
+        throw new Error('নতুন শাখা যাচাই করা যায়নি। পুনরায় চেষ্টা করুন।');
+    }
+  }
+  return state;
+}

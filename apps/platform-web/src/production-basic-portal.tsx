@@ -38,8 +38,8 @@ const BasicDailyAttendance = lazyTask<object>('attendance', () =>
 const BasicExams = lazyTask<object>('exams', () =>
   import('./basic-exams').then((module) => ({ default: module.BasicExams })),
 );
-const BasicSchoolSetup = lazyTask<object>('settings', () =>
-  import('./basic-school-setup').then((module) => ({ default: module.BasicSchoolSetup })),
+const BasicSchoolSetup = lazyTask<{ canFinance?: boolean }>('settings', () =>
+  import('./school-setup-wizard').then((module) => ({ default: module.SchoolSetupExperience })),
 );
 const BasicFinanceSetup = lazyTask<object>('finance-setup', () =>
   import('./basic-finance-setup').then((module) => ({ default: module.BasicFinanceSetup })),
@@ -322,7 +322,9 @@ export function ProductionBasicPortal({
     ) : path.endsWith('/exams') ? (
       <BasicExams />
     ) : path.endsWith('/settings') ? (
-      <BasicSchoolSetup />
+      <BasicSchoolSetup
+        canFinance={workspace.capabilities.includes('school.basic.finance.setup')}
+      />
     ) : path.endsWith('/finance-setup') ? (
       <BasicFinanceSetup />
     ) : path.endsWith('/fees') ? (

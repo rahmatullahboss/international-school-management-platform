@@ -906,8 +906,28 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.screenshot({ path: 'test-results/academic-marks-mobile.png' });
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     await page.locator('.management-nav a[href="/admin/settings"]').click();
+    await page.getByRole('heading', { name: 'আপনার স্কুল প্রস্তুত করুন' }).waitFor();
+    expect(
+      await page.getByRole('navigation', { name: 'সেটআপ ধাপ' }).getByRole('button').count(),
+    ).toBe(8);
+    expect(await page.locator('.wizard-steps button[aria-current="step"]').innerText()).toContain(
+      'শিক্ষক ও হাজিরা',
+    );
+    await page.getByRole('button', { name: 'শ্রেণি-শাখা', exact: false }).first().click();
+    expect(await page.getByRole('heading', { name: 'শ্রেণি-শাখা', exact: true }).isVisible()).toBe(
+      true,
+    );
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    await page.screenshot({ path: 'test-results/school-guided-setup-320.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'বিস্তারিত সেটিংস', exact: true }).click();
     await page.getByRole('heading', { name: 'স্কুল সেটিংস' }).waitFor();
-    expect(await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).isVisible()).toBe(true);
+    await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).waitFor();
     const settingsJump = page.getByRole('navigation', { name: 'সেটিংসের অংশে যান' });
     expect(await settingsJump.getByRole('button').count()).toBe(8);
     const navigationTargets = await settingsJump.getByRole('button').evaluateAll((items) =>

@@ -17,7 +17,7 @@ import {
   type SchoolAutoSetupTask,
 } from './school-setup-auto';
 const endpoint = '/auth/v1/school/setup';
-type Action =
+export type Action =
   | 'profile'
   | 'year'
   | 'term'
@@ -32,7 +32,7 @@ type Action =
   | 'permission'
   | 'role-create';
 type Option = { id: string; name: string };
-type Setup = {
+export type Setup = {
   ok: true;
   school: string;
   campus: string;
