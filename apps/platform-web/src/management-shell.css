@@ -937,9 +937,13 @@
 /* V2 shared management screen tokens; existing print layouts remain unchanged. */
 @media screen {
   .management-shell {
-    --mg-primary: #2459a6;
+    --mg-primary: #2459b8;
     --mg-nav: #fff;
+    --mg-sidebar: #14264a;
     --mg-border: #dbe3ee;
+    --mg-card: #fff;
+    --mg-radius: 12px;
+    --mg-shadow: 0 2px 6px #15243a0a;
     color: #192a40;
     background: #f5f7fb;
     font-size: 14px;
@@ -990,34 +994,47 @@
   }
   .management-nav {
     padding: 14px 10px;
+    background: var(--mg-sidebar);
+    border-color: transparent;
+    scrollbar-color: #65758f var(--mg-sidebar);
   }
   .management-nav a {
     border-radius: 8px;
     padding: 9px 12px;
+    color: #e6edf9;
   }
   .management-nav a[aria-current='page'] {
-    background: color-mix(in srgb, var(--mg-primary) 10%, white);
-    color: var(--mg-primary);
-    box-shadow: none;
+    background: var(--mg-primary);
+    color: #fff;
+    box-shadow: inset 0 0 0 1px #ffffff26;
     font-weight: 700;
   }
-  .management-nav a:hover {
-    background: #f0f4f9;
+  .management-nav a:not([aria-current='page']):hover {
+    background: #ffffff15;
+    color: #fff;
+  }
+  .management-nav :focus-visible {
+    outline-color: #a9d2ff;
+  }
+  .management-nav-group p {
+    color: #c2d0e5;
   }
   .management-nav-search {
     font-size: 12px;
-    color: #526479;
+    color: #e6edf9;
     margin: 0 4px 12px;
   }
   .management-nav-search input {
     width: 100%;
+    background: #ffffff;
+    color: #192a40;
   }
   .management-group-dot {
     display: inline-block;
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--mg-primary);
+    background: #a9c6ed;
     margin-inline-end: 7px;
     vertical-align: 2px;
   }
@@ -1037,25 +1054,41 @@
   }
   .management-dashboard-finance,
   .management-shell .operator-register {
-    border-radius: 13px;
+    border-radius: var(--mg-radius);
     padding: 16px;
-    box-shadow: 0 2px 5px #15243a08;
+    background: var(--mg-card);
+    box-shadow: var(--mg-shadow);
   }
   .management-finance-summary {
     gap: 12px;
   }
   .management-finance-summary > div {
-    background: #f7f9fc;
+    --mg-metric-tint: #f0f5ff;
+    --mg-metric-ink: #214b91;
+    background: var(--mg-metric-tint);
     border-radius: 10px;
     padding: 15px;
-    border: 1px solid var(--mg-border);
+    border: 1px solid color-mix(in srgb, var(--mg-metric-ink) 14%, white);
   }
-  .management-finance-summary dt {
-    color: #42556c;
+  .management-finance-summary > [data-tone='positive'] {
+    --mg-metric-tint: #edf9f2;
+    --mg-metric-ink: #176345;
+  }
+  .management-finance-summary > [data-tone='attention'] {
+    --mg-metric-tint: #fff3e8;
+    --mg-metric-ink: #8d4510;
+  }
+  .management-finance-summary > [data-tone='negative'] {
+    --mg-metric-tint: #fff0f2;
+    --mg-metric-ink: #9f3044;
+  }
+  .management-finance-summary dt,
+  .management-finance-summary dt a {
+    color: var(--mg-metric-ink);
   }
   .management-finance-summary dd {
     font-size: 25px;
-    color: #192a40;
+    color: var(--mg-metric-ink);
     line-height: 1.3;
   }
   .management-quick-grid {
@@ -1064,6 +1097,8 @@
   .management-quick-grid a {
     border-radius: 10px;
     padding: 13px;
+    min-height: 48px;
+    box-shadow: var(--mg-shadow);
   }
   .management-priority-actions {
     display: flex;
@@ -1082,13 +1117,14 @@
     border: 1px solid var(--mg-border);
     border-radius: 9px;
     padding: 8px 12px;
-    color: var(--mg-primary);
-    background: white;
+    color: #fff;
+    background: var(--mg-primary);
     text-decoration: none;
     font-weight: 600;
   }
   .management-priority-actions a:hover {
     border-color: var(--mg-primary);
+    background: color-mix(in srgb, var(--mg-primary) 87%, black);
   }
   .management-priority-actions a span {
     font-size: 18px;
@@ -1102,8 +1138,24 @@
     border-radius: 8px;
   }
   .management-shell .operator-register th {
-    background: #f1f5fa;
-    color: #40546d;
+    background: #edf2fa;
+    color: #344b69;
+  }
+  .management-shell .operator-register tbody tr:hover {
+    background: #f7faff;
+  }
+  .management-shell .operator-register fieldset {
+    border-radius: 10px;
+    background: #fbfcff;
+  }
+  .management-payment-panel,
+  .management-profile {
+    background: #f3f7ff;
+    border-radius: var(--mg-radius);
+  }
+  .management-content > h1 {
+    font-size: clamp(21px, 2vw, 27px);
+    line-height: 1.35;
   }
   .management-task-loading {
     min-height: 120px;
@@ -1180,7 +1232,7 @@
 @media screen {
   .management-nav-results {
     margin: 8px 12px;
-    color: #42556c;
+    color: #e6edf9;
     font-size: 13px;
   }
   .management-shell :focus-visible {
