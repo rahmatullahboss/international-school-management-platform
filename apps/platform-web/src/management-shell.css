@@ -530,6 +530,153 @@
   gap: 10px;
   padding: 10px 2px;
 }
+.management-settings-group {
+  scroll-margin-top: 16px;
+}
+.management-settings-jump {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+  background: #f8fafb;
+}
+.management-settings-jump__links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 8px;
+}
+.management-shell .management-settings-jump button {
+  min-height: 44px;
+  border: 1px solid #a9bac5;
+  border-radius: 6px;
+  background: #fff;
+  color: #234458;
+  font: inherit;
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.management-shell .management-settings-jump button:hover,
+.management-shell .management-settings-jump button:focus-visible {
+  border-color: var(--mg-primary);
+  color: #075e57;
+}
+.management-permission-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.management-permission-filters > label:first-child {
+  flex: 1 1 220px;
+}
+.management-shell .management-permission-filters input[type='search'] {
+  width: 100%;
+  min-height: 44px;
+}
+.management-shell .management-permission-filter-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.management-shell .management-permission-filter-toggle input[type='checkbox'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+}
+.management-permission-count {
+  font-size: 13px;
+  color: #536675;
+  margin: 0;
+}
+.management-shell .basic-report-export {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.management-shell .basic-report-export__scope {
+  font-size: 12px;
+  color: #536675;
+}
+@media screen and (max-width: 767px) {
+  .management-settings-jump__links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .management-shell .management-settings-jump button {
+    text-align: center;
+    overflow-wrap: anywhere;
+    padding: 8px;
+  }
+  .management-shell .management-settings-table {
+    overflow: visible;
+    max-height: none;
+  }
+  .management-shell .management-settings-table table,
+  .management-shell .management-settings-table tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+  .management-shell .management-settings-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .management-shell .management-settings-table tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .management-shell .management-settings-table tr {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--mg-border);
+    border-radius: 7px;
+    background: white;
+  }
+  .management-shell .management-settings-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    gap: 8px;
+    border: 0;
+    padding: 5px 0;
+    overflow-wrap: anywhere;
+  }
+  .management-shell .management-settings-table td[data-field]::before {
+    content: attr(data-field);
+    color: #536675;
+    flex: 0 0 auto;
+    font-size: 12px;
+  }
+  .management-shell .management-settings-table td[data-field='অনুমতি'] {
+    display: block;
+  }
+  .management-shell .management-settings-table td[data-field='অনুমতি']::before {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .management-shell .management-settings-table input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+    min-height: 22px;
+    flex: none;
+  }
+}
 .management-marks-progress {
   font-weight: 600;
   color: var(--mg-primary);

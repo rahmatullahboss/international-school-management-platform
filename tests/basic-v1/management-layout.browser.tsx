@@ -828,6 +828,63 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.locator('.management-nav a[href="/admin/settings"]').click();
     await page.getByRole('heading', { name: 'স্কুল সেটিংস' }).waitFor();
     expect(await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).isVisible()).toBe(true);
+    const settingsJump = page.getByRole('navigation', { name: 'সেটিংসের অংশে যান' });
+    expect(await settingsJump.getByRole('button').count()).toBe(8);
+    const navigationTargets = await settingsJump.getByRole('button').evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        return { top: box.top, right: box.right, height: box.height };
+      }),
+    );
+    expect(navigationTargets[0]?.top).toBe(navigationTargets[1]?.top);
+    expect(navigationTargets.every((item) => item.height >= 44 && item.right <= 391)).toBe(true);
+    await page.screenshot({ path: 'test-results/settings-quick-navigation-mobile.png' });
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    await page.screenshot({ path: 'test-results/settings-quick-navigation-320.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await settingsJump.getByRole('button', { name: 'বর্তমান অবস্থা' }).click();
+    const settingsOverview = page.locator('#school-settings-overview');
+    expect(await settingsOverview.getAttribute('open')).not.toBeNull();
+    expect(
+      await settingsOverview.locator('summary').evaluate((el) => document.activeElement === el),
+    ).toBe(true);
+    const currentSettingsTable = settingsOverview.getByRole('table', {
+      name: 'শ্রেণি-শাখার বর্তমান অবস্থা',
+    });
+    expect(await currentSettingsTable.isVisible()).toBe(true);
+    expect(
+      await currentSettingsTable.evaluate(
+        (el) => el.getBoundingClientRect().right <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/settings-overview-mobile.png' });
+    await settingsJump.getByRole('button', { name: 'কাজের অনুমতি' }).click();
+    const permissionsGroup = page.locator('#school-settings-permissions');
+    expect(await permissionsGroup.getAttribute('open')).not.toBeNull();
+    await permissionsGroup.locator('select').selectOption('role-fixture');
+    const permissionTable = permissionsGroup.getByRole('table', { name: 'ভূমিকার অনুমতি' });
+    expect(await permissionTable.isVisible()).toBe(true);
+    const permissionSearch = permissionsGroup.getByLabel('অনুমতি খুঁজুন');
+    await permissionSearch.fill('unmatched permission');
+    expect(await permissionTable.count()).toBe(0);
+    await permissionSearch.fill('attendance.take');
+    expect(await permissionTable.isVisible()).toBe(true);
+    await permissionsGroup.getByLabel('শুধু চালু অনুমতি').check();
+    expect(await permissionTable.count()).toBe(0);
+    await permissionsGroup.getByLabel('শুধু চালু অনুমতি').uncheck();
+    expect(await permissionTable.isVisible()).toBe(true);
+    expect(
+      await permissionTable.evaluate(
+        (el) => el.getBoundingClientRect().right <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/settings-permissions-mobile.png' });
+    await settingsJump.getByRole('button', { name: 'পরিচিতি ও প্রিন্ট' }).click();
     await page.getByText('স্কুলের নাম ও ক্যাম্পাস', { exact: true }).click();
     expect(await page.getByLabel('স্কুলের নাম', { exact: true }).isVisible()).toBe(true);
     expect(

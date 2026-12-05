@@ -56,4 +56,22 @@ Only then deploy exact, pinned API, Web and Cron; verify real deployed version I
 | PENDING | Actual live deployment and owner real UAT; real browser performance measurements (LCP, INP, CLS) |
 | PRESERVED | Other unmerged worktrees and unrelated Main engineering efforts |
 
-Status statement: **Management UX V2 source implementation is merged and locally verified; Production is not migrated/deployed and overall release is not complete.**
+Status statement (previous checkpoint): **Management UX V2 source implementation is merged and locally verified; Production is not migrated/deployed and overall release is not complete.**
+
+## 2026-12-05 Management-first Settings/Reports UX continuation
+
+Source baseline for this isolated UX worktree: `0f3a8ba3a1ee366b0e28e4968958e99a14f707aa`. The other agent owns all Production deployment, database migration, audience isolation and rollout decisions. **This continuation does not change any of those.**
+
+- School Settings: task-oriented quick links, visible only for existing `canSetup` / `canRoles` permissions, open the existing `details` group and focus its native `summary`; no new settings API or write.
+- Responsive settings: existing teacher assignments, section mapping and permission tables retain semantic desktop tables while 320–390px viewports show readable labeled cards. The mobile quick links are compact two-column 44px touch targets, with no horizontal overflow.
+- Permission management: search existing allowed permission descriptions/keys, optionally show only permissions already enabled for the selected role, display count/empty results; selecting a new role clears filters. Existing per-permission confirmation, role editability and canonical mutation are untouched.
+- Finance Settings: mount the existing `BasicFinanceSetup` only after its collapsible section is opened for the first time. Do not unmount it when closed after first use, so a possible pending idempotent write is not lost. Avoid unneeded initial sensitive read.
+- Reports: existing safe CSV codec, formula-injection protection and exact visible-row export remain unchanged. Show the number of *displayed* rows to avoid confusing a paginated view with a whole-campus export; explain empty CSV unavailability.
+
+### Verification (source-only)
+- Targeted mounted UI **42/42 PASS** including navigation/focus, lazy finance read, permission search/only-enabled filter, absence of unintended writes; CSV **3/3 PASS**. Combined **45/45 PASS**.
+- Chromium built management / staff denial / public landing **4/4 PASS**. 320px and 390px Settings quick links, overview cards, role permission filter/columns inspected in synthetic browser screenshots. Accessibility: native summary focus and 44px interactive targets.
+- Print Chromium **7/7 PASS**, TypeScript, ESLint, Prettier, production-target *web build only*, architecture and execution artifact checks PASS.
+- Full repository Vitest **NOT a PASS receipt on this candidate**: default single-worker fork run encountered host `EPIPE` after multiple tests; follow-up threads pool hit host OS thread limit (`Resource temporarily unavailable`). No test assertion failure was established from these infrastructure interruptions. Existing previous exact-SHA full-suite receipts remain historical only.
+- No Production database mutations, Cloudflare Worker deploy, live account UAT, migration or contract activation. The other deployment agent must validate its own pinned Main SHA and actual runtime; do not use this UX-only receipt as Production certification.
+

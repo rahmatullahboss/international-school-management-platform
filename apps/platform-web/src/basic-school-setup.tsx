@@ -280,6 +280,17 @@ export function BasicSchoolSetup(): ReactElement {
   const [readError, setReadError] = useState('');
   const [pending, setPending] = useState(false);
   const [roleId, setRoleId] = useState('');
+  const [permissionQuery, setPermissionQuery] = useState('');
+  const [onlyEnabledPermissions, setOnlyEnabledPermissions] = useState(false);
+  const [financeOpened, setFinanceOpened] = useState(false);
+  const settingsRef = useRef<HTMLElement>(null);
+  const openSetting = (id: string) => {
+    const section = settingsRef.current?.querySelector<HTMLDetailsElement>('#' + id);
+    if (!section) return;
+    section.open = true;
+    section.querySelector<HTMLElement>(':scope > summary')?.focus();
+    section.scrollIntoView({ block: 'start' });
+  };
   const inFlight = useRef(false);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   useEffect(() => {
@@ -347,6 +358,16 @@ export function BasicSchoolSetup(): ReactElement {
   const disabled = loading || pending || !!retry.current;
   const sharedDisabled = disabled || !data?.singleCampus;
   const role = data?.roles.find((r) => r.id === roleId);
+  const normalizedPermissionQuery = permissionQuery.normalize('NFKC').trim().toLocaleLowerCase();
+  const visiblePermissions = (data?.permissions ?? []).filter(
+    (permission) =>
+      (!normalizedPermissionQuery ||
+        (permission.description + ' ' + permission.key)
+          .normalize('NFKC')
+          .toLocaleLowerCase()
+          .includes(normalizedPermissionQuery)) &&
+      (!onlyEnabledPermissions || !!role?.permissions.includes(permission.key)),
+  );
   const form = (title: string, action: Action, children: ReactNode, shared = true) => (
     <SetupForm
       title={title}
@@ -358,7 +379,12 @@ export function BasicSchoolSetup(): ReactElement {
     </SetupForm>
   );
   return (
-    <section className="operator-register basic-school-setup" lang="bn" aria-label="স্কুল সেটিংস">
+    <section
+      ref={settingsRef}
+      className="operator-register basic-school-setup"
+      lang="bn"
+      aria-label="স্কুল সেটিংস"
+    >
       <header>
         <h2>স্কুল সেটিংস</h2>
         <p>স্কুলের পরিচিতি, শিক্ষাবর্ষ, শ্রেণি, শিক্ষক বরাদ্দ ও অনুমতি।</p>
@@ -376,6 +402,51 @@ export function BasicSchoolSetup(): ReactElement {
           <p>
             {data.school} · {data.campus} · {data.timezone}
           </p>
+          {data.canSetup || data.canRoles ? (
+            <nav className="management-settings-jump" aria-label="সেটিংসের অংশে যান">
+              <strong>দ্রুত সেটিংসে যান</strong>
+              <div className="management-settings-jump__links">
+                {data.canSetup ? (
+                  <>
+                    <button type="button" onClick={() => openSetting('school-settings-profile')}>
+                      পরিচিতি ও প্রিন্ট
+                    </button>
+                    <button type="button" onClick={() => openSetting('school-settings-academics')}>
+                      শিক্ষাবর্ষ ও শ্রেণি
+                    </button>
+                    <button type="button" onClick={() => openSetting('school-settings-teachers')}>
+                      শিক্ষক বরাদ্দ
+                    </button>
+                    <button type="button" onClick={() => openSetting('school-settings-attendance')}>
+                      হাজিরা নীতি
+                    </button>
+                    <button type="button" onClick={() => openSetting('school-settings-finance')}>
+                      হিসাব সেটআপ
+                    </button>
+                    <button type="button" onClick={() => openSetting('school-settings-overview')}>
+                      বর্তমান অবস্থা
+                    </button>
+                  </>
+                ) : null}
+                {data.canRoles ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openSetting('school-settings-role-create')}
+                    >
+                      নতুন দায়িত্ব
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openSetting('school-settings-permissions')}
+                    >
+                      কাজের অনুমতি
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
           {data.canSetup ? (
             <section className="management-settings-group" aria-label="স্কুল চালুর প্রস্তুতি">
               <h3>স্কুল চালুর প্রস্তুতি</h3>
@@ -423,7 +494,7 @@ export function BasicSchoolSetup(): ReactElement {
           ) : null}
           {data.canSetup ? (
             <>
-              <details className="management-settings-group" open>
+              <details id="school-settings-profile" className="management-settings-group" open>
                 <summary>স্কুল পরিচিতি ও প্রিন্ট সেটিংস</summary>
                 <div className="management-settings-body">
                   {' '}
@@ -458,7 +529,7 @@ export function BasicSchoolSetup(): ReactElement {
                   <BasicSchoolBranding />
                 </div>
               </details>
-              <details className="management-settings-group">
+              <details id="school-settings-academics" className="management-settings-group">
                 <summary>শিক্ষাবর্ষ, শ্রেণি ও বিষয়</summary>
                 <div className="management-settings-body">
                   {' '}
@@ -594,7 +665,7 @@ export function BasicSchoolSetup(): ReactElement {
                     : null}
                 </div>
               </details>
-              <details className="management-settings-group">
+              <details id="school-settings-teachers" className="management-settings-group">
                 <summary>শিক্ষক বরাদ্দ</summary>
                 <div className="management-settings-body">
                   {' '}
@@ -623,8 +694,8 @@ export function BasicSchoolSetup(): ReactElement {
                     </>,
                     false,
                   )}
-                  <div className="operator-register__table">
-                    <table>
+                  <div className="operator-register__table management-settings-table">
+                    <table aria-label="শিক্ষক বরাদ্দ তালিকা">
                       <thead>
                         <tr>
                           <th>শাখা</th>
@@ -636,10 +707,16 @@ export function BasicSchoolSetup(): ReactElement {
                       <tbody>
                         {data.assignments.map((a) => (
                           <tr key={a.id}>
-                            <td>{data.sections.find((s) => s.id === a.sectionId)?.name ?? '—'}</td>
-                            <td>{data.staff.find((s) => s.id === a.staffId)?.name ?? '—'}</td>
-                            <td>{a.role === 'teacher' ? 'শ্রেণিশিক্ষক' : 'সহকারী'}</td>
-                            <td>{a.from}</td>
+                            <td data-field="শাখা">
+                              {data.sections.find((s) => s.id === a.sectionId)?.name ?? '—'}
+                            </td>
+                            <td data-field="শিক্ষক">
+                              {data.staff.find((s) => s.id === a.staffId)?.name ?? '—'}
+                            </td>
+                            <td data-field="দায়িত্ব">
+                              {a.role === 'teacher' ? 'শ্রেণিশিক্ষক' : 'সহকারী'}
+                            </td>
+                            <td data-field="শুরু">{a.from}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -647,7 +724,7 @@ export function BasicSchoolSetup(): ReactElement {
                   </div>
                 </div>
               </details>
-              <details className="management-settings-group">
+              <details id="school-settings-attendance" className="management-settings-group">
                 <summary>হাজিরা নীতিমালা</summary>
                 <div className="management-settings-body">
                   {' '}
@@ -675,13 +752,19 @@ export function BasicSchoolSetup(): ReactElement {
                   )}
                 </div>
               </details>
-              <details className="management-settings-group">
+              <details
+                id="school-settings-finance"
+                className="management-settings-group"
+                onToggle={(event) => {
+                  if (event.currentTarget.open) setFinanceOpened(true);
+                }}
+              >
                 <summary>হিসাব সেটআপ</summary>
                 <div className="management-settings-body">
-                  <BasicFinanceSetup />
+                  {financeOpened ? <BasicFinanceSetup /> : null}
                 </div>
               </details>
-              <details className="management-settings-group">
+              <details id="school-settings-overview" className="management-settings-group">
                 <summary>বর্তমান সেটআপ ও অবস্থা</summary>
                 <div className="management-settings-body">
                   {' '}
@@ -690,8 +773,8 @@ export function BasicSchoolSetup(): ReactElement {
                     {data.courses.length} · শাখা {data.sections.length} · শিক্ষক বরাদ্দ{' '}
                     {data.assignments.length}
                   </p>
-                  <div className="operator-register__table">
-                    <table>
+                  <div className="operator-register__table management-settings-table">
+                    <table aria-label="শ্রেণি-শাখার বর্তমান অবস্থা">
                       <thead>
                         <tr>
                           <th>শ্রেণি-শাখা</th>
@@ -703,9 +786,11 @@ export function BasicSchoolSetup(): ReactElement {
                       <tbody>
                         {data.sections.map((s) => (
                           <tr key={s.id}>
-                            <td>{s.name}</td>
-                            <td>{data.years.find((y) => y.id === s.yearId)?.name ?? '—'}</td>
-                            <td>
+                            <td data-field="শ্রেণি-শাখা">{s.name}</td>
+                            <td data-field="শিক্ষাবর্ষ">
+                              {data.years.find((y) => y.id === s.yearId)?.name ?? '—'}
+                            </td>
+                            <td data-field="শ্রেণি ম্যাপিং">
                               {s.programId
                                 ? (data.programs
                                     .find((p) => p.id === s.programId)
@@ -713,7 +798,7 @@ export function BasicSchoolSetup(): ReactElement {
                                   'যাচাই প্রয়োজন')
                                 : 'ম্যাপিং প্রয়োজন'}
                             </td>
-                            <td>{s.capacity}</td>
+                            <td data-field="ধারণক্ষমতা">{s.capacity}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -737,7 +822,7 @@ export function BasicSchoolSetup(): ReactElement {
             </p>
           ) : null}
           {data.canRoles ? (
-            <details className="management-settings-group">
+            <details id="school-settings-role-create" className="management-settings-group">
               <summary>নতুন দায়িত্ব ও Permission Preset</summary>
               <div className="management-settings-body">
                 <p>
@@ -782,7 +867,7 @@ export function BasicSchoolSetup(): ReactElement {
             </details>
           ) : null}
           {data.canRoles ? (
-            <details className="management-settings-group">
+            <details id="school-settings-permissions" className="management-settings-group">
               <summary>কাজের অনুমতি</summary>
               <div className="management-settings-body">
                 <p>
@@ -794,7 +879,11 @@ export function BasicSchoolSetup(): ReactElement {
                   <select
                     value={roleId}
                     disabled={disabled}
-                    onChange={(e) => setRoleId(e.target.value)}
+                    onChange={(e) => {
+                      setRoleId(e.target.value);
+                      setPermissionQuery('');
+                      setOnlyEnabledPermissions(false);
+                    }}
                   >
                     <option value="">নির্বাচন করুন</option>
                     {data.roles.map((r) => (
@@ -806,54 +895,86 @@ export function BasicSchoolSetup(): ReactElement {
                   </select>
                 </label>
                 {role ? (
-                  <div className="operator-register__table">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>অনুমতি</th>
-                          <th>নিরাপত্তা</th>
-                          <th>চালু</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.permissions.map((p) => (
-                          <tr key={p.key}>
-                            <td>
-                              {p.description}
-                              <br />
-                              <code>{p.key}</code>
-                            </td>
-                            <td>{p.assurance === 'aal2' ? 'উচ্চতর যাচাই' : 'সাধারণ লগইন'}</td>
-                            <td>
-                              <input
-                                type="checkbox"
-                                aria-label={p.description}
-                                checked={role.permissions.includes(p.key)}
-                                disabled={disabled || !role.editable}
-                                onChange={(e) => {
-                                  const enabled = e.target.checked;
-                                  if (
-                                    window.confirm(
-                                      p.description +
-                                        ' — ' +
-                                        (enabled ? 'চালু' : 'বন্ধ') +
-                                        ' করবেন?',
-                                    )
-                                  )
-                                    send('permission', {
-                                      roleId: role.id,
-                                      permission: p.key,
-                                      enabled,
-                                      expectedEnabled: !enabled,
-                                    });
-                                }}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <>
+                    <div className="management-permission-filters">
+                      <label>
+                        অনুমতি খুঁজুন
+                        <input
+                          type="search"
+                          value={permissionQuery}
+                          onChange={(event) => setPermissionQuery(event.target.value)}
+                          placeholder="অনুমতির নাম বা কোড"
+                          maxLength={120}
+                        />
+                      </label>
+                      <label className="management-permission-filter-toggle">
+                        <input
+                          type="checkbox"
+                          checked={onlyEnabledPermissions}
+                          onChange={(event) => setOnlyEnabledPermissions(event.target.checked)}
+                        />
+                        শুধু চালু অনুমতি
+                      </label>
+                    </div>
+                    <p role="status" className="management-permission-count">
+                      {visiblePermissions.length.toLocaleString('bn-BD')}টি অনুমতি দেখানো হচ্ছে ·{' '}
+                      চালু {role.permissions.length.toLocaleString('bn-BD')}
+                    </p>
+                    {visiblePermissions.length ? (
+                      <div className="operator-register__table management-settings-table">
+                        <table aria-label="ভূমিকার অনুমতি">
+                          <thead>
+                            <tr>
+                              <th>অনুমতি</th>
+                              <th>নিরাপত্তা</th>
+                              <th>চালু</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visiblePermissions.map((p) => (
+                              <tr key={p.key}>
+                                <td data-field="অনুমতি">
+                                  {p.description}
+                                  <br />
+                                  <code>{p.key}</code>
+                                </td>
+                                <td data-field="নিরাপত্তা">
+                                  {p.assurance === 'aal2' ? 'উচ্চতর যাচাই' : 'সাধারণ লগইন'}
+                                </td>
+                                <td data-field="চালু">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={p.description}
+                                    checked={role.permissions.includes(p.key)}
+                                    disabled={disabled || !role.editable}
+                                    onChange={(e) => {
+                                      const enabled = e.target.checked;
+                                      if (
+                                        window.confirm(
+                                          p.description +
+                                            ' — ' +
+                                            (enabled ? 'চালু' : 'বন্ধ') +
+                                            ' করবেন?',
+                                        )
+                                      )
+                                        send('permission', {
+                                          roleId: role.id,
+                                          permission: p.key,
+                                          enabled,
+                                          expectedEnabled: !enabled,
+                                        });
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p role="status">এই অনুসন্ধানে কোনো অনুমতি পাওয়া যায়নি।</p>
+                    )}
+                  </>
                 ) : null}
               </div>
             </details>

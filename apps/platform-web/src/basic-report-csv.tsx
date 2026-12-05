@@ -23,6 +23,7 @@ export function ReportCsv({
   rows: readonly (readonly Cell[])[];
 }): ReactElement {
   const [error, setError] = useState('');
+  const visibleRows = Math.max(0, rows.length - 1);
   return (
     <span className="basic-report-export">
       <button
@@ -52,6 +53,11 @@ export function ReportCsv({
       >
         প্রদর্শিত রিপোর্ট CSV
       </button>
+      <small className="basic-report-export__scope">
+        {visibleRows
+          ? 'শুধু এই তালিকার ' + visibleRows.toLocaleString('bn-BD') + 'টি সারি'
+          : 'CSV রপ্তানির মতো তথ্য নেই'}
+      </small>
       {error ? <span role="alert">{error}</span> : null}
     </span>
   );
