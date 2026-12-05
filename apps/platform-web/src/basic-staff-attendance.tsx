@@ -2,6 +2,7 @@ import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
+import './basic-staff-attendance.css';
 const endpoint = '/auth/v1/school/staff-attendance';
 type Mark = 'present' | 'late' | 'absent' | 'leave';
 type Row = {
@@ -95,6 +96,9 @@ export function BasicStaffAttendance(): ReactElement {
     return () => c.abort();
   }, [day, month, mode, rev]);
   const disabled = busy || !!pending.current;
+  const changedCount = Object.keys(edits).length;
+  const markedCount =
+    data?.rows.filter((row) => !!(edits[row.id]?.status ?? row.status)).length ?? 0;
   const editable = (r: Row) =>
     !!data &&
     (correction
@@ -192,35 +196,37 @@ export function BasicStaffAttendance(): ReactElement {
     setCorrection(false);
   }
   return (
-    <section className="operator-register">
+    <section className="operator-register basic-staff-attendance">
       <h2>শিক্ষক ও কর্মচারীর হাজিরা</h2>
       <p>যাদের হাজিরা দেওয়া হয়নি তাদের অনুপস্থিত ধরা হয় না।</p>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={mode === 'day'}
-        onClick={() => switchMode('day')}
-      >
-        দৈনিক
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        aria-pressed={mode === 'month'}
-        onClick={() => switchMode('month')}
-      >
-        মাসিক
-      </button>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          if (!Object.keys(edits).length || window.confirm('অসম্পূর্ণ পরিবর্তন বাদ দেবেন?'))
-            setRev((x) => x + 1);
-        }}
-      >
-        রিফ্রেশ
-      </button>
+      <div className="staff-attendance-tabs" role="group" aria-label="হাজিরা রিপোর্টের ধরন">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={mode === 'day'}
+          onClick={() => switchMode('day')}
+        >
+          দৈনিক
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-pressed={mode === 'month'}
+          onClick={() => switchMode('month')}
+        >
+          মাসিক
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            if (!Object.keys(edits).length || window.confirm('অসম্পূর্ণ পরিবর্তন বাদ দেবেন?'))
+              setRev((x) => x + 1);
+          }}
+        >
+          রিফ্রেশ
+        </button>
+      </div>
       <ManagementReadStatus
         loading={loading}
         error={readError}
@@ -250,7 +256,7 @@ export function BasicStaffAttendance(): ReactElement {
             />
           </label>
           {data?.canCorrect ? (
-            <label>
+            <label className="staff-attendance-correction-toggle">
               <input
                 type="checkbox"
                 checked={correction}
@@ -265,9 +271,17 @@ export function BasicStaffAttendance(): ReactElement {
               আগের রেকর্ড সংশোধন
             </label>
           ) : null}
+          {data ? (
+            <p className="staff-attendance-progress" role="status" aria-live="polite">
+              চিহ্নিত {markedCount.toLocaleString('bn-BD')}/
+              {data.rows.length.toLocaleString('bn-BD')} · বাকি{' '}
+              {(data.rows.length - markedCount).toLocaleString('bn-BD')}
+              {changedCount ? ' · সংরক্ষণ করা হয়নি ' + changedCount.toLocaleString('bn-BD') : ''}
+            </p>
+          ) : null}
           {data && data.rows.length ? (
             <div
-              className="operator-register__table"
+              className="operator-register__table staff-attendance-roster"
               role="region"
               aria-label="দৈনিক কর্মচারী হাজিরা"
               tabIndex={0}
@@ -288,9 +302,9 @@ export function BasicStaffAttendance(): ReactElement {
                     const mark = e?.status ?? r.status ?? '';
                     return (
                       <tr key={r.id}>
-                        <td>{r.number}</td>
-                        <td>{r.name}</td>
-                        <td>
+                        <td data-field="নম্বর">{r.number}</td>
+                        <td data-field="নাম">{r.name}</td>
+                        <td data-field="অবস্থা">
                           {editable(r) ? (
                             <select
                               aria-label={r.name + ' অবস্থা'}
@@ -318,7 +332,7 @@ export function BasicStaffAttendance(): ReactElement {
                             'হাজিরা বাকি'
                           )}
                         </td>
-                        <td>
+                        <td data-field="কাজের মিনিট">
                           {editable(r) ? (
                             <input
                               aria-label={r.name + ' মিনিট'}
@@ -333,7 +347,7 @@ export function BasicStaffAttendance(): ReactElement {
                             (r.minutes ?? '—')
                           )}
                         </td>
-                        <td>
+                        <td data-field="মন্তব্য / কারণ">
                           {editable(r) ? (
                             <input
                               aria-label={r.name + ' কারণ'}
@@ -353,7 +367,12 @@ export function BasicStaffAttendance(): ReactElement {
               </table>
             </div>
           ) : null}
-          <button type="button" disabled={disabled || !Object.keys(edits).length} onClick={save}>
+          <button
+            className="staff-attendance-save"
+            type="button"
+            disabled={disabled || !changedCount}
+            onClick={save}
+          >
             {correction ? 'সংশোধন সংরক্ষণ' : 'হাজিরা সংরক্ষণ'}
           </button>
         </>
@@ -398,7 +417,7 @@ export function BasicStaffAttendance(): ReactElement {
           ) : null}
           {monthly && monthly.rows.length ? (
             <div
-              className="operator-register__table"
+              className="operator-register__table staff-attendance-roster"
               role="region"
               aria-label="মাসিক কর্মচারী হাজিরা"
               tabIndex={0}
@@ -419,14 +438,14 @@ export function BasicStaffAttendance(): ReactElement {
                 <tbody>
                   {monthly?.rows.map((r) => (
                     <tr key={r.id}>
-                      <td>{r.number}</td>
-                      <td>{r.name}</td>
-                      <td>{r.present}</td>
-                      <td>{r.late}</td>
-                      <td>{r.absent}</td>
-                      <td>{r.leave}</td>
-                      <td>{r.recorded}</td>
-                      <td>{r.minutes}</td>
+                      <td data-field="নম্বর">{r.number}</td>
+                      <td data-field="নাম">{r.name}</td>
+                      <td data-field="উপস্থিত">{r.present}</td>
+                      <td data-field="দেরি">{r.late}</td>
+                      <td data-field="অনুপস্থিত">{r.absent}</td>
+                      <td data-field="ছুটি">{r.leave}</td>
+                      <td data-field="রেকর্ড করা দিন">{r.recorded}</td>
+                      <td data-field="মোট মিনিট">{r.minutes}</td>
                     </tr>
                   ))}
                 </tbody>

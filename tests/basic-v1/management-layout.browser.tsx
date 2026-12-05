@@ -186,6 +186,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
                     'billing.invoice.post',
                     'school.basic.setup',
                     'school.basic.roles.manage',
+                    'hr.attendance.manage',
                   ]
                 : [
                     'billing.payment.verify',
@@ -242,6 +243,85 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
           sections: [{ id: branch.id, label: branch.name, year: '2026' }],
           students,
         });
+      if (url.pathname === '/auth/v1/school/staff-attendance') {
+        if (route.request().method() !== 'GET') throw Error('unexpected staff attendance mutation');
+        if (url.searchParams.has('month'))
+          return json({
+            ok: true,
+            date: day,
+            month: '2026-12',
+            rows: [
+              {
+                id: 'staff-fixture',
+                number: 'T-1',
+                name: 'পরীক্ষামূলক শিক্ষক',
+                present: 1,
+                late: 0,
+                absent: 0,
+                leave: 0,
+                recorded: 1,
+                minutes: 420,
+              },
+            ],
+          });
+        return json({
+          ok: true,
+          date: day,
+          selectedDate: day,
+          canManage: true,
+          canCorrect: true,
+          rows: [
+            {
+              id: 'staff-fixture',
+              number: 'T-1',
+              name: 'পরীক্ষামূলক শিক্ষক',
+              employment: 'active',
+              status: null,
+              minutes: null,
+              note: null,
+              version: '0',
+            },
+          ],
+        });
+      }
+      if (url.pathname === '/auth/v1/school/student-lifecycle') {
+        if (route.request().method() !== 'GET')
+          throw Error('unexpected student lifecycle mutation');
+        return json({
+          ok: true,
+          date: day,
+          sections: [
+            {
+              id: branch.id,
+              name: branch.name,
+              year: '2026',
+              yearId: 'year-fixture',
+              programId: 'program-fixture',
+              gradeId: 'grade-fixture',
+            },
+          ],
+          students: [
+            {
+              id: 'pupil-fixture',
+              rosterId: 'roster-fixture',
+              version: '1',
+              name: 'পরীক্ষামূলক শিক্ষার্থী',
+              number: 'QA-1',
+              section: branch.name,
+              sectionId: branch.id,
+              yearId: 'year-fixture',
+              programId: 'program-fixture',
+              gradeId: 'grade-fixture',
+              roll: 1,
+              status: 'active',
+              enrollmentStatus: 'active',
+              joinedOn: day,
+              leftOn: null,
+              dueMinor: '5000',
+            },
+          ],
+        });
+      }
       if (url.pathname === '/auth/v1/school/setup') {
         if (route.request().method() !== 'GET') throw Error('unexpected settings mutation');
         return json({
@@ -892,6 +972,71 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       ),
     ).toBe(false);
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/admin/staff-attendance"]').click();
+    await page.getByRole('heading', { name: 'শিক্ষক ও কর্মচারীর হাজিরা' }).waitFor();
+    const staffRoster = page.getByRole('region', { name: 'দৈনিক কর্মচারী হাজিরা' });
+    await staffRoster.waitFor();
+    const staffTabs = page.getByRole('group', { name: 'হাজিরা রিপোর্টের ধরন' });
+    const staffTabCoordinates = await staffTabs
+      .getByRole('button')
+      .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
+    expect(staffTabCoordinates[0]).toBe(staffTabCoordinates[1]);
+    expect(staffTabCoordinates[0]).toBe(staffTabCoordinates[2]);
+    expect(await staffRoster.locator('td[data-field="নাম"]').isVisible()).toBe(true);
+    expect(
+      await staffRoster.evaluate((el) => el.getBoundingClientRect().right <= window.innerWidth + 1),
+    ).toBe(true);
+    const staffSave = page.getByRole('button', { name: 'হাজিরা সংরক্ষণ' });
+    expect(await staffSave.isDisabled()).toBe(true);
+    expect(await staffSave.evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+    await page.screenshot({ path: 'test-results/staff-attendance-mobile.png' });
+    await page.setViewportSize({ width: 320, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'মাসিক', exact: true }).click();
+    const monthlyRoster = page.getByRole('region', { name: 'মাসিক কর্মচারী হাজিরা' });
+    await monthlyRoster.waitFor();
+    expect(await monthlyRoster.locator('td[data-field="মোট মিনিট"]').isVisible()).toBe(true);
+    expect(
+      await monthlyRoster.evaluate(
+        (el) => el.getBoundingClientRect().right <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/staff-attendance-month-mobile.png' });
+    await page.getByRole('button', { name: 'দৈনিক', exact: true }).click();
+    await page.getByRole('combobox', { name: 'পরীক্ষামূলক শিক্ষক অবস্থা' }).selectOption('present');
+    expect(await page.getByText('সংরক্ষণ করা হয়নি ১', { exact: false }).isVisible()).toBe(true);
+    expect(await staffSave.isEnabled()).toBe(true);
+    expect(await staffSave.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+    await page.getByRole('button', { name: 'মেনু', exact: true }).click();
+    await page.locator('.management-nav a[href="/admin/student-lifecycle"]').click();
+    await page.getByRole('heading', { name: 'শিক্ষার্থীর শ্রেণি পরিবর্তন ও প্রস্থান' }).waitFor();
+    const lifecycleRoster = page.getByRole('region', {
+      name: 'শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা',
+    });
+    await lifecycleRoster.waitFor();
+    expect(await lifecycleRoster.locator('td[data-field="বকেয়া"]').isVisible()).toBe(true);
+    expect(
+      await lifecycleRoster.evaluate(
+        (el) => el.getBoundingClientRect().right <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: 'test-results/student-lifecycle-mobile.png' });
+    const lifecycleOpen = lifecycleRoster.getByRole('button', { name: 'পরিবর্তন' });
+    await lifecycleOpen.click();
+    const lifecycleForm = page.getByRole('form', { name: 'শিক্ষার্থী অবস্থার পরিবর্তন' });
+    await lifecycleForm.waitFor();
+    expect(await lifecycleForm.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(
+      await lifecycleForm.getByText('পুরোনো বকেয়া সংরক্ষিত থাকবে', { exact: false }).isVisible(),
+    ).toBe(true);
+    await lifecycleForm.getByRole('button', { name: 'বাতিল' }).click();
+    expect(await lifecycleOpen.evaluate((el) => el === document.activeElement)).toBe(true);
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     failFeeRead = true;
     await page.locator('.management-nav a[href="/admin/fees"]').click();

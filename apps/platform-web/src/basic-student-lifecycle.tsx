@@ -41,6 +41,11 @@ export function BasicStudentLifecycle(): ReactElement {
   const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(true);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+  const editForm = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    if (selected) editForm.current?.focus();
+  }, [selected]);
   const running = useRef(false);
   useEffect(() => {
     const c = new AbortController();
@@ -95,7 +100,11 @@ export function BasicStudentLifecycle(): ReactElement {
         retry.current = undefined;
         setSelected('');
         setRevision((x) => x + 1);
-        setMessage('পরিবর্তন সফল। পুরোনো বকেয়া: ৳' + (Number(v.dueMinor ?? 0) / 100).toFixed(2));
+        setMessage(
+          typeof v.dueMinor === 'string' && /^\d+$/.test(v.dueMinor)
+            ? 'পরিবর্তন সফল। পুরোনো বকেয়া: ৳' + (Number(v.dueMinor) / 100).toFixed(2)
+            : 'পরিবর্তন সফল। পুরোনো বকেয়া আবার যাচাই করুন।',
+        );
       } else {
         if (r.status >= 400 && r.status < 500) retry.current = undefined;
         setMessage(
@@ -170,7 +179,7 @@ export function BasicStudentLifecycle(): ReactElement {
       />
       {data && data.students.length ? (
         <div
-          className="operator-register__table"
+          className="operator-register__table management-student-list"
           role="region"
           aria-label="শিক্ষার্থীর শ্রেণি পরিবর্তন তালিকা"
           tabIndex={0}
@@ -190,13 +199,19 @@ export function BasicStudentLifecycle(): ReactElement {
             <tbody>
               {data?.students.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.number}</td>
-                  <td>{s.name}</td>
-                  <td>{s.section}</td>
-                  <td>{s.roll}</td>
-                  <td>{s.status === 'withdrawn' ? 'স্কুল ত্যাগ' : s.status}</td>
-                  <td>৳{(Number(s.dueMinor) / 100).toFixed(2)}</td>
-                  <td>
+                  <td data-field="আইডি">{s.number}</td>
+                  <td data-field="নাম">{s.name}</td>
+                  <td data-field="শ্রেণি">{s.section}</td>
+                  <td data-field="রোল">{s.roll}</td>
+                  <td data-field="অবস্থা">
+                    {s.status === 'withdrawn'
+                      ? 'স্কুল ত্যাগ'
+                      : s.status === 'active'
+                        ? 'সক্রিয়'
+                        : s.status}
+                  </td>
+                  <td data-field="বকেয়া">৳{(Number(s.dueMinor) / 100).toFixed(2)}</td>
+                  <td data-field="কাজ">
                     <button
                       type="button"
                       disabled={
@@ -205,7 +220,8 @@ export function BasicStudentLifecycle(): ReactElement {
                         s.enrollmentStatus !== 'active' ||
                         !!s.leftOn
                       }
-                      onClick={() => {
+                      onClick={(event) => {
+                        editOpener.current = event.currentTarget;
                         setSelected(s.id);
                         setMode('move');
                       }}
@@ -220,12 +236,22 @@ export function BasicStudentLifecycle(): ReactElement {
         </div>
       ) : null}
       {current ? (
-        <form key={current.id + ':' + current.version + ':' + mode} onSubmit={submit}>
+        <form
+          ref={editForm}
+          tabIndex={-1}
+          aria-label="শিক্ষার্থী অবস্থার পরিবর্তন"
+          key={current.id + ':' + current.version + ':' + mode}
+          onSubmit={submit}
+        >
           <fieldset disabled={disabled}>
             <legend>
               {current.name} · {current.number}
             </legend>
             <p>কার্যকর তারিখ: {data?.date}</p>
+            <p className="management-lifecycle-context">
+              বর্তমান শ্রেণি: {current.section} · রোল: {current.roll} · বকেয়া ৳
+              {(Number(current.dueMinor) / 100).toFixed(2)}। পুরোনো বকেয়া সংরক্ষিত থাকবে।
+            </p>
             <label>
               কাজ
               <select value={mode} onChange={(e) => setMode(e.target.value)}>
@@ -258,7 +284,13 @@ export function BasicStudentLifecycle(): ReactElement {
               <input name="reason" required minLength={3} maxLength={500} />
             </label>
             <button type="submit">অনুমোদিত পরিবর্তন সংরক্ষণ</button>
-            <button type="button" onClick={() => setSelected('')}>
+            <button
+              type="button"
+              onClick={() => {
+                setSelected('');
+                editOpener.current?.focus();
+              }}
+            >
               বাতিল
             </button>
           </fieldset>

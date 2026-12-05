@@ -1274,7 +1274,13 @@ describe('Basic V1 mounted UI interactions', () => {
   it('records staff attendance and switches to the monthly report', async () => {
     await render(<BasicStaffAttendance />);
     expect(host.textContent).toContain(person.name);
+    expect(host.textContent).toContain('বাকি ১');
+    expect(element('.staff-attendance-roster td[data-field="অবস্থা"]')).not.toBeNull();
+    expect(button('হাজিরা সংরক্ষণ').disabled).toBe(true);
     await select(element<HTMLSelectElement>('select[aria-label="QA Teacher অবস্থা"]'), 'present');
+    expect(host.textContent).toContain('সংরক্ষণ করা হয়নি ১');
+    expect(button('হাজিরা সংরক্ষণ').disabled).toBe(false);
+    expect(requests).toHaveLength(0);
     await click('হাজিরা সংরক্ষণ');
     expect(lastBody()).toMatchObject({
       action: 'save',
@@ -1283,7 +1289,22 @@ describe('Basic V1 mounted UI interactions', () => {
     });
     await click('মাসিক');
     expect(host.textContent).toContain('মাসিক');
+    expect(element('.staff-attendance-roster td[data-field="মোট মিনিট"]')).not.toBeNull();
   });
+  it('restores the selected lifecycle opener on cancel without creating a write', async () => {
+    await render(<BasicStudentLifecycle />);
+    expect(element('.management-student-list td[data-field="বকেয়া"]')).not.toBeNull();
+    const opener = button('পরিবর্তন');
+    await click('পরিবর্তন');
+    const form = element<HTMLFormElement>('form[aria-label="শিক্ষার্থী অবস্থার পরিবর্তন"]');
+    expect(document.activeElement).toBe(form);
+    expect(form.textContent).toContain('পুরোনো বকেয়া সংরক্ষিত থাকবে');
+    await click('বাতিল');
+    expect(host.querySelector('form[aria-label="শিক্ষার্থী অবস্থার পরিবর্তন"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(requests).toHaveLength(0);
+  });
+
   it('loads student lifecycle and submits an explicit withdrawal', async () => {
     await render(<BasicStudentLifecycle />);
     expect(host.textContent).toContain('QA Pupil');
@@ -1303,6 +1324,22 @@ describe('Basic V1 mounted UI interactions', () => {
       reason: 'QA withdrawal',
     });
   });
+  it('does not invent a zero previous balance when lifecycle success omits balance proof', async () => {
+    await render(<BasicStudentLifecycle />);
+    await click('পরিবর্তন');
+    const form = formByButton('অনুমোদিত পরিবর্তন সংরক্ষণ');
+    await select(element<HTMLSelectElement>('select', form), 'withdraw');
+    const updated = formByButton('অনুমোদিত পরিবর্তন সংরক্ষণ');
+    fill(updated, { reason: 'QA withdrawal' });
+    vi.mocked(fetch).mockImplementationOnce((_input, init) => {
+      expect(init?.method).toBe('POST');
+      return Promise.resolve(Response.json({ ok: true }));
+    });
+    await submit(updated);
+    expect(host.textContent).toContain('পুরোনো বকেয়া আবার যাচাই করুন');
+    expect(host.textContent).not.toContain('পুরোনো বকেয়া: ৳0.00');
+  });
+
   it('distinguishes denied reads from empty staff attendance and retries successfully', async () => {
     deny = true;
     await render(<BasicStaffAttendance />);
