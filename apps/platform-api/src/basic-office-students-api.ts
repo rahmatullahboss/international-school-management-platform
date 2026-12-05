@@ -179,6 +179,7 @@ export async function handleBasicOfficeStudents(
     return fail('unavailable', 503);
   let payload: Record<string, unknown>;
   let cardAction = 'list';
+  let pagedList = false;
   let key = '';
   if (request.method !== 'GET') {
     if (
@@ -232,8 +233,24 @@ export async function handleBasicOfficeStudents(
     payload = { sectionId, ...(studentId ? { studentId } : {}), ...(photoId ? { photoId } : {}) };
   } else {
     const search = url.searchParams.get('search') ?? '';
-    if (search.length > 120) return fail('invalid', 400);
-    payload = { search };
+    const page = url.searchParams.get('page');
+    const sectionId = url.searchParams.get('sectionId');
+    pagedList = page !== null;
+    if (
+      search.length > 120 ||
+      (pagedList &&
+        (!/^[1-9][0-9]{0,4}$/u.test(page ?? '') ||
+          Number(page) > 10000 ||
+          (sectionId !== null && sectionId !== '' && !uuid(sectionId)) ||
+          url.searchParams.size !==
+            1 + Number(url.searchParams.has('search')) + Number(sectionId !== null))) ||
+      (!pagedList &&
+        (sectionId !== null || url.searchParams.size !== Number(url.searchParams.has('search'))))
+    )
+      return fail('invalid', 400);
+    payload = pagedList
+      ? { search, page: Number(page), ...(sectionId ? { sectionId } : {}) }
+      : { search };
   }
   try {
     const session = await resolveAuthenticatedBrowserSessionContext(
@@ -248,21 +265,25 @@ export async function handleBasicOfficeStudents(
         ? 'SELECT platform.basic_management_read($1::uuid,$2::uuid) AS value'
         : cards
           ? 'SELECT platform.basic_student_cards($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-          : 'SELECT platform.basic_office_students($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+          : pagedList
+            ? 'SELECT platform.basic_office_students_page($1::uuid,$2::jsonb) AS value'
+            : 'SELECT platform.basic_office_students($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       management
         ? [session.context.sessionId, payload.studentId]
-        : [
-            session.context.sessionId,
-            cards
-              ? cardAction
-              : request.method === 'GET'
-                ? 'list'
-                : request.method === 'PATCH'
-                  ? 'edit'
-                  : 'register',
-            JSON.stringify(payload),
-            key,
-          ],
+        : pagedList
+          ? [session.context.sessionId, JSON.stringify(payload)]
+          : [
+              session.context.sessionId,
+              cards
+                ? cardAction
+                : request.method === 'GET'
+                  ? 'list'
+                  : request.method === 'PATCH'
+                    ? 'edit'
+                    : 'register',
+              JSON.stringify(payload),
+              key,
+            ],
     );
     const value = rows[0]?.value;
     if (rows.length !== 1 || !value || typeof value !== 'object' || !('ok' in value))

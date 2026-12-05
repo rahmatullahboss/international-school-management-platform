@@ -35,6 +35,7 @@ interface ListResponse {
   ok: true;
   sections: Section[];
   students: Student[];
+  pagination?: { page: number; pageSize: number; total: number; hasMore: boolean };
 }
 const endpoint = '/auth/v1/office/students';
 const messages: Record<string, string> = {
@@ -56,6 +57,8 @@ export function BasicOfficeStudents(): ReactElement {
   const [list, setList] = useState<ListResponse>();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
+  const [sectionFilter, setSectionFilter] = useState('');
+  const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -73,8 +76,6 @@ export function BasicOfficeStudents(): ReactElement {
   }, [profileId]);
   const [showCards, setShowCards] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
-  const [sectionFilter, setSectionFilter] = useState('');
-  const [page, setPage] = useState(1);
   const correctionRetry = useRef<{ body: string; key: string } | undefined>(undefined);
   const [importSection, setImportSection] = useState('');
   const [importRows, setImportRows] = useState<OfficeStudentCsvRow[]>([]);
@@ -83,7 +84,9 @@ export function BasicOfficeStudents(): ReactElement {
     const abort = new AbortController();
     setLoading(true);
     setLoadError('');
-    void fetch(endpoint + '?' + new URLSearchParams({ search: query }).toString(), {
+    const params = new URLSearchParams({ search: query, page: String(page) });
+    if (sectionFilter) params.set('sectionId', sectionFilter);
+    void fetch(endpoint + '?' + params.toString(), {
       credentials: 'include',
       cache: 'no-store',
       signal: abort.signal,
@@ -94,7 +97,14 @@ export function BasicOfficeStudents(): ReactElement {
           !r.ok ||
           value.ok !== true ||
           !Array.isArray(value.sections) ||
-          !Array.isArray(value.students)
+          !Array.isArray(value.students) ||
+          (value.pagination !== undefined &&
+            (!Number.isSafeInteger(value.pagination.page) ||
+              value.pagination.page !== page ||
+              value.pagination.pageSize !== 25 ||
+              !Number.isSafeInteger(value.pagination.total) ||
+              value.pagination.total < 0 ||
+              typeof value.pagination.hasMore !== 'boolean'))
         )
           throw new Error();
         if (!abort.signal.aborted) setList(value);
@@ -109,7 +119,7 @@ export function BasicOfficeStudents(): ReactElement {
         if (!abort.signal.aborted) setLoading(false);
       });
     return () => abort.abort();
-  }, [query, revision]);
+  }, [query, sectionFilter, page, revision]);
   async function register(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (inFlight.current || loading || !list || !!correctionRetry.current) return;
@@ -139,6 +149,8 @@ export function BasicOfficeStudents(): ReactElement {
         form.reset();
         setQuery('');
         setSearch('');
+        setSectionFilter('');
+        setPage(1);
         setRevision((x) => x + 1);
         setMessage('শিক্ষার্থী নিবন্ধন সফল।');
       } else {
@@ -273,13 +285,17 @@ export function BasicOfficeStudents(): ReactElement {
     }
   }
   const profile = list?.students.find((s) => s.rosterId === profileId);
+  const sectionLabel = list?.sections.find((s) => s.id === sectionFilter)?.label;
   const visibleStudents = (list?.students ?? []).filter(
-    (s) => !sectionFilter || s.section === sectionFilter,
+    (s) => !!list?.pagination || !sectionFilter || s.section === sectionLabel,
   );
   const pageSize = 25;
-  const pageCount = Math.max(1, Math.ceil(visibleStudents.length / pageSize));
+  const totalMatched = list?.pagination?.total ?? visibleStudents.length;
+  const pageCount = Math.max(1, Math.ceil(totalMatched / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const pageStudents = visibleStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageStudents = list?.pagination
+    ? visibleStudents
+    : visibleStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const searchLocked = pending || !!retry.current || !!correctionRetry.current;
   return (
     <section className="operator-register" aria-label="শিক্ষার্থী নিবন্ধন" lang="bn">
@@ -533,11 +549,11 @@ export function BasicOfficeStudents(): ReactElement {
         }}
       >
         <label>
-          নাম বা শিক্ষার্থী নম্বর
+          নাম, শিক্ষার্থী নম্বর, অভিভাবকের ফোন বা রোল
           <input
             type="search"
             ref={searchRef}
-            placeholder="নাম বা শিক্ষার্থী নম্বর লিখুন"
+            placeholder="নাম, নম্বর, ফোন বা রোল লিখুন"
             value={search}
             maxLength={120}
             onChange={(e) => setSearch(e.target.value)}
@@ -557,7 +573,7 @@ export function BasicOfficeStudents(): ReactElement {
             setPage(1);
             setProfileId(undefined);
             setSelected(undefined);
-            if (query) {
+            if (query || sectionFilter || page !== 1) {
               setList(undefined);
               setRevision((x) => x + 1);
             }
@@ -573,30 +589,39 @@ export function BasicOfficeStudents(): ReactElement {
             onChange={(e) => {
               setSectionFilter(e.target.value);
               setPage(1);
+              setList(undefined);
               setProfileId(undefined);
+              setSelected(undefined);
             }}
           >
             <option value="">সব</option>
-            {[...new Set(list?.students.map((s) => s.section) ?? [])].sort().map((v) => (
-              <option key={v}>{v}</option>
+            {list?.sections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.label} — {section.year}
+              </option>
             ))}
           </select>
         </label>
       </form>
       {list ? (
-        <ReportCsv
-          name="students"
-          rows={[
-            ['Student number', 'Name', 'Section', 'Roll', 'Admission date'],
-            ...visibleStudents.map((s) => [
-              s.studentNumber,
-              [s.givenName, s.familyName].filter(Boolean).join(' '),
-              s.section,
-              s.roll,
-              s.admissionDate,
-            ]),
-          ]}
-        />
+        <>
+          <p className="management-list-count">
+            CSV-তে শুধু বর্তমান পৃষ্ঠার {pageStudents.length} জনের তথ্য থাকবে।
+          </p>
+          <ReportCsv
+            name={'students-page-' + currentPage}
+            rows={[
+              ['Student number', 'Name', 'Section', 'Roll', 'Admission date'],
+              ...pageStudents.map((s) => [
+                s.studentNumber,
+                [s.givenName, s.familyName].filter(Boolean).join(' '),
+                s.section,
+                s.roll,
+                s.admissionDate,
+              ]),
+            ]}
+          />
+        </>
       ) : null}
       {list && visibleStudents.length === 0 ? (
         <p role="status">কোনো শিক্ষার্থী পাওয়া যায়নি।</p>
@@ -663,12 +688,12 @@ export function BasicOfficeStudents(): ReactElement {
       ) : null}
       {list ? (
         <p className="management-list-count">
-          লোড করা রেকর্ড: {list.students.length} · মিলে গেছে: {visibleStudents.length}
+          এই পৃষ্ঠায়: {list.students.length} · মোট মিল: {totalMatched}
           {visibleStudents.length > 0
             ? ` · দেখাচ্ছে ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, visibleStudents.length)}`
             : ''}
-          {list.students.length >= 100
-            ? ' · সর্বোচ্চ ১০০ রেকর্ড, নির্দিষ্ট শিক্ষার্থী খুঁজুন।'
+          {!list.pagination && list.students.length >= 100
+            ? ' · পুরোনো API-এর সর্বোচ্চ ১০০ রেকর্ড; সম্পূর্ণ তালিকা নয়।'
             : ''}
         </p>
       ) : null}
@@ -741,6 +766,7 @@ export function BasicOfficeStudents(): ReactElement {
             disabled={currentPage === 1}
             onClick={() => {
               setProfileId(undefined);
+              setList(undefined);
               setPage(currentPage - 1);
             }}
           >
@@ -754,6 +780,7 @@ export function BasicOfficeStudents(): ReactElement {
             disabled={currentPage === pageCount}
             onClick={() => {
               setProfileId(undefined);
+              setList(undefined);
               setPage(currentPage + 1);
             }}
           >
