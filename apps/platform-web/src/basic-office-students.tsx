@@ -605,6 +605,7 @@ export function BasicOfficeStudents(): ReactElement {
       ) : null}
 
       <form
+        className="management-filter-toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           if (pending || retry.current || correctionRetry.current) return;
