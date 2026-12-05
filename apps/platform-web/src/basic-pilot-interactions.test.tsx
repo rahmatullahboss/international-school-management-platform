@@ -1096,6 +1096,40 @@ describe('Basic V1 mounted UI interactions', () => {
     await click('সংশোধন ও অনুমোদন');
     expect(host.textContent).toContain('সংশোধন ও অনুমোদন');
   });
+  it('shows the selected invoice breakdown and blocks over-collection before a write', async () => {
+    await render(
+      <BasicCashCounter
+        capabilities={['billing.allocation.write', 'billing.payment.verify']}
+        assurance="aal2"
+      />,
+    );
+    await click('নগদ');
+    expect(host.textContent).toContain('মোট দাবি');
+    expect(host.textContent).toContain('আগে আদায়');
+    expect(host.textContent).toContain('এখন বকেয়া');
+    const send = button('জমা গ্রহণ ও রশিদ');
+    expect(send.disabled).toBe(true);
+    await click('সম্পূর্ণ বকেয়া');
+    expect(host.textContent).toContain('আনুমানিক বাকি ৳০.০০');
+    expect(send.disabled).toBe(false);
+    const field = element<HTMLInputElement>('.management-payment-panel input');
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.bind(
+      field,
+    );
+    expect(setter).toBeDefined();
+    await act(async () => {
+      setter?.('200.00');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(host.textContent).toContain('বকেয়ার বেশি আদায় করা যাবে না');
+    expect(send.disabled).toBe(true);
+    expect(requests).toHaveLength(0);
+    await click('নির্বাচন বাতিল');
+    expect(host.querySelector('.management-payment-context')).toBeNull();
+    expect(document.activeElement).toBe(element('input[type="search"]'));
+  });
+
   it('locks cashier collection while the invoice list refreshes', async () => {
     await render(
       <BasicCashCounter
@@ -1313,6 +1347,22 @@ describe('Basic V1 mounted UI interactions', () => {
     await select(subjectSelect, subject.id);
     expect(element<HTMLTextAreaElement>('textarea').value).toBe('QA question');
   });
+  it('keeps attendance save/submit visible with an unmarked counter and no automatic submit', async () => {
+    await render(<BasicDailyAttendance />);
+    const options = element('[role="group"][aria-label="QA Pupil হাজিরা"]');
+    const actions = element('.daily-attendance-actions');
+    expect(actions.textContent).toContain('বাকি 1 জন');
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(true);
+    expect(requests).toHaveLength(0);
+    await click('উপস্থিত', options);
+    expect(actions.textContent).toContain('সবাই চিহ্নিত');
+    expect(actions.textContent).toContain('পরিবর্তন বাকি');
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(false);
+    expect(requests).toHaveLength(0);
+    await click('চিহ্নিত হয়নি', options);
+    expect(button('হাজিরা জমা দিন', actions).disabled).toBe(true);
+  });
+
   it('loads marks and daily attendance for the selected school class', async () => {
     await render(<BasicExamMarks />);
     const examSelect = Array.from(host.querySelectorAll('select')).find((s) =>

@@ -276,7 +276,11 @@ export function BasicCashCounter({
         retry.current = undefined;
         setRevision((x) => x + 1);
         if (action === 'collect' && result.paymentId) {
-          setMessage('আদায় সফল। অবশিষ্ট ৳' + money(result.balanceMinor ?? '0'));
+          setMessage(
+            result.balanceMinor === undefined
+              ? 'আদায় সফল। অবশিষ্ট বকেয়া যাচাই করুন।'
+              : 'আদায় সফল। অবশিষ্ট ৳' + money(result.balanceMinor),
+          );
           setSelected('');
           setAmount('');
           await loadReceipt(result.paymentId);
@@ -290,7 +294,11 @@ export function BasicCashCounter({
           setMessage('সংশোধন অনুমোদিত। নগদ ফেরত নিশ্চিত করা বাকি।');
         } else if (action === 'reverse-settle') {
           setConfirmedRefund('');
-          setMessage('নগদ ফেরত সম্পন্ন। অবশিষ্ট ৳' + money(result.balanceMinor ?? '0'));
+          setMessage(
+            result.balanceMinor === undefined
+              ? 'নগদ ফেরত সম্পন্ন। অবশিষ্ট বকেয়া যাচাই করুন।'
+              : 'নগদ ফেরত সম্পন্ন। অবশিষ্ট ৳' + money(result.balanceMinor),
+          );
           if (result.paymentId) await loadReceipt(result.paymentId);
         } else setMessage('কাউন্টার খোলা হয়েছে।');
       } else {
@@ -310,6 +318,21 @@ export function BasicCashCounter({
     void submit(action, typeof cash === 'string' ? cash : '');
   }
   const invoice = data?.invoices.find((i) => i.invoiceId === selected);
+  const amountMinor = takaToMinor(amount);
+  const dueMinor =
+    invoice && /^\d+$/.test(invoice.balanceMinor) ? BigInt(invoice.balanceMinor) : undefined;
+  const totalMinor =
+    invoice && /^\d+$/.test(invoice.totalMinor) ? BigInt(invoice.totalMinor) : undefined;
+  const enteredMinor = amountMinor === undefined ? undefined : BigInt(amountMinor);
+  const exceedsDue =
+    enteredMinor !== undefined && dueMinor !== undefined && enteredMinor > dueMinor;
+  const remainingMinor =
+    enteredMinor !== undefined &&
+    dueMinor !== undefined &&
+    enteredMinor > 0n &&
+    enteredMinor <= dueMinor
+      ? (dueMinor - enteredMinor).toString()
+      : undefined;
   const locked = pending || loading || !!retry.current;
   return (
     <section
@@ -468,13 +491,28 @@ export function BasicCashCounter({
                 void submit('collect', amount);
               }}
             >
-              <p>
+              <div className="management-payment-context" aria-label="নির্বাচিত ইনভয়েস">
                 <strong>{invoice.studentName}</strong>
-                <br />
-                {invoice.invoiceNumber}
-                <br />
-                বাকি ৳{money(invoice.balanceMinor)}
-              </p>
+                <p>
+                  ইনভয়েস: {invoice.invoiceNumber} · শেষ তারিখ: {invoice.dueDate}
+                </p>
+                <dl>
+                  <div>
+                    <dt>মোট দাবি</dt>
+                    <dd>৳{money(invoice.totalMinor)}</dd>
+                  </div>
+                  {totalMinor !== undefined && dueMinor !== undefined && totalMinor >= dueMinor ? (
+                    <div>
+                      <dt>আগে আদায়</dt>
+                      <dd>৳{money((totalMinor - dueMinor).toString())}</dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>এখন বকেয়া</dt>
+                    <dd>৳{money(invoice.balanceMinor)}</dd>
+                  </div>
+                </dl>
+              </div>
               <label>
                 জমা (টাকা)
                 <input
@@ -483,10 +521,20 @@ export function BasicCashCounter({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   inputMode="decimal"
+                  maxLength={13}
                   required
                   disabled={locked}
                 />
               </label>
+              {exceedsDue ? (
+                <p className="management-payment-warning" role="alert">
+                  নির্বাচিত ইনভয়েসের বকেয়ার বেশি আদায় করা যাবে না।
+                </p>
+              ) : remainingMinor !== undefined ? (
+                <p className="management-payment-estimate" role="status" aria-live="polite">
+                  এই টাকা আদায় হলে আনুমানিক বাকি ৳{money(remainingMinor)} থাকবে।
+                </p>
+              ) : null}
               <button
                 type="button"
                 disabled={locked}
@@ -504,8 +552,28 @@ export function BasicCashCounter({
               >
                 সম্পূর্ণ বকেয়া
               </button>
-              <button disabled={locked} type="submit">
+              <button
+                disabled={
+                  locked ||
+                  dueMinor === undefined ||
+                  enteredMinor === undefined ||
+                  enteredMinor <= 0n ||
+                  exceedsDue
+                }
+                type="submit"
+              >
                 জমা গ্রহণ ও রশিদ
+              </button>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => {
+                  setSelected('');
+                  setAmount('');
+                  searchRef.current?.focus();
+                }}
+              >
+                নির্বাচন বাতিল
               </button>
             </form>
           ) : (
