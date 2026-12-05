@@ -207,6 +207,12 @@
       "id": "202612030010_AUTH-18_personal_staff_permissions",
       "stream": "AUTH-18",
       "path": "infra/database/post-integration-migrations/202612030010_AUTH-18_personal_staff_permissions.sql"
+    },
+    {
+      "order": 35,
+      "id": "202612050001_BASIC-25_office_student_pagination",
+      "stream": "BASIC-25",
+      "path": "infra/database/post-integration-migrations/202612050001_BASIC-25_office_student_pagination.sql"
     }
   ]
 }

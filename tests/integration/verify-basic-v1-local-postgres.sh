@@ -72,6 +72,10 @@ case "${1:-all}" in
     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020001_BASIC-01_office_registration.sql
     bash tests/integration/verify-production-runtime-credential.sh
     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-office-registration.sql
+    if [[ "${1:-}" == office ]]; then
+      psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612050001_BASIC-25_office_student_pagination.sql
+      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-office-pagination.sql
+    fi
     if [[ "${1:-}" == cash || "${1:-}" == fees || "${1:-}" == attendance || "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
       psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020002_BASIC-02_cash_counter.sql
       bash tests/integration/verify-production-runtime-credential.sh
@@ -163,6 +167,9 @@ case "${1:-all}" in
                     exit 1
                   fi
                   echo 'AUTH-14..18 isolated postflight PASS (not production admission)'
+                fi
+                if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612050001_BASIC-25_office_student_pagination.sql
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then

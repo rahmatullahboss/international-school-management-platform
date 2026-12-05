@@ -72,6 +72,24 @@ describe('office registration HTTP contract', () => {
     expect((await handleBasicOfficeStudents(new Request(url), env))?.status).toBe(401);
     expect((await handleBasicOfficeStudents(request(payload), env))?.status).toBe(401);
   });
+  it('validates server page size and caller-supplied section scope before database access', async () => {
+    const validPage =
+      url + '?search=01700000000&page=2&sectionId=' + encodeURIComponent(payload.sectionId);
+    expect((await handleBasicOfficeStudents(new Request(validPage), env))?.status).toBe(401);
+    for (const suffix of [
+      '?page=0',
+      '?page=-1',
+      '?page=10001',
+      '?page=1&page=1',
+      '?page=1&tenantId=other',
+      '?page=1&sectionId=invalid',
+      '?page=1&search=a&search=b',
+      '?sectionId=' + payload.sectionId,
+    ]) {
+      expect((await handleBasicOfficeStudents(new Request(url + suffix), env))?.status).toBe(400);
+    }
+  });
+
   it('does not expose the production handler in pilot mode', async () => {
     expect(
       await handleBasicOfficeStudents(request(payload), { ...env, APP_ENV: 'staging' }),

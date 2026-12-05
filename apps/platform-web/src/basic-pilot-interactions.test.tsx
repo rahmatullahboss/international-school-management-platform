@@ -726,33 +726,69 @@ describe('Basic V1 mounted UI interactions', () => {
     await click('আবার চেষ্টা');
     expect(host.textContent).toContain('শ্রেণির ইতিহাস');
   });
-  it('paginates the bounded student response without refetching and restores profile focus', async () => {
+  it('pages the full campus search on the server and restores profile focus', async () => {
+    const sectionTwo = { id: 'section-2', name: 'সপ্তম শ্রেণি' };
     const students = Array.from({ length: 52 }, (_, index) => ({
       ...pupil,
       id: 'pupil-' + (index + 1),
       rosterId: 'roster-' + (index + 1),
       studentNumber: 'QA-' + (index + 1),
       roll: index + 1,
-      section: index < 50 ? section.name : 'সপ্তম শ্রেণি',
+      section: index < 50 ? section.name : sectionTwo.name,
     }));
-    vi.mocked(fetch).mockResolvedValueOnce(
-      Response.json({
-        ok: true,
-        sections: [{ id: section.id, label: section.name, year: '2026' }],
-        students,
-      }),
-    );
+    vi.mocked(fetch).mockImplementation((input: string | URL | Request) => {
+      const url = new URL(
+        typeof input === 'string' ? input : input instanceof Request ? input.url : input.href,
+        'https://school.fixture.test',
+      );
+      if (url.pathname.endsWith('/office/students')) {
+        const page = Number(url.searchParams.get('page') ?? 1);
+        const sectionId = url.searchParams.get('sectionId');
+        const selected = students.filter(
+          (s) =>
+            !sectionId || s.section === (sectionId === section.id ? section.name : sectionTwo.name),
+        );
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            sections: [
+              { id: section.id, label: section.name, year: '2026' },
+              { id: sectionTwo.id, label: sectionTwo.name, year: '2026' },
+            ],
+            students: selected.slice((page - 1) * 25, page * 25),
+            pagination: {
+              page,
+              pageSize: 25,
+              total: selected.length,
+              hasMore: selected.length > page * 25,
+            },
+          }),
+        );
+      }
+      return Promise.resolve(Response.json(fixture(url)));
+    });
     await render(<BasicOfficeStudents />);
     const countRows = () => host.querySelectorAll('tbody tr').length;
     expect(countRows()).toBe(25);
-    const initialReads = vi.mocked(fetch).mock.calls.length;
+    expect(host.textContent).toContain('মোট মিল: 52');
     await click('পরের পৃষ্ঠা');
     expect(countRows()).toBe(25);
     expect(host.textContent).toContain('পৃষ্ঠা 2 / 3');
     await click('পরের পৃষ্ঠা');
     expect(countRows()).toBe(2);
     expect(button('পরের পৃষ্ঠা').disabled).toBe(true);
-    expect(vi.mocked(fetch).mock.calls.length).toBe(initialReads);
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([input]) =>
+          (typeof input === 'string'
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.href
+          ).includes('page=3'),
+        ),
+    ).toBe(true);
     const opener = button('প্রোফাইল');
     await click('প্রোফাইল');
     expect(element('.management-profile')).toBe(document.activeElement);
@@ -762,13 +798,25 @@ describe('Basic V1 mounted UI interactions', () => {
       'select',
       element('input[type="search"]').closest('form')!,
     );
-    await select(filter, section.name);
+    await select(filter, section.id);
     expect(countRows()).toBe(25);
     expect(host.textContent).toContain('পৃষ্ঠা 1 / 2');
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([input]) =>
+          (typeof input === 'string'
+            ? input
+            : input instanceof Request
+              ? input.url
+              : input.href
+          ).includes('sectionId=section-1'),
+        ),
+    ).toBe(true);
     await click('অনুসন্ধান মুছুন');
+    expect(countRows()).toBe(25);
     expect(host.textContent).toContain('পৃষ্ঠা 1 / 3');
     expect(document.activeElement).toBe(element('input[type="search"]'));
-    expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThanOrEqual(initialReads);
   });
 
   it('registers and edits a student with the canonical payload and opens scoped history', async () => {
