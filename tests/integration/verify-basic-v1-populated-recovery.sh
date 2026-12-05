@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Only invoked by the network-isolated PG18 harness after all seven BASIC migrations.
+# Only invoked by the network-isolated PG18 harness after the reviewed BASIC migration manifest.
 set -euo pipefail
 umask 077
 : "${SCHOOL_V1_PG_CONTAINER:?run through isolated Basic V1 harness}"
@@ -7,6 +7,10 @@ umask 077
 : "${TMPDIR:?run through isolated Basic V1 harness}"
 case "$SCHOOL_V1_PG_CONTAINER" in school-v1-pg18-*) ;; *) echo 'Unsafe source' >&2; exit 1;; esac
 source_container="$SCHOOL_V1_PG_CONTAINER"
+# Derive the number of required BASIC receipts from the canonical manifest, rather
+# than hard-coding a count that becomes stale whenever a new migration ships.
+expected_basic_receipts="$(node -p "JSON.parse(require('fs').readFileSync('infra/database/basic-v1-migration-manifest.json','utf8')).migrations.filter((entry) => /^BASIC-/.test(entry.stream)).length")"
+[[ "$expected_basic_receipts" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid BASIC manifest receipt count' >&2; exit 1; }
 target_container="$source_container-restore"
 dump="$TMPDIR/basic-v1-populated.dump"
 roles="$TMPDIR/basic-v1-roles.sql"
@@ -42,9 +46,11 @@ restore_once(){
  local restored_sha
  restored_sha="$(fingerprint "$target_container" basic_v1_restored)"
  [[ "$restored_sha" == "$source_sha" ]] || { echo "Recovery fingerprint differs: source=$source_sha restored=$restored_sha" >&2;exit 1; }
+ actual_basic_receipts="$(target_psql -d basic_v1_restored -qAtc "SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%';")"
+ [[ "$actual_basic_receipts" == "$expected_basic_receipts" ]] || { echo "BASIC migration receipts mismatch: expected=$expected_basic_receipts actual=$actual_basic_receipts" >&2; exit 1; }
  target_psql -d basic_v1_restored <<'SQL' >/dev/null
 DO $contract$ BEGIN
- IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%')<>24 THEN RAISE EXCEPTION 'BASIC migration receipts'; END IF;
+
  IF (SELECT count(*) FROM integration_core.basic_private_image)<>2 OR (SELECT count(*) FROM academics.basic_exam_candidate)<>3 OR (SELECT count(*) FROM academics.basic_exam_question WHERE finalized_by IS NOT NULL)<>1 THEN RAISE EXCEPTION 'Populated print/photo recovery'; END IF;
  IF (SELECT count(*) FROM attendance.attendance_amendment)<>1 THEN RAISE EXCEPTION 'Attendance correction recovery'; END IF;
  IF has_table_privilege('app_production_runtime','integration_core.basic_private_image','SELECT') OR has_table_privilege('app_production_runtime','academics.basic_exam_question','SELECT') THEN RAISE EXCEPTION 'Private ACL recovery'; END IF;
