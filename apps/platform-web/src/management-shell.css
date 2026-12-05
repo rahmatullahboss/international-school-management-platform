@@ -1125,6 +1125,32 @@
   }
 }
 
+.management-student-optional {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border: 1px solid var(--mg-border);
+  border-radius: 8px;
+}
+.management-student-optional summary {
+  display: list-item;
+  padding-block: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  color: var(--mg-primary);
+  font-weight: 600;
+}
+.management-student-optional label {
+  margin-block: 8px;
+}
+.management-student-duplicate {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-inline-start: 3px solid #a55d00;
+  border-radius: 6px;
+  background: #fff8ec;
+  color: #593805;
+}
+
 /* Mobile task shortcuts share the existing capability-filtered navigation. */
 .management-mobile-shortcuts {
   display: none;
