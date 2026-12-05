@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const root = new URL('../', import.meta.url);
+const manifest = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL('infra/database/basic-v1-migration-manifest.json', root)),
+    'utf8',
+  ),
+) as {
+  migrations: Array<{ order: number; id: string; stream: string; path: string }>;
+};
+const recovery = readFileSync(
+  fileURLToPath(new URL('tests/integration/verify-basic-v1-populated-recovery.sh', root)),
+  'utf8',
+);
+
+describe('BASIC populated PostgreSQL recovery receipt count follows canonical manifest', () => {
+  it('uses unique, ordered canonical BASIC receipts, including the student pagination migration', () => {
+    const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
+    expect(rows.length).toBeGreaterThanOrEqual(25);
+    expect(new Set(rows.map((m) => m.stream)).size).toBe(rows.length);
+    expect(new Set(rows.map((m) => m.id)).size).toBe(rows.length);
+    // The global manifest also contains AUTH streams; BASIC order values need
+    // to be strictly increasing, not necessarily contiguous.
+    expect(rows.every((m, i) => i === 0 || m.order > rows[i - 1].order)).toBe(true);
+    expect(rows.some((m) => m.stream === 'BASIC-25')).toBe(true);
+  });
+
+  it('matches both legacy and native-receipt counts in the canonical manifest', () => {
+    const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
+    const legacyCount = rows.filter((m) => m.stream !== 'BASIC-25').length;
+    expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
+    expect(recovery).toContain(`expected_basic_receipts=${rows.length}`);
+    expect(recovery).toContain('SCHOOL_NATIVE_AUTH');
+    expect(recovery).toContain('BASIC-25 pagination receipt missing');
+    expect(recovery).toContain("current_setting('school.expected_basic_receipts')::int");
+  });
+
+  it('checks both independent cold restores without relaxing actual data, RLS or ACL integrity', () => {
+    expect(recovery.match(/\brestore_once\b/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(recovery).toContain('Recovery fingerprint differs');
+    expect(recovery).toContain('Private ACL recovery');
+    expect(recovery).toContain('RLS recovery');
+    expect(recovery).toContain('Populated print/photo recovery');
+  });
+
+  it('requires the isolated PG18 harness and does not target Production', () => {
+    expect(recovery).toContain('SCHOOL_V1_PG_CONTAINER:?run through isolated Basic V1 harness');
+    expect(recovery).toContain('--network none');
+    expect(recovery).toContain('POSTGRES_HOST_AUTH_METHOD=trust');
+  });
+});

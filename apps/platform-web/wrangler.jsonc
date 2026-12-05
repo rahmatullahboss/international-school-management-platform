@@ -28,7 +28,8 @@
     },
     "production": {
       "name": "international-school-platform-web-production",
-      "workers_dev": true,
+      "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "school.ozzyl.com", "custom_domain": true }],
       "vars": {
         "APP_ENV": "production",

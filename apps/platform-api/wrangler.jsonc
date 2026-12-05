@@ -40,7 +40,8 @@
     },
     "production": {
       "name": "international-school-platform-api-production",
-      "workers_dev": true,
+      "workers_dev": false,
+      "preview_urls": false,
       "hyperdrive": [
         { "binding": "DATABASE_HYPERDRIVE", "id": "32e7f354fa0f4953ad2eacf8b2778664" },
         { "binding": "PROJECTION_HYPERDRIVE", "id": "626ecbeeaad74f9db1768bff589ea8dc" },

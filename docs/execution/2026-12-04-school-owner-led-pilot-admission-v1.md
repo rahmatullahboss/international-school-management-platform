@@ -22,6 +22,8 @@ These are **three engineering evidence records**, not 13 extra certificates. Aut
 
 The controlled admission file is the separately maintained **external** manifest shaped like `config/production/owner-pilot-admission.template.json`, with `pilotAuthorized=true`, exact reviewed 40-hex `releaseCommit` and a real isolated `scope.tenantId`. The template committed to Git stays `pilotAuthorized=false`, `productionAuthorized=false` and `tenantId=null`. The strict validator will reject public rollout, general Production authorization, unpinned release SHA, missing isolated tenant or verification records, unauthorized evidence roles, missing risk proof, duplicate evidence and any claim of completed post-deployment Owner testing.
 
+**Private Worker routing:** Production API/Web must disable both the direct `workers.dev` route and Version URLs while preserving the custom-domain Web → private API service binding. See the [private Production ingress hardening runbook](../deployment/2026-12-05-school-private-production-ingress.md). Actual Cloudflare Access/pilot audience verification remains mandatory.
+
 **Important:** Neither code configuration nor a successful local/isolated test **proves** that school.ozzyl.com is restricted to a single tenant and real owner audience. This must be observed in the *actual* Cloudflare/authorization configuration before admitting even a controlled pilot. A source-only Cron trigger and Worker dry-run do not count as deployed evidence.
 
 ## Validation commands
