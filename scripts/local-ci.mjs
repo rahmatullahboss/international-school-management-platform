@@ -22,7 +22,9 @@ const npm = (id, script, args = [], options = {}) =>
   step(id, 'npm', ['run', script, ...args], options);
 const npx = (id, args, options = {}) => step(id, 'npx', ['--no-install', ...args], options);
 const pg = (id, mode, env = {}) =>
-  step(id, 'bash', ['tests/integration/verify-basic-v1-local-postgres.sh', mode], { env });
+  step(id, 'bash', ['tests/integration/verify-basic-v1-local-postgres.sh', mode], {
+    env: { ...boundedJsEnv, ...env },
+  });
 const workers = process.env.LOCAL_CI_WORKERS ?? '1';
 if (!/^[1-8]$/.test(workers)) throw new Error('LOCAL_CI_WORKERS must be 1–8');
 // Bound native Rust/V8 worker pools on constrained release workstations.
@@ -227,7 +229,10 @@ if (process.argv.includes('--self-test')) {
         s.id === 'pg18-basic-signed-http-restore' &&
         s.env.SCHOOL_BASIC_V1_HTTP === '1' &&
         s.env.SCHOOL_NATIVE_AUTH === '1' &&
-        s.env.GOMAXPROCS === '2',
+        s.env.GOMAXPROCS === '2' &&
+        s.env.RAYON_NUM_THREADS === '1' &&
+        s.env.TOKIO_WORKER_THREADS === '1' &&
+        s.env.NODE_OPTIONS === '--v8-pool-size=1',
     ),
   );
   const coverageGate = all.find((s) => s.id === 'unit-coverage');
