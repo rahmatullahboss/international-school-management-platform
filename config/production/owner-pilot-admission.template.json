@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "contractId": "school-basic-v1-owner-pilot-admission-v1",
+  "environment": "production",
+  "pilotAuthorized": false,
+  "productionAuthorized": false,
+  "releaseCommit": null,
+  "scope": {
+    "tenantId": null,
+    "accessMode": "isolated-owner-pilot",
+    "publicRollout": false
+  },
+  "checkpoints": {
+    "candidateIntegritySecurity": {
+      "status": "pending-external",
+      "evidenceRef": null,
+      "evidenceSha256": null,
+      "verifiedAt": null,
+      "verifiedByRole": null
+    },
+    "tenantAndAudienceIsolation": {
+      "status": "pending-external",
+      "evidenceRef": null,
+      "evidenceSha256": null,
+      "verifiedAt": null,
+      "verifiedByRole": null
+    },
+    "liveMigrationPreflight": {
+      "status": "pending-external",
+      "evidenceRef": null,
+      "evidenceSha256": null,
+      "verifiedAt": null,
+      "verifiedByRole": null
+    }
+  },
+  "noBackupRiskAcceptance": {
+    "status": "pending-external",
+    "evidenceRef": null,
+    "evidenceSha256": null,
+    "verifiedAt": null,
+    "verifiedByRole": null
+  },
+  "postDeploy": {
+    "ownerUat": "pending-owner-test",
+    "monitoringAndAlerts": "pending-live-rehearsal"
+  }
+}

@@ -176,7 +176,8 @@ case "${1:-all}" in
                   bash tests/integration/verify-basic-v1-populated-recovery.sh
                 fi
                 if [[ "${SCHOOL_BASIC_V1_HTTP:-0}" == 1 ]]; then
-                  npx vitest run --config tests/basic-v1/vitest.http.config.ts
+                  # Keep signed HTTP assertions inside the host's bounded native-thread budget.
+                  npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
                 fi
               fi
             fi
