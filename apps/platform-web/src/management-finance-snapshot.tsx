@@ -69,19 +69,19 @@ export function ManagementFinanceSnapshot({
       </header>
       {snapshot ? (
         <dl className="management-finance-summary">
-          <div>
+          <div data-tone="positive">
             <dt>ফি আদায়</dt>
             <dd>{money(snapshot.totals.feeCollectionsMinor)}</dd>
           </div>
-          <div>
+          <div data-tone="attention">
             <dt>নগদ ব্যয়</dt>
             <dd>{money(snapshot.totals.cashExpensesMinor)}</dd>
           </div>
-          <div>
+          <div data-tone="positive">
             <dt>লেজার আয়</dt>
             <dd>{money(snapshot.totals.incomeMinor)}</dd>
           </div>
-          <div>
+          <div data-tone="negative">
             <dt>লেজার ব্যয়</dt>
             <dd>{money(snapshot.totals.expenseMinor)}</dd>
           </div>
