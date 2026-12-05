@@ -398,6 +398,7 @@ export function BasicCashCounter({
       ) : null}
       <div className="management-work-panel" hidden={view !== 'collect'}>
         <form
+          className="management-filter-toolbar"
           onSubmit={(e) => {
             e.preventDefault();
             if (locked) return;
