@@ -72,6 +72,46 @@ function useCampusSummary() {
   };
 }
 
+/** Use only finalized, internally consistent attendance counts, never a school-wide estimate. */
+export function attendanceDistribution(attendance: NonNullable<Dashboard['attendance']>) {
+  const { present, absent, excused, recorded } = attendance;
+  if (
+    ![present, absent, excused, recorded].every((value) => Number.isSafeInteger(value) && value >= 0) ||
+    recorded === 0 ||
+    present + absent + excused !== recorded
+  )
+    return undefined;
+  return {
+    present: (present / recorded) * 100,
+    absent: (absent / recorded) * 100,
+    excused: (excused / recorded) * 100,
+  };
+}
+
+function AttendanceOverview({ attendance }: { attendance: NonNullable<Dashboard['attendance']> }) {
+  const distribution = attendanceDistribution(attendance);
+  if (!distribution) return null;
+  const { present, absent } = distribution;
+  return (
+    <div className="management-attendance-overview">
+      <div
+        className="management-attendance-ring"
+        aria-hidden="true"
+        style={{
+          background: `conic-gradient(#188653 0% ${present}%, #c33e53 ${present}% ${present + absent}%, #d49a31 ${present + absent}% 100%)`,
+        }}
+      >
+        <span>{Math.round(present)}%</span>
+      </div>
+      <div>
+        <h3>চূড়ান্ত হাজিরার হার</h3>
+        <p><strong>{present.toLocaleString('bn-BD', { maximumFractionDigits: 1 })}%</strong> উপস্থিত</p>
+        <p className="management-list-count">চূড়ান্ত রেকর্ডের ভিত্তিতে</p>
+      </div>
+    </div>
+  );
+}
+
 export function ManagementCampusSnapshot({
   links,
 }: {
@@ -166,6 +206,7 @@ export function ManagementCampusSnapshot({
       ) : reviews.length ? null : (
         <p role="status">{error || (data ? 'দেখানোর মতো সারাংশ নেই।' : 'সারাংশ লোড হচ্ছে…')}</p>
       )}
+      {data?.attendance ? <AttendanceOverview attendance={data.attendance} /> : null}
       {data?.attendance ? (
         <p className="management-list-count">
           শুধু চূড়ান্ত দৈনিক হাজিরা; অসম্পূর্ণ বা চিহ্নিত না করা রেকর্ড গণনা করা হয়নি।
