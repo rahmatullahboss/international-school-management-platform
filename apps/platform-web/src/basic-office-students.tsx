@@ -66,12 +66,15 @@ export function BasicOfficeStudents(): ReactElement {
   const [selected, setSelected] = useState<Student>();
   const [profileId, setProfileId] = useState<string>();
   const profileRef = useRef<HTMLElement>(null);
+  const profileOpener = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (profileId) profileRef.current?.focus();
   }, [profileId]);
   const [showCards, setShowCards] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
   const [sectionFilter, setSectionFilter] = useState('');
+  const [page, setPage] = useState(1);
   const correctionRetry = useRef<{ body: string; key: string } | undefined>(undefined);
   const [importSection, setImportSection] = useState('');
   const [importRows, setImportRows] = useState<OfficeStudentCsvRow[]>([]);
@@ -273,6 +276,11 @@ export function BasicOfficeStudents(): ReactElement {
   const visibleStudents = (list?.students ?? []).filter(
     (s) => !sectionFilter || s.section === sectionFilter,
   );
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(visibleStudents.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageStudents = visibleStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const searchLocked = pending || !!retry.current || !!correctionRetry.current;
   return (
     <section className="operator-register" aria-label="শিক্ষার্থী নিবন্ধন" lang="bn">
       <h2>শিক্ষার্থী তালিকা</h2>
@@ -518,6 +526,7 @@ export function BasicOfficeStudents(): ReactElement {
             setProfileId(undefined);
             setList(undefined);
             setSectionFilter('');
+            setPage(1);
           }
           setQuery(search.trim());
           setRevision((x) => x + 1);
@@ -527,6 +536,8 @@ export function BasicOfficeStudents(): ReactElement {
           নাম বা শিক্ষার্থী নম্বর
           <input
             type="search"
+            ref={searchRef}
+            placeholder="নাম বা শিক্ষার্থী নম্বর লিখুন"
             value={search}
             maxLength={120}
             onChange={(e) => setSearch(e.target.value)}
@@ -535,9 +546,36 @@ export function BasicOfficeStudents(): ReactElement {
         <button type="submit" disabled={pending || !!retry.current || !!correctionRetry.current}>
           খুঁজুন / রিফ্রেশ
         </button>
+        <button
+          type="button"
+          disabled={searchLocked || (!search && !query && !sectionFilter)}
+          onClick={() => {
+            if (inFlight.current || retry.current || correctionRetry.current) return;
+            setSearch('');
+            setQuery('');
+            setSectionFilter('');
+            setPage(1);
+            setProfileId(undefined);
+            setSelected(undefined);
+            if (query) {
+              setList(undefined);
+              setRevision((x) => x + 1);
+            }
+            searchRef.current?.focus();
+          }}
+        >
+          অনুসন্ধান মুছুন
+        </button>
         <label>
           লোড করা তালিকার শ্রেণি
-          <select value={sectionFilter} onChange={(e) => setSectionFilter(e.target.value)}>
+          <select
+            value={sectionFilter}
+            onChange={(e) => {
+              setSectionFilter(e.target.value);
+              setPage(1);
+              setProfileId(undefined);
+            }}
+          >
             <option value="">সব</option>
             {[...new Set(list?.students.map((s) => s.section) ?? [])].sort().map((v) => (
               <option key={v}>{v}</option>
@@ -580,7 +618,13 @@ export function BasicOfficeStudents(): ReactElement {
                 {profile.roll ?? '—'}
               </p>
             </div>
-            <button type="button" onClick={() => setProfileId(undefined)}>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileId(undefined);
+                profileOpener.current?.focus();
+              }}
+            >
               বন্ধ করুন
             </button>
           </header>
@@ -619,7 +663,10 @@ export function BasicOfficeStudents(): ReactElement {
       ) : null}
       {list ? (
         <p className="management-list-count">
-          লোড করা রেকর্ড: {list.students.length} · প্রদর্শিত: {visibleStudents.length}
+          লোড করা রেকর্ড: {list.students.length} · মিলে গেছে: {visibleStudents.length}
+          {visibleStudents.length > 0
+            ? ` · দেখাচ্ছে ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, visibleStudents.length)}`
+            : ''}
           {list.students.length >= 100
             ? ' · সর্বোচ্চ ১০০ রেকর্ড, নির্দিষ্ট শিক্ষার্থী খুঁজুন।'
             : ''}
@@ -643,7 +690,7 @@ export function BasicOfficeStudents(): ReactElement {
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {visibleStudents.map((s) => (
+              {pageStudents.map((s) => (
                 <tr key={s.rosterId} role="row">
                   <td role="cell" data-field="নম্বর">
                     {s.studentNumber}
@@ -664,7 +711,13 @@ export function BasicOfficeStudents(): ReactElement {
                     {s.phone}
                   </td>
                   <td role="cell">
-                    <button type="button" onClick={() => setProfileId(s.rosterId)}>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        profileOpener.current = event.currentTarget;
+                        setProfileId(s.rosterId);
+                      }}
+                    >
                       প্রোফাইল
                     </button>
                     <button
@@ -680,6 +733,33 @@ export function BasicOfficeStudents(): ReactElement {
             </tbody>
           </table>
         </div>
+      ) : null}
+      {pageCount > 1 ? (
+        <nav className="management-student-pagination" aria-label="লোড করা শিক্ষার্থীর পৃষ্ঠা">
+          <button
+            type="button"
+            disabled={currentPage === 1}
+            onClick={() => {
+              setProfileId(undefined);
+              setPage(currentPage - 1);
+            }}
+          >
+            আগের পৃষ্ঠা
+          </button>
+          <span aria-live="polite">
+            পৃষ্ঠা {currentPage} / {pageCount}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage === pageCount}
+            onClick={() => {
+              setProfileId(undefined);
+              setPage(currentPage + 1);
+            }}
+          >
+            পরের পৃষ্ঠা
+          </button>
+        </nav>
       ) : null}
     </section>
   );
