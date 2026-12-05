@@ -79,13 +79,19 @@ export function ManagementCampusSnapshot({
 }): ReactElement {
   const { data, error, refreshing, retry } = useCampusSummary();
   const link = (suffix: string) => links.find((v) => v.href.endsWith('/' + suffix))?.href;
-  const items: { label: string; value: string | number; href?: string | undefined }[] = [];
+  const items: {
+    label: string;
+    value: string | number;
+    href?: string | undefined;
+    tone?: 'positive' | 'attention' | 'negative';
+  }[] = [];
   if (data?.activeStudents !== undefined)
     items.push({ label: 'সক্রিয় শিক্ষার্থী', value: data.activeStudents, href: link('students') });
   if (data?.dueMinor !== undefined)
     items.push({
       label: 'বর্তমান মোট বকেয়া',
       value: money(data.dueMinor),
+      tone: 'attention',
       href: link('cashier') ?? link('fees'),
     });
   if (data?.attendance)
@@ -93,10 +99,21 @@ export function ManagementCampusSnapshot({
       {
         label: 'আজ চূড়ান্ত হাজিরা — উপস্থিত',
         value: data.attendance.present,
+        tone: 'positive',
         href: link('attendance'),
       },
-      { label: 'আজ অনুপস্থিত', value: data.attendance.absent, href: link('attendance') },
-      { label: 'আজ ছুটি', value: data.attendance.excused, href: link('attendance') },
+      {
+        label: 'আজ অনুপস্থিত',
+        value: data.attendance.absent,
+        href: link('attendance'),
+        tone: 'negative',
+      },
+      {
+        label: 'আজ ছুটি',
+        value: data.attendance.excused,
+        href: link('attendance'),
+        tone: 'attention',
+      },
       { label: 'আজ চূড়ান্ত রেকর্ড', value: data.attendance.recorded, href: link('attendance') },
     );
   const reviews: { label: string; value: number; href?: string | undefined }[] = [];
@@ -140,7 +157,7 @@ export function ManagementCampusSnapshot({
       {items.length ? (
         <dl className="management-finance-summary">
           {items.map((item) => (
-            <div key={item.label}>
+            <div key={item.label} data-tone={item.tone}>
               <dt>{item.href ? <a href={item.href}>{item.label}</a> : item.label}</dt>
               <dd>{item.value}</dd>
             </div>
