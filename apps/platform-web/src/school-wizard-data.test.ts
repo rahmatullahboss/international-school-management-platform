@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import type { Setup } from './basic-school-setup';
+import {
+  createWizardSections,
+  firstWizardStep,
+  termRanges,
+  wizardReadiness,
+} from './school-wizard-data';
+const fixture: Setup = {
+  ok: true,
+  school: 'School',
+  campus: 'Campus',
+  date: '2026-12-05',
+  timezone: 'Asia/Dhaka',
+  canSetup: true,
+  singleCampus: true,
+  canRoles: true,
+  financeReady: true,
+  dailyPolicyId: null,
+  years: [
+    { id: 'year', name: '2026', code: 'AY-2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+  ],
+  terms: [
+    {
+      id: 'term',
+      name: 'Full year',
+      yearId: 'year',
+      startsOn: '2026-01-01',
+      endsOn: '2026-12-31',
+      sequence: 1,
+    },
+  ],
+  curricula: [{ id: 'curriculum', name: 'General' }],
+  programs: [
+    {
+      id: 'program',
+      name: 'School',
+      curriculumId: 'curriculum',
+      grades: [
+        { id: 'grade1', name: '1' },
+        { id: 'grade2', name: '2' },
+      ],
+    },
+  ],
+  courses: [{ id: 'course', name: 'বাংলা', curriculumId: 'curriculum' }],
+  sections: [],
+  staff: [],
+  assignments: [],
+  policies: [],
+  permissions: [],
+  roles: [],
+};
+describe('school guided setup helpers', () => {
+  it('starts at the missing class section step instead of asking for existing settings again', () => {
+    expect(firstWizardStep(fixture)).toBe(4);
+    expect(wizardReadiness(fixture).slice(0, 6)).toEqual([true, true, true, true, false, true]);
+    expect(firstWizardStep({ ...fixture, years: [], terms: [] })).toBe(0);
+  });
+  it('creates consecutive inclusive term dates including leap day and rejects invalid dates', () => {
+    const terms = termRanges('2024-01-01', '2024-12-31', 3);
+    expect(terms[0]?.startsOn).toBe('2024-01-01');
+    expect(terms[2]?.endsOn).toBe('2024-12-31');
+    for (let i = 1; i < terms.length; i++)
+      expect(Date.parse(terms[i]!.startsOn) - Date.parse(terms[i - 1]!.endsOn)).toBe(86400000);
+    expect(() => termRanges('2026-12-31', '2026-01-01', 2)).toThrow();
+  });
+  it('creates only missing sections and never repeats a successful existing section', async () => {
+    const s = structuredClone(fixture);
+    const calls: Record<string, unknown>[] = [];
+    const save = (_: string, payload: Record<string, unknown>): Promise<Setup> => {
+      calls.push(payload);
+      s.sections.push({
+        id: 's' + calls.length,
+        name: String(payload.name),
+        yearId: 'year',
+        termId: String(payload.termId),
+        courseId: String(payload.courseId),
+        programId: String(payload.programId),
+        gradeId: String(payload.gradeId),
+        capacity: Number(payload.capacity),
+      });
+      return Promise.resolve(structuredClone(s));
+    };
+    const draft = {
+      termId: 'term',
+      programId: 'program',
+      courseId: 'course',
+      grades: ['grade1', 'grade2'],
+      count: 2,
+      capacity: 40,
+    };
+    await createWizardSections(s, draft, save);
+    expect(calls).toHaveLength(4);
+    await createWizardSections(s, draft, save);
+    expect(calls).toHaveLength(4);
+    expect(s.sections.map((x) => x.name)).toEqual(['1 - A', '1 - B', '2 - A', '2 - B']);
+    await expect(
+      createWizardSections(s, { ...draft, courseId: 'another-school-course' }, save),
+    ).rejects.toThrow();
+    expect(calls).toHaveLength(4);
+  });
+});
