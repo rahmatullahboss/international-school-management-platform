@@ -4,7 +4,13 @@ import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import {
+  addWizardGrades,
   createWizardSections,
+  defaultGradeChoices,
+  earlyGrades,
+  regularGrades,
+  gradeKey,
+  sortedGradeNames,
   firstWizardStep,
   onlyId,
   readWizardSetup,
@@ -40,7 +46,6 @@ function SelectField({
     </label>
   );
 }
-const allGrades = ['Nursery', 'KG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 const toggle = (items: string[], value: string) =>
   items.includes(value) ? items.filter((v) => v !== value) : [...items, value];
 function Choices({
@@ -90,8 +95,11 @@ function WizardBody({
   const [gradeNames, setGradeNames] = useState(
     initial.programs.length === 1
       ? (initial.programs[0]?.grades.map((g) => g.name) ?? [])
-      : allGrades.slice(2, 12),
+      : regularGrades.slice(0, 10),
   );
+  const [customGrade, setCustomGrade] = useState('');
+  const [addedGradeNames, setAddedGradeNames] = useState<string[]>([]);
+  const [returnToSections, setReturnToSections] = useState(false);
   const [subjectCodes, setSubjectCodes] = useState<string[]>(subjectPresets.map((s) => s.code));
   const [rosterCourse, setRosterCourse] = useState('');
   const [sectionCount, setSectionCount] = useState(1);
@@ -121,6 +129,21 @@ function WizardBody({
   );
   const chosenProgram =
     programs.find((x) => x.id === programId) ?? (programs.length === 1 ? programs[0] : undefined);
+  const existingGradeNames = programs.flatMap((p) => p.grades.map((g) => g.name));
+  const availableGrades = sortedGradeNames([
+    ...existingGradeNames,
+    ...defaultGradeChoices,
+    ...addedGradeNames,
+  ]);
+  const selectGradePreset = (names: string[]) => {
+    const keys = new Set(names.map(gradeKey));
+    setGradeNames(
+      sortedGradeNames([
+        ...existingGradeNames,
+        ...availableGrades.filter((n) => keys.has(gradeKey(n))),
+      ]),
+    );
+  };
   const courses = data.courses.filter((x) => x.curriculumId === chosenCurriculum?.id);
   const sectionCourses = data.courses.filter((x) => x.curriculumId === chosenProgram?.curriculumId);
   const chosenCourse =
@@ -219,25 +242,26 @@ function WizardBody({
         }
         if (!curriculum) throw Error('পাঠ্যক্রম নির্বাচন করুন।');
         setCurriculumId(curriculum.id);
-        let program = s.programs.find(
-          (p) => p.id === chosenProgram?.id && p.curriculumId === curriculum?.id,
-        );
+        const result = await addWizardGrades(s, curriculum.id, gradeNames, save);
+        s = result.state;
         const matchingPrograms = s.programs.filter((p) => p.curriculumId === curriculum?.id);
-        if (!program && matchingPrograms.length === 1) program = matchingPrograms[0];
-        if (!matchingPrograms.length) {
-          await save('program', {
-            code: 'SCHOOL-' + curriculum.id.replaceAll('-', '').slice(0, 12),
-            name: 'স্কুল প্রোগ্রাম',
-            curriculumId: curriculum.id,
-            grades: gradeNames,
-          });
-          program = s.programs.find((p) => p.curriculumId === curriculum?.id);
-        }
-        if (!program || gradeNames.some((g) => !program?.grades.some((x) => x.name === g)))
-          throw Error(
-            'সঠিক প্রোগ্রাম ও তার শ্রেণি নির্বাচন করুন। নতুন শ্রেণি প্রয়োজন হলে বিস্তারিত সেটিংস ব্যবহার করুন।',
-          );
+        const selectedKeys = new Set(gradeNames.map(gradeKey));
+        const program =
+          result.addedProgram ??
+          matchingPrograms.find(
+            (p) =>
+              p.id === chosenProgram?.id &&
+              p.grades.some((g) => selectedKeys.has(gradeKey(g.name))),
+          ) ??
+          matchingPrograms.find((p) => p.grades.some((g) => selectedKeys.has(gradeKey(g.name))));
+        if (!program) throw Error('অন্তত একটি শ্রেণি নির্বাচন করুন।');
         setProgramId(program.id);
+        setGradeNames(
+          sortedGradeNames(
+            program.grades.filter((g) => selectedKeys.has(gradeKey(g.name))).map((g) => g.name),
+          ),
+        );
+        setRosterCourse('');
       } else if (step === 3) {
         const curriculum = s.curricula.find((c) => c.id === chosenCurriculum?.id);
         if (!curriculum) throw Error('আগে শ্রেণি ও পাঠ্যক্রম সেট করুন।');
@@ -305,7 +329,10 @@ function WizardBody({
       }
       if (!controller.signal.aborted) {
         setData(s);
-        setStep((v) => Math.min(v + 1, wizardStages.length - 1));
+        setStep((v) =>
+          v === 2 && returnToSections ? 4 : Math.min(v + 1, wizardStages.length - 1),
+        );
+        if (step === 2) setReturnToSections(false);
         setMessage('সংরক্ষিত তথ্য অনুযায়ী পরবর্তী ধাপে এসেছেন।');
         requestAnimationFrame(() => heading.current?.focus());
       }
@@ -435,26 +462,56 @@ function WizardBody({
             }}
           />
         ) : null}
-        {!programs.length ? (
-          <div className="wizard-preset-buttons">
-            <button type="button" onClick={() => setGradeNames(allGrades.slice(2, 7))}>
-              প্রাথমিক (১–৫)
-            </button>
-            <button type="button" onClick={() => setGradeNames(allGrades.slice(7, 12))}>
-              মাধ্যমিক (৬–১০)
-            </button>
-            <button type="button" onClick={() => setGradeNames(allGrades.slice(2, 12))}>
-              ১–১০ শ্রেণি
-            </button>
-          </div>
+        <div className="wizard-preset-buttons">
+          <button type="button" onClick={() => selectGradePreset(earlyGrades)}>
+            প্রাক-প্রাথমিক (Play–KG)
+          </button>
+          <button type="button" onClick={() => selectGradePreset(regularGrades.slice(0, 5))}>
+            প্রাথমিক (১–৫)
+          </button>
+          <button type="button" onClick={() => selectGradePreset(regularGrades.slice(5, 10))}>
+            মাধ্যমিক (৬–১০)
+          </button>
+          <button type="button" onClick={() => selectGradePreset(regularGrades.slice(0, 10))}>
+            ১–১০ শ্রেণি
+          </button>
+        </div>
+        {existingGradeNames.length ? (
+          <p className="wizard-info">
+            আগে তৈরি: {sortedGradeNames(existingGradeNames).join(', ')}। নতুন শ্রেণি যোগ করলে পুরোনো
+            শ্রেণি, শাখা ও শিক্ষার্থীর তথ্য অপরিবর্তিত থাকবে।
+          </p>
         ) : null}
         <Choices
-          items={(
-            chosenProgram?.grades.map((g) => g.name) ?? (programs.length ? [] : allGrades)
-          ).map((name) => ({ id: name, name }))}
+          items={availableGrades.map((name) => ({ id: name, name }))}
           selected={gradeNames}
           change={setGradeNames}
         />
+        <div className="wizard-fields">
+          <label>
+            নিজের প্রয়োজনমতো শ্রেণির নাম
+            <input
+              maxLength={40}
+              value={customGrade}
+              placeholder="যেমন: Reception"
+              onChange={(e) => setCustomGrade(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={!customGrade.trim() || customGrade.trim().length > 40}
+            onClick={() => {
+              const name =
+                availableGrades.find((n) => gradeKey(n) === gradeKey(customGrade)) ??
+                customGrade.trim();
+              setAddedGradeNames((v) => sortedGradeNames([...v, name]));
+              setGradeNames((v) => sortedGradeNames([...v, name]));
+              setCustomGrade('');
+            }}
+          >
+            + শ্রেণি যোগ করুন
+          </button>
+        </div>
         <p className="wizard-note">{gradeNames.length}টি শ্রেণি নির্বাচিত</p>
       </>
     );
@@ -505,7 +562,7 @@ function WizardBody({
               const p = data.programs.find((x) => x.id === v);
               setProgramId(v);
               setCurriculumId(p?.curriculumId ?? '');
-              setGradeNames(p?.grades.map((g) => g.name) ?? []);
+              setGradeNames(sortedGradeNames(p?.grades.map((g) => g.name) ?? []));
               setRosterCourse('');
             }}
           />
@@ -535,10 +592,27 @@ function WizardBody({
           </label>
         </div>
         <Choices
-          items={(chosenProgram?.grades ?? []).map((g) => ({ id: g.name, name: g.name }))}
+          items={sortedGradeNames((chosenProgram?.grades ?? []).map((g) => g.name)).map((name) => ({
+            id: name,
+            name,
+          }))}
           selected={gradeNames}
           change={setGradeNames}
         />
+        <button
+          type="button"
+          onClick={() => {
+            setReturnToSections(true);
+            go(2);
+          }}
+        >
+          + নতুন শ্রেণি যোগ করুন (Pre-Play, Play, Nursery, KG)
+        </button>
+        {programs.length > 1 ? (
+          <p className="wizard-note">
+            উপরের প্রোগ্রাম থেকে অন্য শ্রেণির গ্রুপ নির্বাচন করে তার শাখাও তৈরি করতে পারবেন।
+          </p>
+        ) : null}
         <div className="wizard-info">
           <strong>
             {gradeNames.length} শ্রেণি · সর্বমোট লক্ষ্যমাত্রা {gradeNames.length * sectionCount}{' '}

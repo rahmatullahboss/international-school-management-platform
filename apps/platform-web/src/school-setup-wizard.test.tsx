@@ -86,7 +86,7 @@ beforeEach(() => {
           break;
         case 'program':
           state.programs.push({
-            id: 'program',
+            id: 'program-' + (state.programs.length + 1),
             curriculumId: String(b.curriculumId),
             name: String(b.name),
             grades: (b.grades as string[]).map((g) => ({ id: 'grade' + g, name: g })),
@@ -199,6 +199,72 @@ describe('guided school setup journey', () => {
       'policy',
     ]);
     expect(host.textContent).toContain('আরও সেটআপ প্রয়োজন');
+  });
+  it('adds preschool and custom grades from the section step without replacing existing grade identities', async () => {
+    state.years = [
+      { id: 'year', name: '2026', code: 'AY-2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Full year',
+        yearId: 'year',
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+        sequence: 1,
+      },
+    ];
+    state.curricula = [{ id: 'curriculum', name: 'General' }];
+    state.programs = [
+      {
+        id: 'original',
+        name: 'Original',
+        curriculumId: 'curriculum',
+        grades: [
+          { id: 'old-1', name: '1' },
+          { id: 'old-10', name: '10' },
+          { id: 'old-2', name: '2' },
+        ],
+      },
+    ];
+    state.courses = [{ id: 'courseBN', name: 'বাংলা', curriculumId: 'curriculum' }];
+    const old = structuredClone(state.programs[0]);
+    await render();
+    expect(current()).toBe('শ্রেণি-শাখা');
+    expect(
+      Array.from(host.querySelectorAll('.wizard-choice span')).map((x) => x.textContent),
+    ).toEqual(['1', '2', '10']);
+    await click('+ নতুন শ্রেণি যোগ করুন (Pre-Play, Play, Nursery, KG)');
+    expect(current()).toBe('শ্রেণি');
+    await click('প্রাক-প্রাথমিক (Play–KG)');
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="যেমন: Reception"]');
+    if (!input) throw Error('missing custom grade');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        input,
+        'Reception',
+      );
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    await click('+ শ্রেণি যোগ করুন');
+    await next();
+    expect(current()).toBe('শ্রেণি-শাখা');
+    expect(state.programs[0]).toEqual(old);
+    expect(state.programs[1]?.grades.map((g) => g.name)).toEqual([
+      'Pre-Play',
+      'Play',
+      'Nursery',
+      'KG',
+      'LKG',
+      'UKG',
+      'Reception',
+    ]);
+    expect(writes).toEqual(['program']);
+    await next();
+    expect(state.sections).toHaveLength(7);
+    expect(state.sections.every((x) => x.programId === 'program-2')).toBe(true);
+    expect(state.programs[0]).toEqual(old);
   });
   it('skips without mutating and preserves the existing advanced settings', async () => {
     await render();
