@@ -72,6 +72,50 @@ function useCampusSummary() {
   };
 }
 
+/** Use only finalized, internally consistent attendance counts, never a school-wide estimate. */
+export function attendanceDistribution(attendance: NonNullable<Dashboard['attendance']>) {
+  const { present, absent, excused, recorded } = attendance;
+  if (
+    ![present, absent, excused, recorded].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    ) ||
+    recorded === 0 ||
+    present + absent + excused !== recorded
+  )
+    return undefined;
+  return {
+    present: (present / recorded) * 100,
+    absent: (absent / recorded) * 100,
+    excused: (excused / recorded) * 100,
+  };
+}
+
+function AttendanceOverview({ attendance }: { attendance: NonNullable<Dashboard['attendance']> }) {
+  const distribution = attendanceDistribution(attendance);
+  if (!distribution) return null;
+  const { present, absent } = distribution;
+  return (
+    <div className="management-attendance-overview">
+      <div
+        className="management-attendance-ring"
+        aria-hidden="true"
+        style={{
+          background: `conic-gradient(#188653 0% ${present}%, #c33e53 ${present}% ${present + absent}%, #d49a31 ${present + absent}% 100%)`,
+        }}
+      >
+        <span>{Math.round(present)}%</span>
+      </div>
+      <div>
+        <h3>চূড়ান্ত হাজিরার হার</h3>
+        <p>
+          <strong>{present.toLocaleString('bn-BD', { maximumFractionDigits: 1 })}%</strong> উপস্থিত
+        </p>
+        <p className="management-list-count">চূড়ান্ত রেকর্ডের ভিত্তিতে</p>
+      </div>
+    </div>
+  );
+}
+
 export function ManagementCampusSnapshot({
   links,
 }: {
@@ -79,13 +123,19 @@ export function ManagementCampusSnapshot({
 }): ReactElement {
   const { data, error, refreshing, retry } = useCampusSummary();
   const link = (suffix: string) => links.find((v) => v.href.endsWith('/' + suffix))?.href;
-  const items: { label: string; value: string | number; href?: string | undefined }[] = [];
+  const items: {
+    label: string;
+    value: string | number;
+    href?: string | undefined;
+    tone?: 'positive' | 'attention' | 'negative';
+  }[] = [];
   if (data?.activeStudents !== undefined)
     items.push({ label: 'সক্রিয় শিক্ষার্থী', value: data.activeStudents, href: link('students') });
   if (data?.dueMinor !== undefined)
     items.push({
       label: 'বর্তমান মোট বকেয়া',
       value: money(data.dueMinor),
+      tone: 'attention',
       href: link('cashier') ?? link('fees'),
     });
   if (data?.attendance)
@@ -93,10 +143,21 @@ export function ManagementCampusSnapshot({
       {
         label: 'আজ চূড়ান্ত হাজিরা — উপস্থিত',
         value: data.attendance.present,
+        tone: 'positive',
         href: link('attendance'),
       },
-      { label: 'আজ অনুপস্থিত', value: data.attendance.absent, href: link('attendance') },
-      { label: 'আজ ছুটি', value: data.attendance.excused, href: link('attendance') },
+      {
+        label: 'আজ অনুপস্থিত',
+        value: data.attendance.absent,
+        href: link('attendance'),
+        tone: 'negative',
+      },
+      {
+        label: 'আজ ছুটি',
+        value: data.attendance.excused,
+        href: link('attendance'),
+        tone: 'attention',
+      },
       { label: 'আজ চূড়ান্ত রেকর্ড', value: data.attendance.recorded, href: link('attendance') },
     );
   const reviews: { label: string; value: number; href?: string | undefined }[] = [];
@@ -140,7 +201,7 @@ export function ManagementCampusSnapshot({
       {items.length ? (
         <dl className="management-finance-summary">
           {items.map((item) => (
-            <div key={item.label}>
+            <div key={item.label} data-tone={item.tone}>
               <dt>{item.href ? <a href={item.href}>{item.label}</a> : item.label}</dt>
               <dd>{item.value}</dd>
             </div>
@@ -149,6 +210,7 @@ export function ManagementCampusSnapshot({
       ) : reviews.length ? null : (
         <p role="status">{error || (data ? 'দেখানোর মতো সারাংশ নেই।' : 'সারাংশ লোড হচ্ছে…')}</p>
       )}
+      {data?.attendance ? <AttendanceOverview attendance={data.attendance} /> : null}
       {data?.attendance ? (
         <p className="management-list-count">
           শুধু চূড়ান্ত দৈনিক হাজিরা; অসম্পূর্ণ বা চিহ্নিত না করা রেকর্ড গণনা করা হয়নি।

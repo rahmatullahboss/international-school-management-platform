@@ -3,6 +3,7 @@ import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { endpoint, money, type Totals } from './finance-summary-shared';
+import { ManagementLedgerComparison } from './management-finance-snapshot';
 export { ManagementFinanceSnapshot, financeReadFailure } from './management-finance-snapshot';
 type Expense = {
   id: string;
@@ -159,19 +160,21 @@ export function BasicExpenses(): ReactElement {
     <section className="operator-register">
       <h2>স্কুল আয়-ব্যয় ও নগদ খরচ</h2>
       <p>খরচের অনুরোধ, স্বাধীন অনুমোদন ও ক্যাশ কাউন্টার থেকে প্রকৃত নগদ পরিশোধ।</p>
-      <button type="button" disabled={disabled} onClick={() => setRev((x) => x + 1)}>
-        রিফ্রেশ
-      </button>
-      <label>
-        রিপোর্টের তারিখ
-        <input
-          type="date"
-          value={day || data?.reportDate || ''}
-          max={data?.date}
-          disabled={disabled}
-          onChange={(e) => setDay(e.target.value)}
-        />
-      </label>
+      <div className="management-filter-toolbar">
+        <label>
+          রিপোর্টের তারিখ
+          <input
+            type="date"
+            value={day || data?.reportDate || ''}
+            max={data?.date}
+            disabled={disabled}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </label>
+        <button type="button" disabled={disabled} onClick={() => setRev((x) => x + 1)}>
+          রিফ্রেশ
+        </button>
+      </div>
       <ManagementReadStatus
         loading={loading}
         error={readError}
@@ -202,23 +205,23 @@ export function BasicExpenses(): ReactElement {
             ]}
           />
           <dl className="management-finance-summary">
-            <div>
+            <div data-tone="positive">
               <dt>ফি আদায়</dt>
               <dd>{money(data.totals.feeCollectionsMinor)}</dd>
             </div>
-            <div>
+            <div data-tone="attention">
               <dt>নগদ রিফান্ড</dt>
               <dd>{money(data.totals.refundsMinor)}</dd>
             </div>
-            <div>
+            <div data-tone="attention">
               <dt>নগদ স্কুল খরচ</dt>
               <dd>{money(data.totals.cashExpensesMinor)}</dd>
             </div>
-            <div>
+            <div data-tone="positive">
               <dt>মোট নগদ প্রবেশ</dt>
               <dd>{money(data.totals.cashInMinor)}</dd>
             </div>
-            <div>
+            <div data-tone="negative">
               <dt>মোট নগদ বহির্গমন</dt>
               <dd>{money(data.totals.cashOutMinor)}</dd>
             </div>
@@ -226,11 +229,11 @@ export function BasicExpenses(): ReactElement {
               <dt>নিট নগদ চলাচল</dt>
               <dd>{money(BigInt(data.totals.cashInMinor) - BigInt(data.totals.cashOutMinor))}</dd>
             </div>
-            <div>
+            <div data-tone="positive">
               <dt>লেজার আয়</dt>
               <dd>{money(data.totals.incomeMinor)}</dd>
             </div>
-            <div>
+            <div data-tone="negative">
               <dt>লেজার ব্যয়</dt>
               <dd>{money(data.totals.expenseMinor)}</dd>
             </div>
@@ -239,6 +242,7 @@ export function BasicExpenses(): ReactElement {
               <dd>{money(BigInt(data.totals.incomeMinor) - BigInt(data.totals.expenseMinor))}</dd>
             </div>
           </dl>
+          <ManagementLedgerComparison totals={data.totals} />
           <p>নিট নগদ চলাচল ক্যাশের মোট ব্যালেন্স নয়; লেজার আয় এবং আদায়ও এক নয়।</p>
           {data.canSetup ? (
             <form onSubmit={(e) => submit(e, 'account')}>
