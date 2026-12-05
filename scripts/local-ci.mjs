@@ -23,8 +23,15 @@ const npm = (id, script, args = [], options = {}) =>
 const npx = (id, args, options = {}) => step(id, 'npx', ['--no-install', ...args], options);
 const pg = (id, mode, env = {}) =>
   step(id, 'bash', ['tests/integration/verify-basic-v1-local-postgres.sh', mode], { env });
-const workers = process.env.LOCAL_CI_WORKERS ?? '2';
+const workers = process.env.LOCAL_CI_WORKERS ?? '1';
 if (!/^[1-8]$/.test(workers)) throw new Error('LOCAL_CI_WORKERS must be 1–8');
+// Bound native Rust/V8 worker pools on constrained release workstations.
+// Include the limits in the plan hash so resumptions cannot silently change them.
+const boundedJsEnv = {
+  RAYON_NUM_THREADS: '1',
+  TOKIO_WORKER_THREADS: '1',
+  NODE_OPTIONS: '--v8-pool-size=1',
+};
 
 function webPlan(quick) {
   const common = [
@@ -36,8 +43,10 @@ function webPlan(quick) {
     npm('projection-policy', 'validate:projection-operations-policy'),
     npm('activation-contract', 'validate:production-activation-evidence'),
     npm('typecheck', 'typecheck'),
-    npx('unit-coverage', ['vitest', 'run', '--coverage', '--maxWorkers=' + workers]),
-    npm('build', 'build'),
+    npx('unit-coverage', ['vitest', 'run', '--coverage', '--maxWorkers=' + workers], {
+      env: boundedJsEnv,
+    }),
+    npm('build', 'build', [], { env: boundedJsEnv }),
     npm('experience-build-integrity', 'check:experience-build', [], { requires: ['build'] }),
     npm('execution-artifacts', 'validate:artifacts'),
   ];
@@ -221,7 +230,10 @@ if (process.argv.includes('--self-test')) {
         s.env.GOMAXPROCS === '2',
     ),
   );
-  assert.ok(all.some((s) => s.id === 'unit-coverage' && s.args.includes('--coverage')));
+  const coverageGate = all.find((s) => s.id === 'unit-coverage');
+  assert.ok(coverageGate?.args.includes('--coverage'));
+  assert.deepEqual(coverageGate.env, boundedJsEnv);
+  assert.deepEqual(all.find((s) => s.id === 'build')?.env, boundedJsEnv);
   for (const shard of [1, 2, 3]) {
     const browserGate = all.find((s) => s.id === 'browser-platform-shard-' + shard);
     assert.ok(browserGate, 'each bounded platform browser shard must exist');
