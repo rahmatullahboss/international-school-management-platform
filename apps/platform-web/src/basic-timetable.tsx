@@ -102,7 +102,7 @@ export function TimetableWeek({ rows }: { rows: Row[] }): ReactElement {
   return (
     <section className="management-week" aria-label="সাপ্তাহিক রুটিন">
       <h3>সাপ্তাহিক রুটিন</h3>
-      <div className="management-student-actions">
+      <div className="management-student-actions management-filter-toolbar">
         <label>
           শ্রেণি ও শাখা
           <select value={section} onChange={(e) => setSection(e.target.value)}>
