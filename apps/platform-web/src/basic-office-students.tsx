@@ -76,10 +76,51 @@ export function BasicOfficeStudents(): ReactElement {
   }, [profileId]);
   const [showCards, setShowCards] = useState(false);
   const [showRegistration, setShowRegistration] = useState(false);
+  const [registrationSection, setRegistrationSection] = useState('');
+  const [draftStudentNumber, setDraftStudentNumber] = useState('');
+  const [existingNumber, setExistingNumber] = useState<Student>();
+  const [duplicateLookupError, setDuplicateLookupError] = useState(false);
   const correctionRetry = useRef<{ body: string; key: string } | undefined>(undefined);
   const [importSection, setImportSection] = useState('');
   const [importRows, setImportRows] = useState<OfficeStudentCsvRow[]>([]);
   const importReadGeneration = useRef(0);
+  useEffect(() => {
+    const candidate = draftStudentNumber.trim();
+    if (!showRegistration || candidate.length < 3) {
+      setExistingNumber(undefined);
+      setDuplicateLookupError(false);
+      return;
+    }
+    const abort = new AbortController();
+    setExistingNumber(undefined);
+    setDuplicateLookupError(false);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ search: candidate, page: '1' });
+      void fetch(endpoint + '?' + params.toString(), {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: abort.signal,
+      })
+        .then(async (r) => {
+          const response = await readBasicJson<ListResponse>(r);
+          if (!r.ok || response.ok !== true || !Array.isArray(response.students))
+            throw new Error('lookup unavailable');
+          if (!abort.signal.aborted)
+            setExistingNumber(
+              response.students.find(
+                (item) => item.studentNumber?.toLocaleLowerCase() === candidate.toLocaleLowerCase(),
+              ),
+            );
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) setDuplicateLookupError(true);
+        });
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [draftStudentNumber, showRegistration]);
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true);
@@ -147,6 +188,8 @@ export function BasicOfficeStudents(): ReactElement {
       if (response.ok && result.ok === true) {
         retry.current = undefined;
         form.reset();
+        setDraftStudentNumber('');
+        setExistingNumber(undefined);
         setQuery('');
         setSearch('');
         setSectionFilter('');
@@ -297,6 +340,14 @@ export function BasicOfficeStudents(): ReactElement {
     ? visibleStudents
     : visibleStudents.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const searchLocked = pending || !!retry.current || !!correctionRetry.current;
+  const defaultRegistrationSection =
+    registrationSection && list?.sections.some((item) => item.id === registrationSection)
+      ? registrationSection
+      : sectionFilter && list?.sections.some((item) => item.id === sectionFilter)
+        ? sectionFilter
+        : list?.sections.length === 1
+          ? (list.sections[0]?.id ?? '')
+          : '';
   return (
     <section className="operator-register" aria-label="শিক্ষার্থী নিবন্ধন" lang="bn">
       <h2>শিক্ষার্থী তালিকা</h2>
@@ -336,17 +387,36 @@ export function BasicOfficeStudents(): ReactElement {
                 name="studentNumber"
                 pattern={'[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}'}
                 maxLength={40}
+                onChange={(event) => setDraftStudentNumber(event.target.value)}
                 required
               />
             </label>
+            {existingNumber ? (
+              <p className="management-student-duplicate" role="status">
+                সতর্কতা: {existingNumber.studentNumber} নম্বরটি ইতিমধ্যে {existingNumber.givenName}{' '}
+                {existingNumber.familyName} নামে আছে। একই শিক্ষার্থী হলে নতুন নিবন্ধন না করে
+                প্রোফাইল খুলুন।
+              </p>
+            ) : duplicateLookupError ? (
+              <p role="status">
+                দ্রুত নম্বর যাচাই করা যায়নি। নিবন্ধনের সময় সার্ভার আবার যাচাই করবে।
+              </p>
+            ) : null}
             <label>
               নাম
               <input name="givenName" maxLength={120} required />
             </label>
-            <label>
-              পদবি (ঐচ্ছিক)
-              <input name="familyName" maxLength={120} />
-            </label>
+            <details className="management-student-optional">
+              <summary>ঐচ্ছিক তথ্য: পদবি ও জন্মতারিখ</summary>
+              <label>
+                পদবি
+                <input name="familyName" maxLength={120} />
+              </label>
+              <label>
+                জন্মতারিখ
+                <input name="birthDate" type="date" max={today()} />
+              </label>
+            </details>
             <label>
               অভিভাবকের নাম
               <input name="guardianName" maxLength={180} required />
@@ -357,7 +427,12 @@ export function BasicOfficeStudents(): ReactElement {
             </label>
             <label>
               শ্রেণি-শাখা
-              <select name="sectionId" required defaultValue="">
+              <select
+                name="sectionId"
+                required
+                value={defaultRegistrationSection}
+                onChange={(event) => setRegistrationSection(event.target.value)}
+              >
                 <option value="">নির্বাচন করুন</option>
                 {list?.sections.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -379,10 +454,6 @@ export function BasicOfficeStudents(): ReactElement {
                 max={today()}
                 required
               />
-            </label>
-            <label>
-              জন্মতারিখ (ঐচ্ছিক)
-              <input name="birthDate" type="date" max={today()} />
             </label>
             <button type="submit">{pending ? 'সংরক্ষণ হচ্ছে…' : 'নিবন্ধন করুন'}</button>
           </fieldset>
@@ -588,6 +659,7 @@ export function BasicOfficeStudents(): ReactElement {
             value={sectionFilter}
             onChange={(e) => {
               setSectionFilter(e.target.value);
+              if (!showRegistration) setRegistrationSection(e.target.value);
               setPage(1);
               setList(undefined);
               setProfileId(undefined);

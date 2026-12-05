@@ -672,6 +672,13 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.locator('input[name="studentNumber"]').isVisible()).toBe(false);
     await page.getByRole('button', { name: '+ নতুন শিক্ষার্থী' }).click();
     expect(await page.locator('input[name="studentNumber"]').isVisible()).toBe(true);
+    const optionalDetails = page.locator('.management-student-optional');
+    expect(await optionalDetails.isVisible()).toBe(true);
+    expect(await optionalDetails.getAttribute('open')).toBeNull();
+    expect(await page.locator('input[name="familyName"]').count()).toBe(1);
+    expect(await page.locator('input[name="birthDate"]').count()).toBe(1);
+    await page.locator('input[name="studentNumber"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'test-results/admission-mobile-form.png' });
     await page.getByRole('button', { name: '+ নতুন শিক্ষার্থী' }).click();
     expect(await page.locator('input[name="studentNumber"]').isVisible()).toBe(false);
     const overflow = await page.evaluate(
