@@ -1403,3 +1403,113 @@
     scroll-margin-bottom: 100px;
   }
 }
+
+/* Shared attendance overview and dense office workspaces. Print stays untouched. */
+@media screen {
+  .management-attendance-overview {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 16px;
+    margin-block-start: 12px;
+    border: 1px solid var(--mg-border);
+    border-radius: var(--mg-radius);
+    background: var(--mg-card);
+  }
+  .management-attendance-ring {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 100px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+  .management-attendance-ring span {
+    display: grid;
+    place-items: center;
+    inline-size: 72%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--mg-card);
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .management-attendance-overview h3 {
+    font-size: 15px;
+    margin: 0 0 6px;
+  }
+  .management-attendance-overview p {
+    margin: 4px 0;
+  }
+  .management-shell .management-student-list td[data-field='নাম'] {
+    font-weight: 600;
+    color: #192a40;
+  }
+  .management-shell .management-student-list td[data-field='নম্বর'] {
+    color: var(--mg-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .management-shell .management-student-list td[data-field='ফোন'],
+  .management-shell .management-student-list td[data-field='রোল'] {
+    font-variant-numeric: tabular-nums;
+  }
+  .management-shell .operator-register .management-student-actions button:first-child {
+    border-color: var(--mg-primary);
+    color: var(--mg-primary);
+    font-weight: 600;
+  }
+  .management-shell .management-payment-panel {
+    border-color: color-mix(in srgb, var(--mg-primary) 24%, white);
+    box-shadow: var(--mg-shadow);
+    padding: 16px;
+  }
+  .management-shell .management-payment-panel input {
+    width: 100%;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .management-shell .management-payment-panel button[type='submit'] {
+    min-height: 44px;
+    font-weight: 700;
+  }
+  .management-shell .management-cash-workspace tr[data-selected='true'] {
+    background: color-mix(in srgb, var(--mg-primary) 9%, white);
+  }
+  .management-shell .daily-attendance-controls {
+    padding: 12px;
+    border: 1px solid var(--mg-border);
+    border-radius: var(--mg-radius);
+    background: #f8fafd;
+  }
+  .management-shell .daily-attendance-actions button:last-child:not(:disabled) {
+    color: white;
+    background: var(--mg-primary);
+    border-color: var(--mg-primary);
+  }
+  .management-shell .management-attendance-options button[data-mark='present'][aria-pressed='true'] {
+    background: #edf9f2;
+    border-color: #188653;
+    color: #176345;
+  }
+  .management-shell .management-attendance-options button[data-mark='absent'][aria-pressed='true'] {
+    background: #fff0f2;
+    border-color: #c33e53;
+    color: #9f3044;
+  }
+}
+@media screen and (max-width: 767px) {
+  .management-attendance-overview {
+    gap: 12px;
+    padding: 12px;
+  }
+  .management-attendance-ring {
+    inline-size: 80px;
+  }
+  .management-attendance-ring span {
+    font-size: 16px;
+  }
+  .management-shell .daily-attendance-controls > label {
+    flex: 1 1 125px;
+  }
+}
