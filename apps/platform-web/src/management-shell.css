@@ -1350,60 +1350,6 @@
   color: #593805;
 }
 
-/* Mobile task shortcuts share the existing capability-filtered navigation. */
-.management-mobile-shortcuts {
-  display: none;
-}
-@media screen and (max-width: 767px) {
-  .management-shell {
-    display: flex;
-    flex-direction: column;
-    min-height: 100dvh;
-  }
-  .management-content {
-    flex: 1;
-  }
-  .management-mobile-shortcuts {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    display: flex;
-    gap: 2px;
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--mg-border);
-    background: #fff;
-  }
-  .management-mobile-shortcuts :is(a, button) {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 48px;
-    padding: 4px 2px;
-    border: 0;
-    border-radius: 6px;
-    background: transparent;
-    color: #24384e;
-    font: inherit;
-    font-size: 12px;
-    line-height: 1.35;
-    text-align: center;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-  }
-  .management-mobile-shortcuts a[aria-current='page'],
-  .management-mobile-shortcuts button[aria-expanded='true'] {
-    color: var(--mg-primary);
-    background: color-mix(in srgb, var(--mg-primary) 10%, white);
-    font-weight: 700;
-  }
-  .management-content :focus-visible {
-    scroll-margin-bottom: 100px;
-  }
-}
-
 /* Shared attendance overview and dense office workspaces. Print stays untouched. */
 @media screen {
   .management-attendance-overview {
@@ -1603,5 +1549,176 @@
   }
   .management-ledger-comparison {
     padding: 12px;
+  }
+}
+
+@media screen {
+  .management-shell .management-nav a[aria-current='page'] {
+    background: var(--mg-primary);
+  }
+  .management-shell .management-nav a[aria-current='page']:hover {
+    background: var(--mg-primary);
+  }
+  .management-shell .management-finance-summary > div[data-tone] {
+    background: var(--mg-metric-tint);
+  }
+  .management-shell .management-finance-summary > div:not([data-tone]) {
+    background: var(--mg-metric-tint);
+  }
+}
+
+/* Mobile task shortcuts share the existing capability-filtered navigation. */
+.management-mobile-shortcuts {
+  display: none;
+}
+@media screen and (max-width: 767px) {
+  .management-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  .management-content {
+    flex: 1;
+  }
+  .management-mobile-shortcuts {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    gap: 2px;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--mg-border);
+    background: #fff;
+  }
+  .management-mobile-shortcuts :is(a, button) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #24384e;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.35;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .management-mobile-shortcuts a[aria-current='page'],
+  .management-mobile-shortcuts button[aria-expanded='true'] {
+    color: var(--mg-primary);
+    background: color-mix(in srgb, var(--mg-primary) 10%, white);
+    font-weight: 700;
+  }
+  .management-content :focus-visible {
+    scroll-margin-bottom: 100px;
+  }
+}
+
+/* Reference-inspired dashboard: navy navigation, real-data KPI tiles, compact quick actions. */
+@media screen {
+  .management-shell {
+    background: #f2f5fa;
+  }
+  .management-nav {
+    background: linear-gradient(165deg, #10233e 0%, #173761 100%);
+    border-right: 0;
+    color: #f5f8ff;
+  }
+  .management-nav a {
+    color: #eef4ff;
+  }
+  .management-nav a[aria-current='page'] {
+    background: #246ee4;
+    color: white;
+  }
+  .management-nav a:hover {
+    background: #ffffff18;
+    color: white;
+  }
+  .management-nav-group p,
+  .management-nav-search,
+  .management-nav-results {
+    color: #c2d3eb;
+  }
+  .management-nav-search input {
+    color: #172c49;
+    background: #f6f9fd;
+    border-color: #c4d1e1;
+  }
+  .management-group-dot {
+    background: #80b6ff;
+  }
+  .management-priority-actions a {
+    background: var(--mg-primary);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 2px 5px #172d4910;
+  }
+  .management-priority-actions a:nth-child(2) {
+    background: #087e80;
+  }
+  .management-priority-actions a:nth-child(3) {
+    background: #6544bd;
+  }
+  .management-priority-actions a:hover {
+    filter: brightness(0.93);
+  }
+  .management-finance-summary > div:nth-child(4n + 1) {
+    background: #e9f3ff;
+  }
+  .management-finance-summary > div:nth-child(4n + 2) {
+    background: #e7f7f3;
+  }
+  .management-finance-summary > div:nth-child(4n + 3) {
+    background: #fff5e5;
+  }
+  .management-finance-summary > div:nth-child(4n + 4) {
+    background: #f0ecff;
+  }
+  .management-setup-checklist .setup-task-label {
+    font-size: 14px;
+    color: #223b5b;
+  }
+  .management-setup-checklist .setup-task-label span {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #edf2f8;
+    color: #536675;
+    margin-inline-end: 6px;
+  }
+  .management-setup-checklist li[data-ready='true'] .setup-task-label span {
+    background: #d9f4e7;
+    color: #08794e;
+  }
+  .management-dashboard-finance .management-setup-continue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 9px 18px;
+    border-radius: 9px;
+    background: var(--mg-primary);
+    color: white;
+    text-decoration: none;
+    font-weight: 700;
+    margin-top: 12px;
+  }
+  .management-setup-continue:hover {
+    filter: brightness(0.92);
+  }
+}
+@media screen and (max-width: 767px) {
+  .management-dashboard-finance .management-setup-continue {
+    width: 100%;
   }
 }
