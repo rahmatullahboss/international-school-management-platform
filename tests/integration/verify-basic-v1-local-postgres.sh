@@ -196,6 +196,10 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_WRITER_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-marks-writer.sql
                   fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060007_BASIC-32_frozen_gpa_preview.sql
+                  if [[ "${SCHOOL_S05_GPA_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-frozen-gpa-preview.sql
+                  fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
