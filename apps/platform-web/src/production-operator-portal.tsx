@@ -6,6 +6,7 @@ import { BasicCashCounter } from './basic-cash-counter';
 import { BasicOfficeStudents } from './basic-office-students';
 import { BasicExpenses } from './basic-expenses';
 import { BasicStaffAttendance } from './basic-staff-attendance';
+import { formatOperatorMinorAmount } from './production-operator-money';
 import { ManagementShell, ManagementHome, specialistManagementLinks } from './management-shell';
 import { ProductionAdmissionsLifecyclePanel } from './production-admissions-lifecycle';
 import {
@@ -222,9 +223,7 @@ function workQueueList(queue: ProductionOperatorWorkQueue | undefined): ReactEle
               <span>Payment received {new Date(candidate.paymentReceivedAt).toLocaleString()}</span>
             </div>
             <span className="pilot-status">Ready to match</span>
-            <span>
-              {candidate.currency} {candidate.amountMinor} minor units
-            </span>
+            <span>{formatOperatorMinorAmount(candidate.currency, candidate.amountMinor)}</span>
           </li>
         ))}
       </ol>
