@@ -255,6 +255,12 @@
       "id": "202612060007_BASIC-32_frozen_gpa_preview",
       "stream": "BASIC-32",
       "path": "infra/database/post-integration-migrations/202612060007_BASIC-32_frozen_gpa_preview.sql"
+    },
+    {
+      "order": 43,
+      "id": "202612060008_BASIC-33_atomic_component_publication",
+      "stream": "BASIC-33",
+      "path": "infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql"
     }
   ]
 }
