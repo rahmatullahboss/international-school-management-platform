@@ -16,6 +16,7 @@ const examPath = '/auth/v1/academics/exams';
 const setupPath = '/auth/v1/school/setup';
 const gradeSubjectsPath = '/auth/v1/school/grade-subjects';
 const gradingPolicyPath = '/auth/v1/school/grading-policy';
+const examPolicyPath = '/auth/v1/academics/exam-grade-policy';
 const brandingPath = '/auth/v1/school/branding';
 const financeSetupPath = '/auth/v1/school/finance-setup';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -420,6 +421,25 @@ export function parseGradeSubjectMutation(
     seen.add(item.courseId);
   }
   return { action: 'set', payload };
+}
+
+export function parseExamGradePolicyMutation(
+  value: unknown,
+): { action: 'select'; payload: Record<string, unknown> } | undefined {
+  if (!record(value)) return undefined;
+  const { action, ...payload } = value;
+  if (
+    action !== 'select' ||
+    Object.keys(payload).length !== 3 ||
+    !['examId', 'policyId', 'expectedVersion'].every((key) => Object.hasOwn(payload, key)) ||
+    !uuid(payload.examId) ||
+    !uuid(payload.policyId) ||
+    !Number.isSafeInteger(payload.expectedVersion) ||
+    Number(payload.expectedVersion) < 0 ||
+    Number(payload.expectedVersion) >= 1e12
+  )
+    return undefined;
+  return { action: 'select', payload };
 }
 
 export function parseSchoolGradingPolicyMutation(
@@ -988,6 +1008,7 @@ export async function handleBasicCashCounter(
   const setup = url.pathname === setupPath;
   const gradeSubjects = url.pathname === gradeSubjectsPath;
   const gradingPolicy = url.pathname === gradingPolicyPath;
+  const examGradePolicy = url.pathname === examPolicyPath;
   const branding = url.pathname === brandingPath;
   const financeSetup = url.pathname === financeSetupPath;
   const staff = url.pathname === '/auth/v1/school/staff';
@@ -1003,6 +1024,7 @@ export async function handleBasicCashCounter(
       !setup &&
       !gradeSubjects &&
       !gradingPolicy &&
+      !examGradePolicy &&
       !branding &&
       !financeSetup &&
       !staff &&
@@ -1074,19 +1096,21 @@ export async function handleBasicCashCounter(
                       ? parseFinanceSetupMutation
                       : branding
                         ? parseSchoolBrandingMutation
-                        : gradingPolicy
-                          ? parseSchoolGradingPolicyMutation
-                          : gradeSubjects
-                            ? parseGradeSubjectMutation
-                            : setup
-                              ? parseBasicSchoolSetupMutation
-                              : exams
-                                ? parseBasicExamMutation
-                                : daily
-                                  ? parseDailyAttendanceMutation
-                                  : fees
-                                    ? parseFeeDemandMutation
-                                    : parseCashCounterMutation
+                        : examGradePolicy
+                          ? parseExamGradePolicyMutation
+                          : gradingPolicy
+                            ? parseSchoolGradingPolicyMutation
+                            : gradeSubjects
+                              ? parseGradeSubjectMutation
+                              : setup
+                                ? parseBasicSchoolSetupMutation
+                                : exams
+                                  ? parseBasicExamMutation
+                                  : daily
+                                    ? parseDailyAttendanceMutation
+                                    : fees
+                                      ? parseFeeDemandMutation
+                                      : parseCashCounterMutation
       )(JSON.parse(body ?? ''));
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
@@ -1132,6 +1156,11 @@ export async function handleBasicCashCounter(
       action = 'detail';
       payload = { examId };
     } else return fail('invalid', 400);
+  } else if (examGradePolicy) {
+    const examId = url.searchParams.get('examId');
+    if (url.searchParams.size !== 1 || !uuid(examId)) return fail('invalid', 400);
+    action = 'read';
+    payload = { examId };
   } else if (gradeSubjects) {
     const programId = url.searchParams.get('programId');
     const gradeId = url.searchParams.get('gradeId');
@@ -1226,19 +1255,21 @@ export async function handleBasicCashCounter(
                     ? 'SELECT platform.basic_finance_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
                     : branding
                       ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                      : gradingPolicy
-                        ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                        : gradeSubjects
-                          ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : setup
-                            ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                            : exams
-                              ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                              : daily
-                                ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                : fees
-                                  ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                  : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+                      : examGradePolicy
+                        ? 'SELECT platform.basic_exam_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                        : gradingPolicy
+                          ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                          : gradeSubjects
+                            ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : setup
+                              ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : exams
+                                ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                : daily
+                                  ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                  : fees
+                                    ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                    : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       [session.context.sessionId, action, JSON.stringify(payload), key],
     );
     const value = rows[0]?.value;
