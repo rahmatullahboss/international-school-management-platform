@@ -1505,6 +1505,18 @@
   .management-report-shortcuts > p {
     margin-block: 0 12px;
   }
+  .management-report-copy {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .management-report-copy small {
+    color: var(--mg-muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+  }
   .management-monthly-row {
     display: grid;
     gap: 8px;

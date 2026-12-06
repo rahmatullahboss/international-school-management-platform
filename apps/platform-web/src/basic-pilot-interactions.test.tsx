@@ -594,12 +594,17 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe('Basic V1 mounted UI interactions', () => {
-  it('shows each authorized task once in the dashboard shortcuts and remaining groups', async () => {
+  it('shows every authorized task and permits report shortcuts to repeat priority actions', async () => {
     await render(<ManagementHome home="/admin" links={links} />);
     const taskLinks = Array.from(
       host.querySelectorAll('.management-priority-actions a, .management-home-group a'),
     ).map((link) => link.getAttribute('href'));
-    expect(taskLinks.sort()).toEqual(links.map((link) => link.href).sort());
+    expect([...new Set(taskLinks)].sort()).toEqual(links.map((link) => link.href).sort());
+    const reportLinks = Array.from(host.querySelectorAll('.management-report-shortcuts a')).map(
+      (link) => link.getAttribute('href'),
+    );
+    expect(new Set(reportLinks).size).toBe(reportLinks.length);
+    expect(taskLinks.filter((href) => href === '/admin/expenses')).toHaveLength(1);
     expect(
       host.querySelector('.management-priority-actions a[href="/admin/students"]'),
     ).not.toBeNull();
@@ -654,6 +659,19 @@ describe('Basic V1 mounted UI interactions', () => {
       '/finance/expenses',
     ]);
     expect(managementReportLinks([])).toEqual([]);
+  });
+
+  it('keeps authorized report shortcuts even when they are also priority actions', async () => {
+    await render(<ManagementHome home="/admin" links={links} />);
+    const reports = element('.management-report-shortcuts');
+    expect(
+      Array.from(reports.querySelectorAll('a')).map((link) => link.getAttribute('href')),
+    ).toEqual(['/admin/students', '/admin/attendance', '/admin/expenses']);
+    expect(reports.querySelector('a[href="/admin/marks"]')).toBeNull();
+    expect(reports.textContent).toContain('দৈনিক হিসাব ও মাসিক আয়-ব্যয়');
+    expect(
+      element('.management-priority-actions').querySelector('a[href="/admin/students"]'),
+    ).not.toBeNull();
   });
 
   it('opens the existing authorized menu from mobile More and exposes the current shortcut', async () => {

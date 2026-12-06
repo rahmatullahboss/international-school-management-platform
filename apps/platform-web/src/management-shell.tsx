@@ -290,6 +290,15 @@ export function ManagementShell({
   );
 }
 
+const reportDescriptions: Readonly<Record<string, string>> = {
+  students: 'শিক্ষার্থীর তথ্য, তালিকা ও ইতিহাস',
+  attendance: 'দৈনিক ও মাসিক হাজিরার তথ্য',
+  'staff-attendance': 'কর্মচারীর হাজিরা ও মাসিক হিসাব',
+  marks: 'পরীক্ষার নম্বর ও ফলাফল',
+  timetable: 'শ্রেণি ও সাপ্তাহিক রুটিন',
+  expenses: 'দৈনিক হিসাব ও মাসিক আয়-ব্যয়',
+};
+
 /** Report shortcuts reuse authorized workspaces, not a new permission surface. */
 export function managementReportLinks(links: readonly ManagementLink[]): ManagementLink[] {
   const keys = ['students', 'attendance', 'staff-attendance', 'marks', 'timetable', 'expenses'];
@@ -311,7 +320,7 @@ export function ManagementHome({
   const finance = allowed.find((link) => link.href === home + '/expenses');
   const priority = managementMobileShortcuts(home, allowed);
   const nonPriority = allowed.filter((link) => !priority.some((item) => item.href === link.href));
-  const reports = managementReportLinks(nonPriority);
+  const reports = managementReportLinks(allowed);
   const remaining = nonPriority.filter((link) => !reports.some((item) => item.href === link.href));
   return (
     <section className="management-home">
@@ -355,7 +364,10 @@ export function ManagementHome({
           <div className="management-quick-grid">
             {reports.map((link) => (
               <a key={link.href} href={link.href}>
-                {link.label}
+                <span className="management-report-copy">
+                  <strong>{link.label}</strong>
+                  <small>{reportDescriptions[link.href.split('/').pop() ?? '']}</small>
+                </span>
                 <span aria-hidden="true">›</span>
               </a>
             ))}
