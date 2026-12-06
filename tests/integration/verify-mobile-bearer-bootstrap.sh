@@ -36,7 +36,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if command -v psql >/dev/null 2>&1 && command -v createdb >/dev/null 2>&1; then
+if command -v psql >/dev/null 2>&1 && command -v createdb >/dev/null 2>&1 && command -v pg_isready >/dev/null 2>&1 && pg_isready -d "$base_database" >/dev/null 2>&1; then
   createdb --maintenance-db="$base_database" "$verification_database"
 else
   command -v docker >/dev/null 2>&1 || {
