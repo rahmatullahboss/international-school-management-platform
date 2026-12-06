@@ -42,15 +42,15 @@ restore_once(){
  local restored_sha
  restored_sha="$(fingerprint "$target_container" basic_v1_restored)"
  [[ "$restored_sha" == "$source_sha" ]] || { echo "Recovery fingerprint differs: source=$source_sha restored=$restored_sha" >&2;exit 1; }
- local expected_basic_receipts=24
+ local expected_basic_receipts=25 # BASIC-26 follows the legacy 24 Basic migrations.
  if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
-  expected_basic_receipts=25 # BASIC-25 follows AUTH-18 in the native fixture.
+  expected_basic_receipts=26 # BASIC-25 follows AUTH-18 in the native fixture.
  fi
  target_psql -d basic_v1_restored -v expected_basic_receipts="$expected_basic_receipts" <<'SQL' >/dev/null
 SELECT set_config('school.expected_basic_receipts', :'expected_basic_receipts', false);
 DO $contract$ BEGIN
  IF (SELECT count(*) FROM platform.schema_migration WHERE stream_id LIKE 'BASIC-%')<>current_setting('school.expected_basic_receipts')::int THEN RAISE EXCEPTION 'BASIC migration receipts'; END IF;
- IF current_setting('school.expected_basic_receipts')::int=25 AND NOT EXISTS (SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-25') THEN RAISE EXCEPTION 'BASIC-25 pagination receipt missing'; END IF;
+ IF current_setting('school.expected_basic_receipts')::int=26 AND NOT EXISTS (SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-25') THEN RAISE EXCEPTION 'BASIC-25 pagination receipt missing'; END IF;
  IF (SELECT count(*) FROM integration_core.basic_private_image)<>2 OR (SELECT count(*) FROM academics.basic_exam_candidate)<>3 OR (SELECT count(*) FROM academics.basic_exam_question WHERE finalized_by IS NOT NULL)<>1 THEN RAISE EXCEPTION 'Populated print/photo recovery'; END IF;
  IF (SELECT count(*) FROM attendance.attendance_amendment)<>1 THEN RAISE EXCEPTION 'Attendance correction recovery'; END IF;
  IF has_table_privilege('app_production_runtime','integration_core.basic_private_image','SELECT') OR has_table_privilege('app_production_runtime','academics.basic_exam_question','SELECT') THEN RAISE EXCEPTION 'Private ACL recovery'; END IF;
