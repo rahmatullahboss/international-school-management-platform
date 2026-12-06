@@ -39,6 +39,10 @@
 
 The signed isolated browser/session tests cover component Prepare (approver only), Save (active assigned teacher only), Detail/Mode and read-only student Preview. Written 65/70 plus MCQ 26/30 yields 91% and A+ from the canonical policy. Recorded absence differs from blank missing. Invalid scores, forged students, stale revisions, idempotency repurposing and Save after gradebook lock are denied. The HTTP boundary forbids tenant overrides and enforces same-origin idempotent writes. Existing Marks UI hides raw controls for component-bound exams. **No calculated grade snapshot or report-card publication occurs.**
 
+## Approval preflight candidate (not publication)
+
+BASIC-31 now includes a signed, AAL2 marks-approver-only read path (`GET /auth/v1/academics/component-marks?examId=...&view=approval`). It rejects a raw/mixed, future-dated, unprepared or locked exam, denies an actor who has previously saved component scores using canonical result and command receipt evidence, and returns completeness counts for the entire frozen subject/candidate cross-product. It does not lock, publish or write a snapshot; finalization must revalidate in the same transaction as the writes. A failed subject is not treated as a missing subject. UUID case variations in duplicate score batches are rejected at both HTTP and DB boundaries. New native and API assertions are pending execution on this reconciled revision.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

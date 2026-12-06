@@ -779,7 +779,7 @@ export function parseComponentMarksMutation(
       !Object.hasOwn(item, 'state') ||
       !Object.hasOwn(item, 'score') ||
       !uuid(item.studentId) ||
-      ids.has(item.studentId) ||
+      ids.has(item.studentId.toLowerCase()) ||
       !(
         (item.state === 'absent' && item.score === null) ||
         (item.state === 'scored' &&
@@ -791,7 +791,7 @@ export function parseComponentMarksMutation(
       )
     )
       return undefined;
-    ids.add(item.studentId);
+    ids.add(item.studentId.toLowerCase());
   }
   return { action: 'save', payload };
 }
@@ -1217,7 +1217,10 @@ export async function handleBasicCashCounter(
     const examId = url.searchParams.get('examId');
     const subjectId = url.searchParams.get('subjectId');
     const studentId = url.searchParams.get('studentId');
-    if (url.searchParams.size === 1 && uuid(examId)) {
+    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'approval') {
+      action = 'approval-preview';
+      payload = { examId };
+    } else if (url.searchParams.size === 1 && uuid(examId)) {
       action = 'mode';
       payload = { examId };
     } else {

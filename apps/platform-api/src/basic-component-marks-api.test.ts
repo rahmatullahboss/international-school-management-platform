@@ -57,6 +57,13 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
       { ...save, version: 0 },
       { ...save, lines: [] },
       { ...save, lines: [save.lines[0], save.lines[0]] },
+      {
+        ...save,
+        lines: [
+          { studentId: 'abcdef00-0000-4000-8000-000000000001', state: 'scored', score: 12 },
+          { studentId: 'ABCDEF00-0000-4000-8000-000000000001', state: 'scored', score: 13 },
+        ],
+      },
       { ...save, lines: [{ studentId, state: 'scored', score: 101.234 }] },
       { ...save, lines: [{ studentId, state: 'scored', score: -1 }] },
       { ...save, lines: [{ studentId, state: 'absent', score: 0 }] },
@@ -91,6 +98,12 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
   it('accepts a mode read without exposing any marks before authentication', async () => {
     expect(
       (await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId), env))?.status,
+    ).toBe(401);
+  });
+  it('requires a signed session for read-only approval preflight', async () => {
+    expect(
+      (await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=approval'), env))
+        ?.status,
     ).toBe(401);
   });
   it('rejects query injection, cross-origin mutation and wrong request limits', async () => {

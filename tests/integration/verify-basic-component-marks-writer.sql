@@ -132,6 +132,13 @@ BEGIN
  IF res->>'reason'<>'scope-not-found' THEN RAISE EXCEPTION 'forged student accepted %',res; END IF;
  res:=platform.basic_exam_component_marks(teacher,'save',scope||
   jsonb_build_object('subjectId',subject_value,'code','WRITTEN','version',written_version,
+   'lines',jsonb_build_array(
+    jsonb_build_object('studentId',student_two::text,'state','scored','score',65),
+    jsonb_build_object('studentId',upper(student_two::text),'state','scored','score',66))),
+  's05-writer-duplicate-uuid-001');
+ IF res->>'reason'<>'invalid' THEN RAISE EXCEPTION 'duplicate UUID accepted %',res; END IF;
+ res:=platform.basic_exam_component_marks(teacher,'save',scope||
+  jsonb_build_object('subjectId',subject_value,'code','WRITTEN','version',written_version,
    'lines',written_lines),'s05-writer-written-001');
  IF res->>'ok'<>'true' OR res->>'version'<>'2'
  THEN RAISE EXCEPTION 'write canonical component scores %',res; END IF;
@@ -162,6 +169,34 @@ BEGIN
   jsonb_build_object('subjectId',subject_value,'studentId',student_three),'');
  IF res->'preview'->>'status'<>'incomplete'
  THEN RAISE EXCEPTION 'blank marks silently defaulted to 0 %',res; END IF;
+ res:=platform.basic_exam_component_marks(teacher,'approval-preview',scope,'');
+ IF res->>'reason'<>'permission-denied'
+ THEN RAISE EXCEPTION 'teacher accessed approval preflight %',res; END IF;
+ res:=platform.basic_exam_component_marks(approver,'approval-preview',scope,'');
+ IF res->>'ok'<>'true' OR res->>'ready'<>'false'
+ OR (res->>'subjectCandidateCount')::int<>3 OR (res->>'incompleteCount')::int<>1
+ OR (res->>'invalidCount')::int<>0 OR res->>'snapshotPublished'<>'false'
+ THEN RAISE EXCEPTION 'incomplete approval preflight %',res; END IF;
+ -- Complete the missing candidate in a rolled-back test subtransaction.
+ BEGIN
+  res:=platform.basic_exam_component_marks(teacher,'save',scope||jsonb_build_object(
+   'subjectId',subject_value,'code','WRITTEN','version',2,'lines',
+   jsonb_build_array(jsonb_build_object('studentId',student_three,'state','scored','score',60))),
+   's05-writer-approval-written-001');
+  IF res->>'ok'<>'true' THEN RAISE EXCEPTION 'approval fixture written %',res; END IF;
+  res:=platform.basic_exam_component_marks(teacher,'save',scope||jsonb_build_object(
+   'subjectId',subject_value,'code','MCQ','version',2,'lines',
+   jsonb_build_array(jsonb_build_object('studentId',student_three,'state','scored','score',20))),
+   's05-writer-approval-mcq-001');
+  IF res->>'ok'<>'true' THEN RAISE EXCEPTION 'approval fixture mcq %',res; END IF;
+  res:=platform.basic_exam_component_marks(approver,'approval-preview',scope,'');
+  IF res->>'ok'<>'true' OR res->>'ready'<>'true'
+   OR (res->>'incompleteCount')::int<>0 OR res->>'snapshotPublished'<>'false'
+  THEN RAISE EXCEPTION 'completed approval preflight %',res; END IF;
+  RAISE EXCEPTION 'rollback-preflight-fixture';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'rollback-preflight-fixture' THEN RAISE; END IF;
+ END;
 END $writer$;
 RESET ROLE;
 DO $evidence$

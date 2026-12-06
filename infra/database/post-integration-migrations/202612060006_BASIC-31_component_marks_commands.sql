@@ -45,6 +45,7 @@ DECLARE
  previous platform.operator_domain_command_receipt%ROWTYPE; cmd text; digest_value text;
  line jsonb; score_value numeric; state_value text; rows_value jsonb; components_value jsonb;
  result jsonb; corr uuid:=gen_random_uuid(); visible boolean; counter integer;
+ approval_total bigint; approval_incomplete bigint; approval_invalid bigint;
 BEGIN
  SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
@@ -66,7 +67,7 @@ BEGIN
  END IF;
  can_write:=can_write AND staff_value IS NOT NULL;
  IF NOT(can_approve OR can_write) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
- IF p_action NOT IN ('mode','prepare','save','detail','preview') OR
+ IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview') OR
  jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  IF jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
@@ -107,12 +108,54 @@ BEGIN
   AND v.publication_state='published' AND v.policy_key LIKE 'school-config:%';
  SELECT s.config INTO config FROM gradebook.school_grading_policy_config s
  WHERE s.tenant_id=ctx.tenant_id AND s.policy_version_id=selected;
- IF policy.policy_version_id IS NULL OR jsonb_typeof(config->'components')<>'array'
- OR jsonb_array_length(config->'components') NOT BETWEEN 1 AND 8
+ IF policy.policy_version_id IS NULL OR jsonb_typeof(config->'components') IS DISTINCT FROM 'array'
+ THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
+ IF jsonb_array_length(config->'components') NOT BETWEEN 1 AND 8
  OR (SELECT count(*) FROM gradebook.assessment_category ca
   WHERE ca.tenant_id=ctx.tenant_id AND ca.policy_version_id=selected)
    <>jsonb_array_length(config->'components')
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
+
+ -- Read-only approval preflight; not a publication or authorization token.
+ -- Finalization must recompute these checks inside its own locked transaction.
+ IF p_action='approval-preview' THEN
+  IF NOT can_approve THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
+  IF (SELECT count(*) FROM jsonb_object_keys(p_payload))<>1
+   OR NOT(p_payload ? 'examId')
+  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+  IF e.reporting_period_id IS NULL OR EXISTS(
+   SELECT 1 FROM academics.basic_exam_subject b WHERE b.tenant_id=ctx.tenant_id
+    AND b.exam_id=exam_value AND (b.assessment_id IS NOT NULL OR b.exam_date>today)
+  ) OR EXISTS(
+   SELECT 1 FROM gradebook.gradebook_lock l WHERE l.tenant_id=ctx.tenant_id
+    AND l.section_id=e.section_id AND l.reporting_period_id=e.reporting_period_id
+    AND l.lock_state='locked'
+  ) THEN RETURN jsonb_build_object('ok',true,'ready',false,'reason','not-ready',
+    'examVersion',e.version,'snapshotPublished',false); END IF;
+  -- Historical writers remain ineligible even after another user overwrites scores.
+  IF EXISTS(SELECT 1 FROM platform.operator_domain_command_receipt cr
+   WHERE cr.tenant_id=ctx.tenant_id AND cr.campus_id=ctx.campus_id
+    AND cr.command_type='academics.component.save' AND cr.domain_evidence_id=exam_value
+    AND cr.actor_account_id=ctx.account_id)
+  OR EXISTS(SELECT 1 FROM gradebook.assessment_result ar
+   JOIN academics.basic_exam_component_assessment m ON m.tenant_id=ar.tenant_id AND m.assessment_id=ar.assessment_id
+   JOIN academics.basic_exam_subject b ON b.tenant_id=m.tenant_id AND b.subject_id=m.subject_id
+   WHERE b.tenant_id=ctx.tenant_id AND b.exam_id=exam_value AND ar.entered_by=ctx.account_id)
+  THEN RETURN jsonb_build_object('ok',true,'ready',false,'reason','independent-approval-required',
+    'examVersion',e.version,'snapshotPublished',false); END IF;
+  SELECT count(*),count(*) FILTER(WHERE status='incomplete'),
+   count(*) FILTER(WHERE status IS DISTINCT FROM 'graded' AND status IS DISTINCT FROM 'incomplete')
+  INTO approval_total,approval_incomplete,approval_invalid
+  FROM (
+   SELECT academics.basic_exam_subject_grade_preview(ctx.tenant_id,exam_value,b.subject_id,x.student_profile_id)->>'status' AS status
+   FROM academics.basic_exam_subject b
+   JOIN academics.basic_exam_candidate x ON x.tenant_id=b.tenant_id AND x.exam_id=b.exam_id
+   WHERE b.tenant_id=ctx.tenant_id AND b.exam_id=exam_value
+  ) checked;
+  RETURN jsonb_build_object('ok',true,'ready',approval_total>0 AND approval_incomplete=0 AND approval_invalid=0,
+   'examVersion',e.version,'subjectCandidateCount',approval_total,'incompleteCount',approval_incomplete,
+   'invalidCount',approval_invalid,'snapshotPublished',false);
+ END IF;
 
  IF p_action='prepare' THEN
   IF NOT can_approve THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
@@ -287,14 +330,15 @@ BEGIN
    a.version IS DISTINCT FROM (p_payload->>'version')::bigint
   THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
   rows_value:=p_payload->'lines';
-  IF (SELECT count(DISTINCT line_value->>'studentId')
+  IF (SELECT count(DISTINCT lower(line_value->>'studentId'))
       FROM jsonb_array_elements(rows_value) AS lines(line_value))
    <>jsonb_array_length(rows_value)
   THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
   -- Verify every row BEFORE any score write, including exact fields and bounds.
   FOR line IN SELECT value FROM jsonb_array_elements(rows_value) LOOP
-   IF jsonb_typeof(line)<>'object' OR
-      (SELECT count(*) FROM jsonb_object_keys(line))<>3 OR
+   IF jsonb_typeof(line) IS DISTINCT FROM 'object'
+   THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+   IF (SELECT count(*) FROM jsonb_object_keys(line))<>3 OR
       NOT (line ?& ARRAY['studentId','state','score']) OR
       jsonb_typeof(line->'studentId') IS DISTINCT FROM 'string' OR
       (line->>'studentId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
