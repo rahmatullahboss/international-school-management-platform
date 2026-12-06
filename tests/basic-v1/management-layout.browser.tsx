@@ -742,7 +742,16 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     const homeLinks = await page
       .locator('.management-priority-actions a, .management-home-group a')
       .evaluateAll((items) => items.map((item) => item.getAttribute('href')));
-    expect(new Set(homeLinks).size).toBe(homeLinks.length);
+    const priorityLinks = await page
+      .locator('.management-priority-actions a')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+    const reportLinks = await page
+      .locator('.management-report-shortcuts a')
+      .evaluateAll((items) => items.map((item) => item.getAttribute('href')));
+    expect(new Set(reportLinks).size).toBe(reportLinks.length);
+    expect(homeLinks.length - new Set(homeLinks).size).toBe(
+      reportLinks.filter((href) => priorityLinks.includes(href)).length,
+    );
     await page.screenshot({ path: 'test-results/adaptive-mobile-dashboard.png' });
     await page.setViewportSize({ width: 1366, height: 900 });
     expect(await shortcuts.isVisible()).toBe(false);
