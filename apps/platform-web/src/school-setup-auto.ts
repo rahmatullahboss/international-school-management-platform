@@ -1,4 +1,6 @@
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
+import { generatedSubjectCode } from './school-subject-identity';
+import { subjectKey } from './school-wizard-presets';
 
 export type SchoolAutoSetupState = {
   date: string;
@@ -74,9 +76,9 @@ export function nextSchoolAutoSetupTask(
     const existing = new Set(
       state.courses
         .filter((course) => course.curriculumId === onlyCurriculum.id)
-        .map((course) => course.name.normalize('NFKC').trim()),
+        .map((course) => subjectKey(course.name)),
     );
-    const subject = subjectPresets.find((preset) => !existing.has(preset.name));
+    const subject = subjectPresets.find((preset) => !existing.has(subjectKey(preset.name)));
     if (subject) {
       return {
         id: 'subject-' + subject.code,
@@ -122,9 +124,9 @@ export function schoolAutoSetupPreview(state: SchoolAutoSetupState): string[] {
           (course) =>
             state.curricula.length === 0 || course.curriculumId === state.curricula[0]?.id,
         )
-        .map((course) => course.name.normalize('NFKC').trim()),
+        .map((course) => subjectKey(course.name)),
     );
-    const missing = subjectPresets.filter((subject) => !names.has(subject.name));
+    const missing = subjectPresets.filter((subject) => !names.has(subjectKey(subject.name)));
     if (missing.length) tasks.push('প্রস্তাবিত ' + missing.length + 'টি বিষয়');
   }
   if (state.dailyPolicyId === null && state.policies.length <= 1)
@@ -152,7 +154,20 @@ export async function applySchoolAutoSetup(options: {
     if (seen.has(task.id))
       throw new Error('সর্বশেষ সংরক্ষিত তথ্য পড়া যাচ্ছে না। পুনরায় যাচাই করুন।');
     seen.add(task.id);
-    await options.write(task);
+    const resolvedTask =
+      task.action === 'course'
+        ? {
+            ...task,
+            payload: {
+              ...task.payload,
+              code: await generatedSubjectCode(
+                String(task.payload.curriculumId),
+                String(task.payload.name),
+              ),
+            },
+          }
+        : task;
+    await options.write(resolvedTask);
     completed++;
     options.onProgress?.(completed, task);
   }
