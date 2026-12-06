@@ -237,6 +237,12 @@
       "id": "202612060004_BASIC-29_exam_policy_binding",
       "stream": "BASIC-29",
       "path": "infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql"
+    },
+    {
+      "order": 40,
+      "id": "202612060005_BASIC-30_component_grade_preview",
+      "stream": "BASIC-30",
+      "path": "infra/database/post-integration-migrations/202612060005_BASIC-30_component_grade_preview.sql"
     }
   ]
 }

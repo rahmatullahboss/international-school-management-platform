@@ -1,0 +1,39 @@
+# S05 — Canonical component grade contract (BASIC-30 candidate)
+
+**Status:** source candidate, **not merged to Main and not deployed**. Requires BASIC-29 (draft exam policy selection) and previously deployed BASIC-28 (institution policy publication). Do not confuse the calculator with live score entry or result publication.
+
+## Source of truth
+
+- **Policy:** existing `gradebook.grading_policy_version`, `gradebook.assessment_category`, `gradebook.grade_scale_level`, and the immutable `gradebook.school_grading_policy_config`.
+- **Exam/subject/candidate:** `academics.basic_exam`, `academics.basic_exam_subject` and `academics.basic_exam_candidate`.
+- **Actual marks:** existing `gradebook.assessment` and `gradebook.assessment_result`. Do **not** create a duplicate marks master.
+- **BASIC-30 new join only:** `academics.basic_exam_component_assessment`, immutable mapping of one exam subject + one published policy category to one canonical assessment, with tenant composite foreign keys.
+- **Calculation:** private `academics.basic_exam_subject_grade_preview(tenant,exam,subject,student)`. It does not write or publish grades. Direct runtime login execution/table reads are prohibited; only a future separately reviewed signed command may surface scoped results.
+
+## Calculation contract
+
+1. The exam must be published, the student must exist in the exam's frozen candidate roster, and the exam must have an exact, previously selected published policy version.
+2. Every configured component must map to a canonical category and an assessment from the **same tenant, section, reporting period and policy**. Component weights must total 100%.
+3. Use `raw_score / maximum_points × 100` for a recorded component; weight those component percentages by the policy's configured weight. The code compares each **unrounded** component percentage to its minimum-pass threshold.
+4. A missing result row, null/unconfirmed result or exempt result means **incomplete**. A recorded `missing` result counts as zero **only** when its comment explicitly says `Absent in examination` and the immutable policy's missing rule is `zero`. Blank fields must never silently become zero.
+5. Reject impossible recorded scores above maximum points instead of clamping them. Round the aggregate for display according to the policy's decimals, then select the immutable canonical grade-scale level. If a component minimum is not met, return `passing=false` and `gradePoint=null` even if the aggregate falls in a higher letter band.
+6. Include assessment/result version and normalized-score evidence in the private response for a future immutable calculation snapshot. The current Basic marksheet remains a **raw-marks report**; do not label it as a calculated GPA report.
+
+## Lock and isolation controls
+
+- New component mapping is allowed only for a **published, prepared, unlocked** exam and only for a matching canonical assessment/category/policy. It cannot be updated or deleted.
+- A scoped trigger rejects **new** gradebook assessment-result INSERTs for mapped components after the reporting period is locked; existing Gradebook guards already reject locked UPDATE/DELETE.
+- FORCE RLS and zero direct runtime table grants are enforced. The read-only calculator is private `SECURITY INVOKER`, with EXECUTE revoked from the runtime login.
+- Any future writable component endpoint must authorize a real signed, tenant/campus-scoped teacher or approver session, use idempotency/CAS, and deny finalization by the actor who entered the results. Never ask the browser to supply the tenant or override the grade scale.
+
+## Release blockers / next implementation
+
+- Create the **signed component-prepare/save** commands that populate the canonical gradebook assessments/results atomically, with subject-teacher assignments, candidate scope, score precision, proper absence audit and optimistic concurrency.
+- Separate the existing Basic raw mark path from component mode so a user cannot finalize one mode while the other is incomplete. Do not modify old published exams.
+- Calculate full student GPA from required/fourth-subject assignments in S04 and the selected immutable grading policy; handle qualitative/Noorani/Hifz programmes without inventing numeric GPA.
+- Have an independent approver lock the period, write `gradebook.grade_calculation_snapshot` plus `grade_calculation_input` evidence and `grade_publication` in a single audited transaction. Add revision/correction and readback/print test cases.
+- Verify signed real-school end-to-end acceptance before any Production feature activation. BASIC-29/30 are held as candidate migrations until their consumers and protected operational flow are complete.
+
+## Candidate QA
+
+Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

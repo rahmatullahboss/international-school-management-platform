@@ -29,11 +29,12 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(rows.some((m) => m.stream === 'BASIC-27')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-28')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-29')).toBe(true);
+    expect(rows.some((m) => m.stream === 'BASIC-30')).toBe(true);
   });
 
   it('matches both legacy and native-receipt counts in the canonical manifest', () => {
     const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
-    const legacyCount = rows.filter((m) => !['BASIC-25', 'BASIC-27', 'BASIC-28', 'BASIC-29'].includes(m.stream)).length;
+    const legacyCount = rows.filter((m) => !['BASIC-25', 'BASIC-27', 'BASIC-28', 'BASIC-29', 'BASIC-30'].includes(m.stream)).length;
     expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
     expect(recovery).toContain(`expected_basic_receipts=${rows.length}`);
     expect(recovery).toContain('SCHOOL_NATIVE_AUTH');
@@ -41,6 +42,7 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(recovery).toContain('BASIC-27 grade-subject receipt missing');
     expect(recovery).toContain('BASIC-28 grading policy receipt missing');
     expect(recovery).toContain('BASIC-29 exam policy binding receipt missing');
+    expect(recovery).toContain('BASIC-30 component preview receipt missing');
     expect(recovery).toContain("current_setting('school.expected_basic_receipts')::int");
   });
 
