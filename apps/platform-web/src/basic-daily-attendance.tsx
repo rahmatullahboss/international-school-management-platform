@@ -350,6 +350,7 @@ export function BasicDailyAttendance(): ReactElement {
                           {Object.entries(labels).map(([value, label]) => (
                             <button
                               key={value}
+                              data-mark={value}
                               type="button"
                               disabled={pending}
                               aria-pressed={marks[s.studentId] === value}

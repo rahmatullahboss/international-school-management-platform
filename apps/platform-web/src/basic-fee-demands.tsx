@@ -229,6 +229,22 @@ export function BasicFeeDemands({
         error={readError}
         onRetry={pending || retry.current ? undefined : () => setRevision((x) => x + 1)}
       />
+      {data && !loading && !readError ? (
+        <dl className="management-finance-summary" aria-label="লোড করা ফি সেটআপের সারাংশ">
+          <div>
+            <dt>ফি খাত</dt>
+            <dd>{data.items.length}</dd>
+          </div>
+          <div>
+            <dt>লোড করা ফি বরাদ্দ</dt>
+            <dd>{data.schedules.length}</dd>
+          </div>
+          <div data-tone={data.drafts.length ? 'attention' : 'positive'}>
+            <dt>লোড করা খসড়া দাবি</dt>
+            <dd>{data.drafts.length}</dd>
+          </div>
+        </dl>
+      ) : null}
       {data && canConfigure ? (
         <>
           <details>

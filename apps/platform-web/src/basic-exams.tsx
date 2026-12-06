@@ -399,35 +399,37 @@ export function BasicExams(): ReactElement {
           </form>
         </details>
       ) : null}
-      <label>
-        পরীক্ষা
-        <select
-          value={examId}
+      <div className="management-filter-toolbar">
+        <label>
+          পরীক্ষা
+          <select
+            value={examId}
+            disabled={pending}
+            onChange={(e) => {
+              const v = e.target.value;
+              navigate(() => {
+                setSubjectId('');
+                setStage('routine');
+                setExamId(v);
+              });
+            }}
+          >
+            <option value="">নির্বাচন করুন</option>
+            {list?.exams.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.title} · {e.section} · {e.state === 'published' ? 'অনুমোদিত' : 'খসড়া'}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
           disabled={pending}
-          onChange={(e) => {
-            const v = e.target.value;
-            navigate(() => {
-              setSubjectId('');
-              setStage('routine');
-              setExamId(v);
-            });
-          }}
+          onClick={() => navigate(() => setRevision((x) => x + 1))}
         >
-          <option value="">নির্বাচন করুন</option>
-          {list?.exams.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.title} · {e.section} · {e.state === 'published' ? 'অনুমোদিত' : 'খসড়া'}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => navigate(() => setRevision((x) => x + 1))}
-      >
-        রিফ্রেশ
-      </button>
+          রিফ্রেশ
+        </button>
+      </div>
       {detail ? (
         <>
           <h3>

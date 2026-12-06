@@ -308,7 +308,13 @@ export function ManagementHome({
   return (
     <section className="management-home">
       <h1>স্কুল কার্যক্রম</h1>
-      <p>আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।</p>
+      <p>
+        {home === '/finance'
+          ? 'ফি আদায়, রসিদ ও দৈনিক হিসাবের অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
+          : home === '/admissions'
+            ? 'ভর্তি ও শিক্ষার্থী ব্যবস্থাপনার অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
+            : 'আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।'}
+      </p>
       <div className="management-priority-actions" aria-label="দ্রুত কাজ">
         {priority.map((link) => (
           <a key={link.href} href={link.href}>
