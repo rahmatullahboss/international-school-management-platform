@@ -3,6 +3,7 @@ import { BasicSchoolSetup, type Setup, type Action } from './basic-school-setup'
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
+import { SchoolGradingPolicySettings } from './school-grading-policy-settings';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
 import {
@@ -1065,6 +1066,7 @@ export function SchoolSetupExperience({
 }): ReactElement {
   const [advanced, setAdvanced] = useState(false);
   const [gradeSubjectOpen, setGradeSubjectOpen] = useState(false);
+  const [gradingOpen, setGradingOpen] = useState(false);
   const [data, setData] = useState<Setup>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -1092,6 +1094,7 @@ export function SchoolSetupExperience({
           onClick={() => {
             setAdvanced(false);
             setGradeSubjectOpen(false);
+            setGradingOpen(false);
             setRevision((v) => v + 1);
           }}
           disabled={!advanced}
@@ -1110,6 +1113,14 @@ export function SchoolSetupExperience({
                 : 'শ্রেণিভিত্তিক বিষয় বরাদ্দ খুলুন'}
             </button>
             {gradeSubjectOpen ? <SchoolGradeSubjectSettings initial={data} /> : null}
+            <button
+              type="button"
+              className="wizard-back-link"
+              onClick={() => setGradingOpen((value) => !value)}
+            >
+              {gradingOpen ? 'গ্রেডিং নীতি বন্ধ করুন' : 'পরীক্ষা, গ্রেড ও GPA নীতি খুলুন'}
+            </button>
+            {gradingOpen ? <SchoolGradingPolicySettings /> : null}
           </>
         ) : null}
         <BasicSchoolSetup />

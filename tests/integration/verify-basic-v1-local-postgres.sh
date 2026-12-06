@@ -180,6 +180,10 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subjects.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subject-guards.sql
                   fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060003_BASIC-28_school_grading_policies.sql
+                  if [[ "${SCHOOL_S05_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-grading-policy.sql
+                  fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
