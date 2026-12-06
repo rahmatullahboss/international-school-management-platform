@@ -88,7 +88,11 @@ export function ManagementMonthlyFinance({ reportDate }: { reportDate: string })
     >
       <header>
         <h3>গত ছয় মাসের আয়-ব্যয়</h3>
-        <button type="button" onClick={() => setRevision((v) => v + 1)}>
+        <button
+          type="button"
+          aria-label="মাসিক হিসাব রিফ্রেশ"
+          onClick={() => setRevision((v) => v + 1)}
+        >
           রিফ্রেশ
         </button>
       </header>

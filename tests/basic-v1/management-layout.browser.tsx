@@ -434,6 +434,24 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
           throw Error('unexpected synthetic expense command ' + action);
         }
         if (route.request().method() !== 'GET') throw Error('unexpected expense method');
+        if (url.searchParams.has('month')) {
+          const reportMonth = day.slice(0, 7);
+          expect(url.searchParams.get('month')).toBe(reportMonth);
+          expect(['admin', 'finance']).toContain(role);
+          const [year, month] = reportMonth.split('-').map(Number);
+          const months = Array.from({ length: 6 }, (_, i) => {
+            const index = year! * 12 + month! - 1 - (5 - i);
+            return {
+              month:
+                String(Math.floor(index / 12)).padStart(4, '0') +
+                '-' +
+                String((index % 12) + 1).padStart(2, '0'),
+              incomeMinor: i === 5 ? '12345' : '0',
+              expenseMinor: i === 5 && expenseState === 'paid' ? '2345' : '0',
+            };
+          });
+          return json({ ok: true, reportMonth, asOf: day, months });
+        }
         return json({
           ok: true,
           date: day,
@@ -1172,6 +1190,9 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.getByRole('button', { name: 'মেনু', exact: true }).click();
     await page.locator('.management-nav a[href="/finance/expenses"]').click();
     await page.getByText('এই তারিখে কোনো খরচ বা বেতনের অনুরোধ নেই।').waitFor();
+    const monthly = page.getByRole('region', { name: 'মাসভিত্তিক আয়-ব্যয়' });
+    await monthly.getByText('৳123.45', { exact: true }).waitFor();
+    expect(await monthly.locator('.management-monthly-row').count()).toBe(6);
     expect(documentRequests).toBe(beforeExpenseDocuments);
     expect(workspaceRequests).toBe(beforeExpenseWorkspaces);
     await page.getByLabel('খরচের খাত', { exact: true }).selectOption('expense-account');
@@ -1195,6 +1216,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     });
     await page.getByRole('button', { name: 'পরিশোধ নিশ্চিত' }).click();
     await page.getByText('সংরক্ষণ সফল।', { exact: true }).waitFor();
+    await monthly.getByText('৳23.45', { exact: true }).waitFor();
     expect(expenseWrites.map((w) => w.action)).toEqual(['request', 'review', 'pay']);
     expect(new Set(expenseWrites.map((w) => w.key)).size).toBe(3);
     expect(errors).toEqual([]);
