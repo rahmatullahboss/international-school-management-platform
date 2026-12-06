@@ -60,6 +60,71 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// The database validates these records before emitting them. Validate again at the
+// browser boundary so malformed/partial HTTP responses never reach table rendering.
+function boundedText(value: unknown, max = 200): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= max && value.trim() === value
+  );
+}
+
+function validTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value));
+}
+
+function integerString(value: unknown, allowNegative = false): value is string {
+  return (
+    typeof value === 'string' &&
+    (allowNegative ? /^-?(?:0|[1-9][0-9]*)$/u : /^(?:0|[1-9][0-9]*)$/u).test(value)
+  );
+}
+
+function validInterview(value: unknown): value is AdmissionsInterviewReadItem {
+  return (
+    record(value) &&
+    boundedText(value.interviewId, 128) &&
+    boundedText(value.applicationNumber, 128) &&
+    (value.applicantName === null || boundedText(value.applicantName)) &&
+    validTimestamp(value.scheduledAt) &&
+    ['scheduled', 'completed', 'cancelled', 'no-show'].includes(String(value.status)) &&
+    typeof value.interviewerCount === 'number' &&
+    Number.isSafeInteger(value.interviewerCount) &&
+    value.interviewerCount >= 0 &&
+    value.interviewerCount <= 100
+  );
+}
+
+function validInvoice(value: unknown): value is FinanceInvoiceReadItem {
+  return (
+    record(value) &&
+    boundedText(value.invoiceId, 128) &&
+    boundedText(value.invoiceNumber, 128) &&
+    boundedText(value.accountHolderRef) &&
+    typeof value.dueDate === 'string' &&
+    /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u.test(value.dueDate) &&
+    typeof value.currency === 'string' &&
+    /^[A-Z]{3}$/u.test(value.currency) &&
+    integerString(value.totalMinor) &&
+    integerString(value.balanceMinor, true) &&
+    boundedText(value.status, 64)
+  );
+}
+
+function validCashier(value: unknown): value is FinanceCashierReadItem {
+  return (
+    record(value) &&
+    boundedText(value.cashierSessionId, 128) &&
+    boundedText(value.cashierId) &&
+    validTimestamp(value.openedAt) &&
+    typeof value.currency === 'string' &&
+    /^[A-Z]{3}$/u.test(value.currency) &&
+    integerString(value.expectedCashMinor) &&
+    (value.countedCashMinor === null || integerString(value.countedCashMinor, true)) &&
+    (value.varianceMinor === null || integerString(value.varianceMinor, true)) &&
+    ['open', 'closed', 'deposited'].includes(String(value.status))
+  );
+}
+
 function readyRead(
   value: unknown,
   route: ProductionOperatorReadRoute,
@@ -69,19 +134,24 @@ function readyRead(
     value.schemaVersion !== 1 ||
     value.route !== route ||
     !Array.isArray(value.items) ||
-    value.items.length > 25 ||
-    !value.items.every(record)
+    value.items.length > 25
   ) {
     return undefined;
   }
-  const role = route === '/admissions/interviews' ? 'admissions' : 'finance';
-  if (value.role !== role) return undefined;
-  return {
-    state: 'ready',
-    role,
-    route,
-    items: value.items,
-  } as unknown as ProductionOperatorRouteRead;
+  const items: unknown[] = value.items;
+  if (route === '/admissions/interviews' && value.role === 'admissions') {
+    if (!items.every(validInterview)) return undefined;
+    return { state: 'ready', role: 'admissions', route, items };
+  }
+  if (route === '/finance/invoices' && value.role === 'finance') {
+    if (!items.every(validInvoice)) return undefined;
+    return { state: 'ready', role: 'finance', route, items };
+  }
+  if (route === '/finance/cashier' && value.role === 'finance') {
+    if (!items.every(validCashier)) return undefined;
+    return { state: 'ready', role: 'finance', route, items };
+  }
+  return undefined;
 }
 
 function errorMessage(value: unknown): string | undefined {
