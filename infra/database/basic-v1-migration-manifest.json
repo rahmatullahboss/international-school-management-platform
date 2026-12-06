@@ -219,6 +219,12 @@
       "id": "202612060001_BASIC-26_monthly_finance",
       "stream": "BASIC-26",
       "path": "infra/database/post-integration-migrations/202612060001_BASIC-26_monthly_finance.sql"
+    },
+    {
+      "order": 37,
+      "id": "202612060002_BASIC-27_grade_subject_policy",
+      "stream": "BASIC-27",
+      "path": "infra/database/post-integration-migrations/202612060002_BASIC-27_grade_subject_policy.sql"
     }
   ]
 }

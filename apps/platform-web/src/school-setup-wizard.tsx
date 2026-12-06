@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { BasicSchoolSetup, type Setup, type Action } from './basic-school-setup';
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
+import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
 import {
@@ -84,10 +85,12 @@ function WizardBody({
   initial,
   canFinance,
   onAdvanced,
+  onSubjectSettings,
 }: {
   initial: Setup;
   canFinance: boolean;
   onAdvanced: () => void;
+  onSubjectSettings: () => void;
 }): ReactElement {
   const [data, setData] = useState(initial);
   const [step, setStep] = useState(() => firstWizardStep(initial));
@@ -750,6 +753,10 @@ function WizardBody({
         <p className="wizard-note">
           শুধু নির্বাচিত বিষয় সংরক্ষণ হবে। এগুলো প্রস্তাবিত তালিকা, বাধ্যতামূলক পাঠ্যক্রম নয়।
         </p>
+        <button type="button" onClick={onSubjectSettings}>
+          শ্রেণি অনুযায়ী আবশ্যিক ও ঐচ্ছিক বিষয় নির্ধারণ করুন →
+        </button>
+        <p className="wizard-note">এই ধাপে নতুন বিষয় থাকলে আগে সংরক্ষণ করে তারপর বরাদ্দ দিন।</p>
       </>
     );
   else if (step === 4)
@@ -1057,6 +1064,7 @@ export function SchoolSetupExperience({
   canFinance?: boolean;
 }): ReactElement {
   const [advanced, setAdvanced] = useState(false);
+  const [gradeSubjectOpen, setGradeSubjectOpen] = useState(false);
   const [data, setData] = useState<Setup>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -1083,18 +1091,41 @@ export function SchoolSetupExperience({
           type="button"
           onClick={() => {
             setAdvanced(false);
+            setGradeSubjectOpen(false);
             setRevision((v) => v + 1);
           }}
           disabled={!advanced}
         >
           সহজ সেটআপে ফিরুন
         </button>
+        {advanced && data?.canSetup && data.singleCampus ? (
+          <>
+            <button
+              type="button"
+              className="wizard-back-link"
+              onClick={() => setGradeSubjectOpen((value) => !value)}
+            >
+              {gradeSubjectOpen
+                ? 'শ্রেণিভিত্তিক বিষয় সেটিংস বন্ধ করুন'
+                : 'শ্রেণিভিত্তিক বিষয় বরাদ্দ খুলুন'}
+            </button>
+            {gradeSubjectOpen ? <SchoolGradeSubjectSettings initial={data} /> : null}
+          </>
+        ) : null}
         <BasicSchoolSetup />
       </>
     );
   if (data)
     return (
-      <WizardBody initial={data} canFinance={canFinance} onAdvanced={() => setAdvanced(true)} />
+      <WizardBody
+        initial={data}
+        canFinance={canFinance}
+        onAdvanced={() => setAdvanced(true)}
+        onSubjectSettings={() => {
+          setAdvanced(true);
+          setGradeSubjectOpen(true);
+        }}
+      />
     );
   return (
     <section className="school-wizard">
