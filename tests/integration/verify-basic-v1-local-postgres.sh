@@ -173,6 +173,14 @@ case "${1:-all}" in
                 fi
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060001_BASIC-26_monthly_finance.sql
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-monthly-finance.sql
+                # BASIC-27 requires native AUTH-18/BASIC-25; legacy fixtures remain compatible.
+                if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060002_BASIC-27_grade_subject_policy.sql
+                  if [[ "${SCHOOL_S04_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subjects.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subject-guards.sql
+                  fi
+                fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
                   bash tests/integration/verify-basic-v1-populated-recovery.sh

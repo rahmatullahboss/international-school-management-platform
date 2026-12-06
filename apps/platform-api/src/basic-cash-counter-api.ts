@@ -14,6 +14,7 @@ const feePath = '/auth/v1/finance/fee-demands';
 const attendancePath = '/auth/v1/attendance/daily';
 const examPath = '/auth/v1/academics/exams';
 const setupPath = '/auth/v1/school/setup';
+const gradeSubjectsPath = '/auth/v1/school/grade-subjects';
 const brandingPath = '/auth/v1/school/branding';
 const financeSetupPath = '/auth/v1/school/finance-setup';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -384,6 +385,42 @@ export function parseBasicSchoolSetupMutation(
   } else return undefined;
   return { action, payload: p };
 }
+export function parseGradeSubjectMutation(
+  value: unknown,
+): { action: 'set'; payload: Record<string, unknown> } | undefined {
+  if (!record(value)) return undefined;
+  const { action, ...payload } = value;
+  if (
+    action !== 'set' ||
+    Object.keys(payload).length !== 4 ||
+    !['programId', 'gradeId', 'expectedVersion', 'assignments'].every((key) =>
+      Object.hasOwn(payload, key),
+    ) ||
+    !uuid(payload.programId) ||
+    !uuid(payload.gradeId) ||
+    !Number.isSafeInteger(payload.expectedVersion) ||
+    Number(payload.expectedVersion) < 0 ||
+    Number(payload.expectedVersion) >= 1e12 ||
+    !Array.isArray(payload.assignments) ||
+    payload.assignments.length < 1 ||
+    payload.assignments.length > 100
+  )
+    return undefined;
+  const seen = new Set<string>();
+  for (const item of payload.assignments) {
+    if (
+      !record(item) ||
+      Object.keys(item).length !== 2 ||
+      !uuid(item.courseId) ||
+      !['required', 'optional', 'fourth', 'elective'].includes(String(item.requirement)) ||
+      seen.has(item.courseId)
+    )
+      return undefined;
+    seen.add(item.courseId);
+  }
+  return { action: 'set', payload };
+}
+
 export function parseSchoolBrandingMutation(
   value: unknown,
 ): { action: string; payload: Record<string, unknown> } | undefined {
@@ -829,6 +866,7 @@ export async function handleBasicCashCounter(
   const daily = url.pathname === attendancePath;
   const exams = url.pathname === examPath;
   const setup = url.pathname === setupPath;
+  const gradeSubjects = url.pathname === gradeSubjectsPath;
   const branding = url.pathname === brandingPath;
   const financeSetup = url.pathname === financeSetupPath;
   const staff = url.pathname === '/auth/v1/school/staff';
@@ -842,6 +880,7 @@ export async function handleBasicCashCounter(
       !daily &&
       !exams &&
       !setup &&
+      !gradeSubjects &&
       !branding &&
       !financeSetup &&
       !staff &&
@@ -890,7 +929,7 @@ export async function handleBasicCashCounter(
             ? 150000
             : daily || marks || timetable || staffAttendance
               ? 65536
-              : setup
+              : setup || gradeSubjects
                 ? 8192
                 : 4096,
       );
@@ -911,15 +950,17 @@ export async function handleBasicCashCounter(
                       ? parseFinanceSetupMutation
                       : branding
                         ? parseSchoolBrandingMutation
-                        : setup
-                          ? parseBasicSchoolSetupMutation
-                          : exams
-                            ? parseBasicExamMutation
-                            : daily
-                              ? parseDailyAttendanceMutation
-                              : fees
-                                ? parseFeeDemandMutation
-                                : parseCashCounterMutation
+                        : gradeSubjects
+                          ? parseGradeSubjectMutation
+                          : setup
+                            ? parseBasicSchoolSetupMutation
+                            : exams
+                              ? parseBasicExamMutation
+                              : daily
+                                ? parseDailyAttendanceMutation
+                                : fees
+                                  ? parseFeeDemandMutation
+                                  : parseCashCounterMutation
       )(JSON.parse(body ?? ''));
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
@@ -965,6 +1006,13 @@ export async function handleBasicCashCounter(
       action = 'detail';
       payload = { examId };
     } else return fail('invalid', 400);
+  } else if (gradeSubjects) {
+    const programId = url.searchParams.get('programId');
+    const gradeId = url.searchParams.get('gradeId');
+    if (url.searchParams.size !== 2 || !uuid(programId) || !uuid(gradeId))
+      return fail('invalid', 400);
+    action = 'read';
+    payload = { programId, gradeId };
   } else if (setup || branding || financeSetup || staff) {
     if (url.searchParams.size !== 0) return fail('invalid', 400);
     payload = {};
@@ -1052,15 +1100,17 @@ export async function handleBasicCashCounter(
                     ? 'SELECT platform.basic_finance_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
                     : branding
                       ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                      : setup
-                        ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                        : exams
-                          ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : daily
-                            ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                            : fees
-                              ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                              : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+                      : gradeSubjects
+                        ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                        : setup
+                          ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                          : exams
+                            ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : daily
+                              ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : fees
+                                ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       [session.context.sessionId, action, JSON.stringify(payload), key],
     );
     const value = rows[0]?.value;
