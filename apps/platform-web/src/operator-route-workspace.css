@@ -185,3 +185,69 @@
   gap: 1.25rem;
   padding: 1.25rem 2rem 2rem;
 }
+
+/* The three server-scoped operator registers share these compact, readable
+   mobile cards. Preserve the same semantic desktop table and its headings. */
+@media (max-width: 40rem) {
+  .production-operator-route .operator-register__table {
+    overflow: visible;
+    border: 0;
+  }
+
+  .production-operator-route .operator-register__table table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .production-operator-route .operator-register__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .production-operator-route .operator-register__table tbody {
+    display: grid;
+    min-width: 0;
+    gap: 0.65rem;
+  }
+
+  .production-operator-route .operator-register__table tbody tr {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #d5dee4;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .production-operator-route .operator-register__table tbody td:not(.operator-register__empty) {
+    display: grid;
+    grid-template-columns: minmax(5rem, 35%) minmax(0, 1fr);
+    gap: 0.6rem;
+    align-items: start;
+    min-width: 0;
+    padding: 0.65rem 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
+  .production-operator-route
+    .operator-register__table
+    tbody
+    td:not(.operator-register__empty)::before {
+    content: attr(data-label);
+    color: #445c70;
+    font-weight: 700;
+  }
+
+  .production-operator-route .operator-register__table tbody td.operator-register__empty {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+}

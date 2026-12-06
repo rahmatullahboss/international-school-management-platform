@@ -1297,6 +1297,24 @@ it('searches and refreshes only scoped interview records without stale rows', as
     });
     await page.goto('https://' + host + '/admissions/interviews');
     await page.getByText('লোড করা 2টি রেকর্ডের মধ্যে 2টি দেখানো হচ্ছে').waitFor();
+    for (const width of [320, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cell = page.locator('.production-operator-route td[data-label="আবেদন"]').first();
+      await cell.waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width + 1,
+      );
+      if (width <= 390) {
+        expect(await cell.evaluate((element) => getComputedStyle(element).display)).toBe('grid');
+      } else {
+        expect(await cell.evaluate((element) => getComputedStyle(element).display)).toBe(
+          'table-cell',
+        );
+      }
+    }
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.screenshot({ path: 'test-results/operator-register-mobile-cards-320.png' });
+    await page.setViewportSize({ width: 390, height: 844 });
     const search = page.getByRole('searchbox', { name: 'লোড করা রেকর্ডে খুঁজুন' });
     await search.fill('ALPHA');
     await page.getByText('লোড করা 2টি রেকর্ডের মধ্যে 1টি দেখানো হচ্ছে').waitFor();
@@ -1321,3 +1339,109 @@ it('searches and refreshes only scoped interview records without stale rows', as
     await browser.close();
   }
 }, 15000);
+
+it.each([
+  {
+    route: '/finance/invoices',
+    capability: 'finance.invoice.read',
+    column: 'মোট',
+    record: {
+      invoiceId: 'fixture-invoice',
+      invoiceNumber: 'QA-INV-001',
+      accountHolderRef: 'QA School',
+      dueDate: '2026-12-31',
+      currency: 'BDT',
+      totalMinor: '125000',
+      balanceMinor: '50000',
+      status: 'open',
+    },
+  },
+  {
+    route: '/finance/cashier',
+    capability: 'finance.cash-session.manage',
+    column: 'প্রত্যাশিত নগদ',
+    record: {
+      cashierSessionId: 'fixture-session',
+      cashierId: 'QA Cashier',
+      openedAt: '2026-12-06T09:00:00Z',
+      currency: 'BDT',
+      expectedCashMinor: '125000',
+      countedCashMinor: null,
+      varianceMinor: null,
+      status: 'open',
+    },
+  },
+] as const)(
+  'reuses responsive, exact-money cards on $route',
+  async ({ route, capability, column, record }) => {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+      page.setDefaultTimeout(6000);
+      const host = 'international-school-platform-web-production.rahmatullahzisan.workers.dev';
+      await page.route('**/*', async (requestRoute) => {
+        const url = new URL(requestRoute.request().url());
+        if (url.hostname !== host) return requestRoute.abort();
+        const json = (body: unknown, status = 200) =>
+          requestRoute.fulfill({
+            status,
+            contentType: 'application/json',
+            body: JSON.stringify(body),
+          });
+        if (url.pathname === '/auth/v1/workspace') {
+          return json({
+            schemaVersion: 1,
+            workspace: {
+              role: 'finance',
+              path: '/finance',
+              assurance: 'aal1',
+              expiresAt: '2099-01-01T00:00:00Z',
+              capabilities: [capability],
+            },
+          });
+        }
+        if (url.pathname === '/auth/v1/operator/route-read') {
+          expect(url.searchParams.get('route')).toBe(route);
+          return json({ schemaVersion: 1, role: 'finance', route, items: [record] });
+        }
+        if (url.pathname === '/auth/v1/school/branding')
+          return json({ ok: true, school: 'Fixture school', campus: 'Main', logoJpeg: null });
+        if (/^\/assets\/[A-Za-z0-9._-]+$/.test(url.pathname))
+          return requestRoute.fulfill({
+            contentType: url.pathname.endsWith('.js')
+              ? 'text/javascript'
+              : url.pathname.endsWith('.css')
+                ? 'text/css'
+                : 'application/octet-stream',
+            body: readFileSync('apps/platform-web/dist' + url.pathname),
+          });
+        if (url.pathname.startsWith('/finance'))
+          return requestRoute.fulfill({
+            contentType: 'text/html',
+            body: readFileSync('apps/platform-web/dist/index.html', 'utf8'),
+          });
+        return requestRoute.fulfill({ status: 404, body: 'not found' });
+      });
+      await page.goto('https://' + host + route);
+      const valueCell = page
+        .locator(`.production-operator-route td[data-label="${column}"]`)
+        .first();
+      await valueCell.waitFor();
+      expect((await valueCell.innerText()).trim()).toBe('৳১,২৫০.০০');
+      expect(await valueCell.evaluate((element) => getComputedStyle(element).display)).toBe('grid');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        321,
+      );
+      await page.setViewportSize({ width: 768, height: 844 });
+      expect(await valueCell.evaluate((element) => getComputedStyle(element).display)).toBe(
+        'table-cell',
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        769,
+      );
+    } finally {
+      await browser.close();
+    }
+  },
+  20000,
+);
