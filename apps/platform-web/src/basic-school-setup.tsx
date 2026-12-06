@@ -11,6 +11,7 @@ import {
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { schoolSetupDefaults, singleChoice, subjectPresets } from './school-setup-defaults';
+import { generatedSubjectCode } from './school-subject-identity';
 import {
   applySchoolAutoSetup,
   schoolAutoSetupPreview,
@@ -167,7 +168,7 @@ function Dates({
   );
 }
 function CoursePreset({ first }: { first: boolean }): ReactElement {
-  const [code, setCode] = useState(first ? 'BN' : '');
+  const [code, setCode] = useState('');
   const [name, setName] = useState(first ? 'বাংলা' : '');
   return (
     <>
@@ -178,7 +179,7 @@ function CoursePreset({ first }: { first: boolean }): ReactElement {
           onChange={(e) => {
             const item = subjectPresets.find((p) => p.code === e.target.value);
             if (item) {
-              setCode(item.code);
+              setCode('');
               setName(item.name);
             }
           }}
@@ -192,12 +193,12 @@ function CoursePreset({ first }: { first: boolean }): ReactElement {
         </select>
       </label>
       <label>
-        কোড
+        কোড (ঐচ্ছিক — ফাঁকা রাখলে স্বয়ংক্রিয়)
         <input
           name="code"
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          required
+          placeholder="পাঠ্যক্রম অনুযায়ী স্বয়ংক্রিয় কোড"
           maxLength={40}
           pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,39}"
         />
@@ -247,7 +248,9 @@ function SetupForm({
   send: (action: Action, payload: Record<string, unknown>) => void;
   children: ReactNode;
 }): ReactElement {
+  const [prepareError, setPrepareError] = useState('');
   function submit(e: FormEvent<HTMLFormElement>): void {
+    setPrepareError('');
     e.preventDefault();
     const payload: Record<string, unknown> = Object.fromEntries(new FormData(e.currentTarget));
     if (typeof payload.gradeChoice === 'string') {
@@ -263,6 +266,19 @@ function SetupForm({
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean);
+    const code = payload.code;
+    if (action === 'course' && (typeof code !== 'string' || !code.trim())) {
+      const curriculumId = payload.curriculumId;
+      const name = payload.name;
+      if (typeof curriculumId !== 'string' || typeof name !== 'string') {
+        setPrepareError('আগে পাঠ্যক্রম ও বিষয়ের নাম নির্বাচন করুন।');
+        return;
+      }
+      void generatedSubjectCode(curriculumId, name)
+        .then((value) => send(action, { ...payload, code: value }))
+        .catch(() => setPrepareError('বিষয়ের কোড তৈরি হয়নি। আবার চেষ্টা করুন।'));
+      return;
+    }
     send(action, payload);
   }
   return (
@@ -271,6 +287,7 @@ function SetupForm({
       <form onSubmit={submit}>
         <fieldset disabled={disabled}>
           {children}
+          {prepareError ? <p role="alert">{prepareError}</p> : null}
           <button type="submit">সংরক্ষণ</button>
         </fieldset>
       </form>

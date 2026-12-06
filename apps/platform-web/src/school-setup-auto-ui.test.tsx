@@ -20,7 +20,7 @@ const seed = (): SchoolAutoSetupState => ({
 let host: HTMLDivElement;
 let root: Root;
 let state: SchoolAutoSetupState;
-let writes: { action: string; idempotency: string | null }[];
+let writes: { action: string; idempotency: string | null; code?: string }[];
 let denial = false;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -85,6 +85,7 @@ beforeEach(() => {
       writes.push({
         action: body.action,
         idempotency: new Headers(init.headers).get('idempotency-key'),
+        ...(typeof body.code === 'string' ? { code: body.code } : {}),
       });
       switch (body.action) {
         case 'year':
@@ -169,6 +170,45 @@ describe('Default school setup mounted UI', () => {
     expect(state.dailyPolicyId).toBe('policy-1');
     expect(host.textContent).toContain('11টি ডিফল্ট ধাপ সম্পন্ন');
     expect(host.textContent).toContain('প্রস্তাবিত ডিফল্টগুলো দেওয়া আছে');
+  });
+  it('auto-generates distinct subject codes for two curricula in Advanced Settings', async () => {
+    state.curricula = [
+      { id: 'c1', name: 'সাধারণ' },
+      { id: 'c2', name: 'মাদ্রাসা' },
+    ];
+    await render();
+    async function submitCourse(curriculumId: string) {
+      const detail = Array.from(host.querySelectorAll('details')).find(
+        (item) => item.querySelector(':scope > summary')?.textContent?.trim() === 'বিষয়',
+      );
+      if (!detail) throw new Error('subject form missing');
+      const form = detail.querySelector('form');
+      const curriculum = form?.querySelector('select[name="curriculumId"]');
+      const preset = form?.querySelector('select:not([name])');
+      if (!form || !curriculum || !preset) throw new Error('subject fields missing');
+      await act(async () => {
+        (curriculum as HTMLSelectElement).value = curriculumId;
+        curriculum.dispatchEvent(new Event('change', { bubbles: true }));
+        (preset as HTMLSelectElement).value = 'BN';
+        preset.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(form.querySelector<HTMLInputElement>('input[name="code"]')?.value).toBe('');
+      await act(async () => {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      });
+    }
+    await submitCourse('c1');
+    await submitCourse('c2');
+    const subjectWrites = writes.filter((item) => item.action === 'course');
+    expect(subjectWrites).toHaveLength(2);
+    expect(subjectWrites.map((item) => item.code)).toEqual([
+      expect.stringMatching(/^SUB-[a-f0-9]{32}$/),
+      expect.stringMatching(/^SUB-[a-f0-9]{32}$/),
+    ]);
+    expect(new Set(subjectWrites.map((item) => item.code)).size).toBe(2);
+    expect(state.courses.map((course) => course.curriculumId)).toEqual(['c1', 'c2']);
   });
   it('does not send mutations if user rejects confirmation', async () => {
     await render();
