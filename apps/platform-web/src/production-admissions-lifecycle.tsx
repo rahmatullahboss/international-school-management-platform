@@ -174,6 +174,7 @@ export function ProductionAdmissionsLifecyclePanel(props: {
   const [selectedId, setSelectedId] = useState('');
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ProductionOperatorCommandResult>();
+  const [stage, setStage] = useState<AdmissionsLifecycleCandidate['action'] | 'all'>('all');
 
   const reload = async (): Promise<void> => {
     const nextQueue = await loadProductionOperatorWorkQueue();
@@ -200,9 +201,11 @@ export function ProductionAdmissionsLifecyclePanel(props: {
   }, []);
 
   const candidates = queue?.state === 'ready' && queue.role === 'admissions' ? queue.items : [];
+  const visibleCandidates =
+    stage === 'all' ? candidates : candidates.filter((item) => item.action === stage);
   const candidate = useMemo(
-    () => candidates.find((item) => item.applicationId === selectedId),
-    [candidates, selectedId],
+    () => visibleCandidates.find((item) => item.applicationId === selectedId),
+    [visibleCandidates, selectedId],
   );
   const permission = candidate === undefined ? undefined : ACTION_PERMISSIONS[candidate.action];
   const allowed = permission !== undefined && props.capabilities.includes(permission);
@@ -225,12 +228,18 @@ export function ProductionAdmissionsLifecyclePanel(props: {
       newOperatorIdempotencyKey(body.command),
     );
     setResult(nextResult);
-    if (nextResult.state === 'accepted') await reload();
+    if (nextResult.state === 'accepted') {
+      setStage('all');
+      await reload();
+    }
     setPending(false);
   };
 
   return (
-    <section className="pilot-coverage" aria-labelledby="admissions-lifecycle-title">
+    <section
+      className="pilot-coverage operator-register management-admission-workspace"
+      aria-labelledby="admissions-lifecycle-title"
+    >
       <div className="pilot-section-heading">
         <p>Server-owned admissions lifecycle</p>
         <h2 id="admissions-lifecycle-title">Applications requiring action</h2>
@@ -243,10 +252,53 @@ export function ProductionAdmissionsLifecyclePanel(props: {
       {queueMessage(queue)}
       {candidates.length === 0 ? null : (
         <>
-          <label className="pilot-demo-note">
+          <div
+            className="management-finance-summary"
+            aria-label="Loaded admissions actions by stage"
+          >
+            {(['all', 'review', 'issue-offer', 'accept-offer', 'convert-applicant'] as const).map(
+              (key) => {
+                const count =
+                  key === 'all'
+                    ? candidates.length
+                    : candidates.filter((item) => item.action === key).length;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={pending}
+                    aria-pressed={stage === key}
+                    onClick={() => {
+                      setStage(key);
+                      const next =
+                        key === 'all'
+                          ? candidates
+                          : candidates.filter((item) => item.action === key);
+                      setSelectedId(
+                        next.some((item) => item.applicationId === selectedId)
+                          ? selectedId
+                          : (next[0]?.applicationId ?? ''),
+                      );
+                    }}
+                  >
+                    <span>{key === 'all' ? 'সব আবেদন' : ACTION_LABELS[key]}</span>
+                    <strong>{count}</strong>
+                  </button>
+                );
+              },
+            )}
+          </div>
+          <label className="pilot-demo-note management-filter-toolbar">
             Current application
-            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-              {candidates.map((item) => (
+            <select
+              disabled={pending || visibleCandidates.length === 0}
+              value={candidate?.applicationId ?? ''}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              {visibleCandidates.length === 0 ? (
+                <option value="">এই ধাপে কোনো আবেদন নেই</option>
+              ) : null}
+              {visibleCandidates.map((item) => (
                 <option key={item.applicationId} value={item.applicationId}>
                   {item.applicationNumber} · {ACTION_LABELS[item.action]}
                 </option>
@@ -261,7 +313,11 @@ export function ProductionAdmissionsLifecyclePanel(props: {
             </div>
           ) : null}
           {candidate === undefined || !allowed ? null : (
-            <form className="pilot-demo-note" onSubmit={(event) => void submit(event)}>
+            <form
+              key={candidate.applicationId + ':' + candidate.version + ':' + candidate.action}
+              className="pilot-demo-note management-admission-form"
+              onSubmit={(event) => void submit(event)}
+            >
               {candidate.action === 'review' ? (
                 <>
                   <label>
