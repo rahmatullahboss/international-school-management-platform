@@ -5,6 +5,7 @@ import {
   type ProductionOperatorReadRoute,
   type ProductionOperatorRouteRead,
 } from './production-operator-route-read.js';
+import { formatOperatorMinorAmount } from './production-operator-money.js';
 
 export type ProductionOperatorRouteRole = 'admissions' | 'finance' | 'support';
 
@@ -117,8 +118,8 @@ function routeRows(
         item.invoiceNumber,
         item.accountHolderRef,
         item.dueDate,
-        `${item.currency} ${item.totalMinor} minor units`,
-        `${item.currency} ${item.balanceMinor} minor units`,
+        formatOperatorMinorAmount(item.currency, item.totalMinor),
+        formatOperatorMinorAmount(item.currency, item.balanceMinor),
         item.status,
       ],
     ]);
@@ -128,13 +129,13 @@ function routeRows(
     [
       item.cashierId,
       item.openedAt,
-      `${item.currency} ${item.expectedCashMinor} minor units`,
+      formatOperatorMinorAmount(item.currency, item.expectedCashMinor),
       item.countedCashMinor === null
         ? 'এখনো গণনা হয়নি'
-        : `${item.currency} ${item.countedCashMinor} minor units`,
+        : formatOperatorMinorAmount(item.currency, item.countedCashMinor),
       item.varianceMinor === null
         ? 'বন্ধ করা বাকি'
-        : `${item.currency} ${item.varianceMinor} minor units`,
+        : formatOperatorMinorAmount(item.currency, item.varianceMinor),
       item.status,
     ],
   ]);

@@ -104,7 +104,7 @@ describe('ProductionOperatorPortal finance queue states', () => {
 
     expect(html).toContain('Work queue');
     expect(html).toContain('Ready to match');
-    expect(html).toContain('BDT 125000 minor units');
+    expect(html).toContain('৳১,২৫০.০০');
     expect(html).toContain(`${financeCandidate.bankStatementLineId}:${financeCandidate.paymentId}`);
     expect(html).toContain('<button type="submit">Submit reviewed command</button>');
   });
