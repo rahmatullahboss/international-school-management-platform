@@ -82,7 +82,13 @@ beforeEach(() => {
           });
           break;
         case 'curriculum':
-          state.curricula.push({ id: 'curriculum', name: String(b.name) });
+          state.curricula.push({
+            id:
+              state.curricula.length === 0
+                ? 'curriculum'
+                : 'curriculum-' + (state.curricula.length + 1),
+            name: String(b.name),
+          });
           break;
         case 'program':
           state.programs.push({
@@ -289,6 +295,59 @@ describe('guided school setup journey', () => {
     await next();
     expect(current()).toBe('শ্রেণি-শাখা');
     expect(state.courses.map((c) => c.name)).toContain('নিজস্ব কুরআন শিক্ষা');
+  });
+  it('adds a Noorani education track alongside the existing general school without replacing its classes', async () => {
+    state.years = [
+      { id: 'year', name: '2026', code: 'AY-2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Full year',
+        yearId: 'year',
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+        sequence: 1,
+      },
+    ];
+    state.curricula = [{ id: 'curriculum', name: 'সাধারণ স্কুল' }];
+    state.programs = [
+      {
+        id: 'program-1',
+        name: 'General',
+        curriculumId: 'curriculum',
+        grades: [{ id: 'grade1', name: '1' }],
+      },
+    ];
+    state.courses = [{ id: 'courseBN', name: 'বাংলা', curriculumId: 'curriculum' }];
+    await render();
+    expect(current()).toBe('শ্রেণি-শাখা');
+    const gradeStep = Array.from(host.querySelectorAll('.wizard-steps button')).find(
+      (button) => button.textContent?.includes('শ্রেণি') && !button.textContent?.includes('শাখা'),
+    );
+    await act(async () => {
+      gradeStep?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+    });
+    expect(current()).toBe('শ্রেণি');
+    const trackChoice = host.querySelector('.wizard-info select');
+    if (!trackChoice) throw Error('No track select');
+    await act(async () => {
+      (trackChoice as HTMLSelectElement).value = 'noorani';
+      trackChoice.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    });
+    await click('+ শিক্ষাধারা যোগ করুন');
+    expect(state.curricula).toHaveLength(2);
+    expect(state.curricula[0]).toEqual({ id: 'curriculum', name: 'সাধারণ স্কুল' });
+    expect(host.textContent).toContain('নূরানী প্রথম');
+    await click('+ শিক্ষাধারা যোগ করুন');
+    expect(writes.filter((name) => name === 'curriculum')).toHaveLength(1);
+    await next();
+    expect(current()).toBe('বিষয়');
+    expect(state.programs[0]?.grades.map((grade) => grade.name)).toEqual(['1']);
+    expect(state.programs[1]?.curriculumId).toBe('curriculum-2');
+    expect(state.programs[1]?.grades.map((grade) => grade.name)).toContain('নূরানী প্রথম');
   });
   it('skips without mutating and preserves the existing advanced settings', async () => {
     await render();
