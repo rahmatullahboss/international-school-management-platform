@@ -111,6 +111,18 @@ describe('one-click default school setup using existing governed commands', () =
     expect(f.actions).toHaveLength(11);
   });
 
+  it('generates scoped codes for every automatic preset without changing existing subject IDs', async () => {
+    const f = fixture();
+    await applySchoolAutoSetup(f);
+    expect(f.state.courses).toHaveLength(6);
+    expect(f.state.courses.every((course) => /^course-SUB-[a-f0-9]{32}$/.test(course.id))).toBe(
+      true,
+    );
+    expect(new Set(f.state.courses.map((course) => course.id)).size).toBe(6);
+    const before = structuredClone(f.state.courses);
+    expect(await applySchoolAutoSetup(f)).toBe(0);
+    expect(f.state.courses).toEqual(before);
+  });
   it('does not overwrite existing years, subjects, or selected policy', async () => {
     const f = fixture();
     f.state = {

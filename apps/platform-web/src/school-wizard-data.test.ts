@@ -122,6 +122,32 @@ describe('school guided setup helpers', () => {
     expect(calls).toHaveLength(2);
     await expect(addWizardSubjects(s, 'other-curriculum', items, save)).rejects.toThrow();
   });
+  it('keeps identical preset subjects isolated across curricula with tenant-wide unique codes', async () => {
+    const s = structuredClone(fixture);
+    s.curricula.push({ id: 'curriculum-two', name: 'Madrasa' });
+    const codes = new Set<string>(['BN', 'AR']);
+    const generated: string[] = [];
+    const save = (_: string, payload: Record<string, unknown>): Promise<Setup> => {
+      const code = String(payload.code);
+      if (codes.has(code)) throw Error('tenant-wide course-key conflict');
+      codes.add(code);
+      generated.push(code);
+      s.courses.push({
+        id: 'subject-' + generated.length,
+        name: String(payload.name),
+        curriculumId: String(payload.curriculumId),
+      });
+      return Promise.resolve(structuredClone(s));
+    };
+    const requested = [{ code: 'AR', name: 'আরবি' }];
+    await addWizardSubjects(s, 'curriculum', requested, save);
+    await addWizardSubjects(s, 'curriculum-two', requested, save);
+    await addWizardSubjects(s, 'curriculum-two', [{ name: '  আরবি  ' }], save);
+    expect(generated).toHaveLength(2);
+    expect(generated.every((code) => /^SUB-[a-f0-9]{32}$/.test(code))).toBe(true);
+    expect(new Set(generated).size).toBe(2);
+    expect(s.courses[0]).toEqual(fixture.courses[0]);
+  });
   it('supports named sections and standard counts greater than three without overwriting', async () => {
     const s = structuredClone(fixture);
     const calls: Record<string, unknown>[] = [];

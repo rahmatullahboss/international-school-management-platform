@@ -1,6 +1,7 @@
 import type { Action, Setup } from './basic-school-setup';
 import { readBasicJson } from './basic-json';
 import { institutionPresets, subjectKey } from './school-wizard-presets';
+import { generatedSubjectCode } from './school-subject-identity';
 
 export const wizardStages = [
   'স্কুল পরিচিতি',
@@ -242,14 +243,8 @@ export async function addWizardSubjects(
     const key = subjectKey(name);
     if (state.courses.some((c) => c.curriculumId === curriculumId && subjectKey(c.name) === key))
       continue;
-    const digest = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(JSON.stringify([curriculumId, key])),
-    );
-    const suffix = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
-      .join('')
-      .slice(0, 32);
-    state = await save('course', { code: item.code ?? 'SUB-' + suffix, name, curriculumId });
+    const code = await generatedSubjectCode(curriculumId, name);
+    state = await save('course', { code, name, curriculumId });
     if (!state.courses.some((c) => c.curriculumId === curriculumId && subjectKey(c.name) === key))
       throw Error('নতুন বিষয় সংরক্ষণ যাচাই হয়নি।');
   }

@@ -176,7 +176,7 @@ describe('guided school setup journey', () => {
     expect(select).toBeDefined();
     await act(async () => {
       if (select) {
-        select.value = 'courseBN';
+        select.value = state.courses.find((course) => course.name === 'বাংলা')?.id ?? '';
         select.dispatchEvent(new Event('change', { bubbles: true }));
       }
       await settle();
