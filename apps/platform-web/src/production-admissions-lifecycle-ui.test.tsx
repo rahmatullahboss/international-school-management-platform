@@ -179,6 +179,36 @@ describe('ProductionAdmissionsLifecyclePanel queue and UI lifecycle', () => {
     expect(empty.html).not.toContain('<form');
   });
 
+  it('shows scoped stage counts and allows choosing a matching stage', async () => {
+    const { element, html } = await renderPanel({
+      queue: admissionsQueue([reviewCandidate, offeredCandidate]),
+      selectedId: reviewCandidate.applicationId,
+      capabilities: ['admissions.application.review'],
+    });
+    expect(html).toContain('Loaded admissions actions by stage');
+    const buttons = findElement(
+      element,
+      (el) =>
+        el.type === 'button' &&
+        (el.props as { 'aria-pressed'?: boolean })['aria-pressed'] === false,
+    );
+    expect(buttons).toBeDefined();
+    const stageButton = findElement(
+      element,
+      (el) =>
+        el.type === 'button' &&
+        (el.props as { children?: ReactNode[] }).children?.some(
+          (child) =>
+            isValidElement(child) &&
+            (child.props as { children?: ReactNode }).children === 'Accept admissions offer',
+        ) === true,
+    );
+    expect(stageButton).toBeDefined();
+    (stageButton!.props as { onClick: () => void }).onClick();
+    expect(reactMocks.setters[4]).toHaveBeenCalledWith('accept-offer');
+    expect(reactMocks.setters[1]).toHaveBeenCalledWith(offeredCandidate.applicationId);
+  });
+
   it('fails closed when the current database grants do not permit the candidate action', async () => {
     const { element, html } = await renderPanel({
       queue: admissionsQueue([reviewCandidate, offeredCandidate]),

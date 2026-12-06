@@ -7,6 +7,7 @@ import {
   ManagementHome,
   managementGroup,
   managementMobileShortcuts,
+  managementReportLinks,
   specialistManagementLinks,
 } from './management-shell';
 import { ManagementCampusSnapshot } from './management-reads';
@@ -643,6 +644,16 @@ describe('Basic V1 mounted UI interactions', () => {
     ]);
     expect(managementMobileShortcuts('/teacher', candidates)).toEqual([]);
     expect(managementMobileShortcuts('/admin', [])).toEqual([]);
+    const reportLinks = [
+      { href: '/admin/students', label: 'Students', group: 'Students' },
+      { href: '/admin/settings', label: 'Settings', group: 'Settings' },
+      { href: '/finance/expenses', label: 'Expenses', group: 'Finance' },
+    ];
+    expect(managementReportLinks(reportLinks).map((link) => link.href)).toEqual([
+      '/admin/students',
+      '/finance/expenses',
+    ]);
+    expect(managementReportLinks([])).toEqual([]);
   });
 
   it('opens the existing authorized menu from mobile More and exposes the current shortcut', async () => {
