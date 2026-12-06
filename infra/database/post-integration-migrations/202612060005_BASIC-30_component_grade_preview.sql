@@ -53,6 +53,11 @@ BEGIN
   OR mapped.category_id IS DISTINCT FROM NEW.category_id
   OR mapped.assessment_state NOT IN('published','closed')
   OR category_policy IS DISTINCT FROM source_policy
+  OR EXISTS(SELECT 1 FROM gradebook.assessment_result r
+   WHERE r.tenant_id=NEW.tenant_id AND r.assessment_id=NEW.assessment_id
+    AND NOT EXISTS(SELECT 1 FROM academics.basic_exam_candidate x
+     WHERE x.tenant_id=r.tenant_id AND x.exam_id=source_exam
+      AND x.student_profile_id=r.student_profile_id))
   OR EXISTS(SELECT 1 FROM gradebook.gradebook_lock l
    WHERE l.tenant_id=NEW.tenant_id AND l.section_id=source_section
     AND l.reporting_period_id=source_period AND l.lock_state='locked')
@@ -66,12 +71,21 @@ CREATE TRIGGER basic_exam_component_assessment_immutable
  FOR EACH ROW EXECUTE FUNCTION academics.basic_exam_component_mapping_guard();
 
 -- Canonical gradebook's existing lock guard protects UPDATE/DELETE; protect
--- INSERT of new component assessment results too. The trigger only acts when
--- the assessment belongs to the new scoped mapping, leaving legacy unchanged.
+-- INSERT of new component assessment results too. Enforce frozen exam roster
+-- membership and immutable mapped score identity; leave legacy unchanged.
 CREATE FUNCTION academics.basic_exam_component_result_insert_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,academics,gradebook,pg_temp AS $guard$
 BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF (OLD.tenant_id,OLD.assessment_id,OLD.student_profile_id)
+     IS DISTINCT FROM (NEW.tenant_id,NEW.assessment_id,NEW.student_profile_id)
+   AND EXISTS(SELECT 1 FROM academics.basic_exam_component_assessment m
+    WHERE (m.tenant_id,m.assessment_id) IN
+     ((OLD.tenant_id,OLD.assessment_id),(NEW.tenant_id,NEW.assessment_id)))
+  THEN RAISE EXCEPTION 'component score identity is immutable'; END IF;
+  RETURN NEW;
+ END IF;
  IF EXISTS (
   SELECT 1 FROM academics.basic_exam_component_assessment m
   JOIN gradebook.assessment a ON a.tenant_id=m.tenant_id AND a.assessment_id=m.assessment_id
@@ -80,12 +94,20 @@ BEGIN
   WHERE m.tenant_id=NEW.tenant_id AND m.assessment_id=NEW.assessment_id
    AND l.lock_state='locked'
  ) THEN RAISE EXCEPTION 'locked component gradebook rejects new score'; END IF;
+ IF EXISTS (
+  SELECT 1 FROM academics.basic_exam_component_assessment m
+  JOIN academics.basic_exam_subject b ON b.tenant_id=m.tenant_id AND b.subject_id=m.subject_id
+  WHERE m.tenant_id=NEW.tenant_id AND m.assessment_id=NEW.assessment_id
+   AND NOT EXISTS(SELECT 1 FROM academics.basic_exam_candidate x
+    WHERE x.tenant_id=m.tenant_id AND x.exam_id=b.exam_id
+     AND x.student_profile_id=NEW.student_profile_id)
+ ) THEN RAISE EXCEPTION 'component score student outside exam roster'; END IF;
  RETURN NEW;
 END $guard$;
 REVOKE ALL ON FUNCTION academics.basic_exam_component_result_insert_guard()
  FROM PUBLIC,app_runtime,app_production_runtime;
 CREATE TRIGGER basic_exam_component_locked_score_guard
- BEFORE INSERT ON gradebook.assessment_result FOR EACH ROW
+ BEFORE INSERT OR UPDATE OF tenant_id,assessment_id,student_profile_id ON gradebook.assessment_result FOR EACH ROW
  EXECUTE FUNCTION academics.basic_exam_component_result_insert_guard();
 
 -- Private SECURITY INVOKER helper: never directly exposed to the runtime login.
@@ -105,6 +127,7 @@ DECLARE
  percentages jsonb:='{}'::jsonb; evidence jsonb:='{}'::jsonb;
  band gradebook.grade_scale_level%ROWTYPE; pass boolean;
  total_weight numeric:=0; components_count integer:=0;
+ seen_codes text[]:=ARRAY[]::text[];
 BEGIN
  IF NOT EXISTS(
   SELECT 1 FROM academics.basic_exam_subject b
@@ -122,8 +145,9 @@ BEGIN
  AND v.publication_state='published' AND v.policy_key LIKE 'school-config:%';
  SELECT c.config INTO config FROM gradebook.school_grading_policy_config c
  WHERE c.tenant_id=p_tenant AND c.policy_version_id=chosen_policy;
- IF policy.policy_version_id IS NULL OR jsonb_typeof(config->'components')<>'array'
-  OR jsonb_array_length(config->'components') NOT BETWEEN 1 AND 8
+ IF policy.policy_version_id IS NULL OR jsonb_typeof(config->'components') IS DISTINCT FROM 'array'
+ THEN RETURN jsonb_build_object('status','invalid-policy'); END IF;
+ IF jsonb_array_length(config->'components') NOT BETWEEN 1 AND 8
   OR COALESCE(config->>'missing','') NOT IN ('zero','incomplete')
   OR COALESCE(config->>'mode','') NOT IN ('numeric','qualitative')
   OR (config->>'mode'='numeric' AND policy.calculation_mode<>'traditional')
@@ -135,12 +159,15 @@ BEGIN
      <>jsonb_array_length(config->'components')
  THEN RETURN jsonb_build_object('status','invalid-policy'); END IF;
  FOR component IN SELECT value FROM jsonb_array_elements(config->'components') LOOP
-  IF jsonb_typeof(component)<>'object'
-   OR jsonb_typeof(component->'code')<>'string'
-   OR jsonb_typeof(component->'minimumPass')<>'number'
-   OR jsonb_typeof(component->'weight')<>'number'
+  IF jsonb_typeof(component) IS DISTINCT FROM 'object'
+   OR jsonb_typeof(component->'code') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(component->'minimumPass') IS DISTINCT FROM 'number'
+   OR jsonb_typeof(component->'weight') IS DISTINCT FROM 'number'
   THEN RETURN jsonb_build_object('status','invalid-policy'); END IF;
   code:=component->>'code';label:=component->>'label';
+  IF code='' OR code=ANY(seen_codes)
+  THEN RETURN jsonb_build_object('status','invalid-policy'); END IF;
+  seen_codes:=array_append(seen_codes,code);
   minimum_pass:=(component->>'minimumPass')::numeric;
   SELECT c.* INTO actual_category FROM gradebook.assessment_category c
   WHERE c.tenant_id=p_tenant AND c.policy_version_id=chosen_policy
