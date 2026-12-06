@@ -23,6 +23,7 @@
 
 - New component mapping is allowed only for a **published, prepared, unlocked** exam and only for a matching canonical assessment/category/policy. It cannot be updated or deleted.
 - A scoped trigger rejects **new** gradebook assessment-result INSERTs for mapped components after the reporting period is locked; existing Gradebook guards already reject locked UPDATE/DELETE.
+- Candidate hardening: reject attachment of assessments containing off-roster scores; reject new off-roster component results and reassignment of mapped score identities. The private preview rejects duplicate component codes and missing/malformed component fields. New regression assertions require native PG18 execution; this source revision is not yet QA-admitted.
 - FORCE RLS and zero direct runtime table grants are enforced. The read-only calculator is private `SECURITY INVOKER`, with EXECUTE revoked from the runtime login.
 - Any future writable component endpoint must authorize a real signed, tenant/campus-scoped teacher or approver session, use idempotency/CAS, and deny finalization by the actor who entered the results. Never ask the browser to supply the tenant or override the grade scale.
 

@@ -140,6 +140,23 @@ BEGIN
  jsonb_array_length(result->'componentFailures')<>0 OR
  result->'inputEvidence'->'WRITTEN'->>'assessmentId'<>written_assessment::text
  THEN RAISE EXCEPTION 'weighted canonical score calculation %',result; END IF;
+ -- Reject a forged student at the storage boundary, not just the preview.
+ BEGIN
+  INSERT INTO gradebook.assessment_result(
+   tenant_id,assessment_id,student_profile_id,result_state,raw_score,entered_by)
+  VALUES(tenant,written_assessment,'96000000-0000-4000-8000-000000000002','scored',10,actor);
+  RAISE EXCEPTION 'out-of-roster component score inserted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'component score student outside exam roster' THEN RAISE; END IF;
+ END;
+ BEGIN
+  UPDATE gradebook.assessment_result SET student_profile_id=student_missing
+  WHERE tenant_id=tenant AND assessment_id=written_assessment
+   AND student_profile_id=student_score;
+  RAISE EXCEPTION 'mapped score identity rewrite permitted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'component score identity is immutable' THEN RAISE; END IF;
+ END;
  -- An invalid canonical score cannot be silently clamped to full marks.
  UPDATE gradebook.assessment_result SET raw_score=31
  WHERE tenant_id=tenant AND assessment_id=mcq_assessment
