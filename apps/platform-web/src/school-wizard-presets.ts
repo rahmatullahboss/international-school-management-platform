@@ -48,6 +48,45 @@ export const institutionPresets = [
       'দাওরায়ে হাদিস',
     ],
   },
+  {
+    id: 'kindergarten',
+    name: 'কিন্ডারগার্টেন / প্রাক-প্রাথমিক',
+    grades: ['Pre-Play', 'Play', 'Nursery', 'KG', 'LKG', 'UKG'],
+  },
+  {
+    id: 'qaumi',
+    name: 'কওমি মাদ্রাসা',
+    grades: [
+      'মিজান',
+      'নাহবেমীর',
+      'হেদায়াতুন্নাহু',
+      'কাফিয়া',
+      'শরহে জামি',
+      'জালালাইন',
+      'মিশকাত',
+      'দাওরায়ে হাদিস',
+    ],
+  },
+  {
+    id: 'english',
+    name: 'ইংলিশ মিডিয়াম',
+    grades: [
+      'Reception',
+      'Year 1',
+      'Year 2',
+      'Year 3',
+      'Year 4',
+      'Year 5',
+      'Year 6',
+      'Year 7',
+      'Year 8',
+      'Year 9',
+      'Year 10',
+      'Year 11',
+      'Year 12',
+    ],
+  },
+  { id: 'technical', name: 'কারিগরি / ভোকেশনাল', grades: ['নবম', 'দশম', 'একাদশ', 'দ্বাদশ'] },
 ] as const;
 export const extraSubjectGroups = [
   {

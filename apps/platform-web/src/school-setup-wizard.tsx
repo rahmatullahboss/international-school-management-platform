@@ -3,6 +3,7 @@ import { BasicSchoolSetup, type Setup, type Action } from './basic-school-setup'
 import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
+import { addInstitutionTrack } from './school-institution-tracks';
 import {
   allSubjectChoices,
   extraSubjectGroups,
@@ -98,6 +99,8 @@ function WizardBody({
   const [yearId, setYearId] = useState(onlyId(initial.years));
   const [termId, setTermId] = useState(onlyId(initial.terms));
   const [curriculumId, setCurriculumId] = useState(onlyId(initial.curricula));
+  const [trackPreset, setTrackPreset] = useState('');
+  const [trackName, setTrackName] = useState('');
   const [programId, setProgramId] = useState(onlyId(initial.programs));
   const [gradeNames, setGradeNames] = useState(
     initial.programs.length === 1
@@ -171,6 +174,53 @@ function WizardBody({
     setMessage('');
     setStep(index);
     requestAnimationFrame(() => heading.current?.focus());
+  }
+  async function createTrack(): Promise<void> {
+    if (running.current) return;
+    const controller = new AbortController();
+    running.current = controller;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    setProgress('শিক্ষাধারা যাচাই হচ্ছে…');
+    try {
+      const current = await readWizardSetup(controller.signal);
+      if (!current.canSetup || !current.singleCampus)
+        throw Error('প্রতিষ্ঠানের শিক্ষাধারা পরিবর্তনের অনুমতি নেই।');
+      const result = await addInstitutionTrack(
+        current,
+        trackPreset,
+        trackName,
+        async (action, payload) => {
+          await writeWizardSetup(action, payload, controller.signal);
+          const updated = await readWizardSetup(controller.signal);
+          if (!updated.canSetup || !updated.singleCampus)
+            throw Error('সেটআপ অনুমতি পরিবর্তিত হয়েছে।');
+          return updated;
+        },
+      );
+      if (!controller.signal.aborted) {
+        setData(result.state);
+        setCurriculumId(result.curriculum.id);
+        setProgramId('');
+        setRosterCourse('');
+        setGradeNames(sortedGradeNames(result.suggestedGrades));
+        setMessage(
+          result.created
+            ? 'নতুন শিক্ষাধারা সংরক্ষিত হয়েছে। এখন এই শিক্ষাধারার শ্রেণি বেছে নিন।'
+            : 'এই শিক্ষাধারা আগে থেকেই আছে। বিদ্যমান তথ্য অপরিবর্তিত রয়েছে।',
+        );
+        setProgress('');
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setError(e instanceof Error ? e.message : 'শিক্ষাধারা সংরক্ষণ হয়নি।');
+        setProgress('');
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+      if (running.current === controller) running.current = null;
+    }
   }
   async function saveAndNext() {
     if (running.current) return;
@@ -456,6 +506,44 @@ function WizardBody({
         <p>
           স্কুলে যে শ্রেণিগুলো চালু করবেন সেগুলো বেছে নিন। আগে তৈরি শ্রেণিগুলো অপরিবর্তিত থাকবে।
         </p>
+        <div className="wizard-info">
+          <strong>একই প্রতিষ্ঠানে একাধিক শিক্ষাধারা?</strong>
+          <p>
+            সাধারণ স্কুল, নূরানী, মাদ্রাসা বা অন্য শিক্ষাধারা আলাদা পাঠ্যক্রম হিসেবে যোগ করুন।
+            প্রতিটির শ্রেণি ও বিষয় আলাদা থাকবে।
+          </p>
+          <div className="wizard-fields">
+            <label>
+              শিক্ষাধারার ধরন
+              <select value={trackPreset} onChange={(e) => setTrackPreset(e.target.value)}>
+                <option value="">নিজের নাম লিখব</option>
+                {institutionPresets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {trackPreset === '' ? (
+              <label>
+                শিক্ষাধারার নাম
+                <input
+                  value={trackName}
+                  maxLength={160}
+                  placeholder="যেমন: বিশেষ শিক্ষা শাখা"
+                  onChange={(e) => setTrackName(e.target.value)}
+                />
+              </label>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            disabled={busy || (!trackPreset && !trackName.trim())}
+            onClick={() => void createTrack()}
+          >
+            + শিক্ষাধারা যোগ করুন
+          </button>
+        </div>
         {data.curricula.length > 1 ? (
           <SelectField
             label="পাঠ্যক্রম"
@@ -464,7 +552,14 @@ function WizardBody({
             change={(v) => {
               setCurriculumId(v);
               setProgramId('');
-              setGradeNames([]);
+              setRosterCourse('');
+              setGradeNames(
+                sortedGradeNames(
+                  data.programs
+                    .filter((program) => program.curriculumId === v)
+                    .flatMap((program) => program.grades.map((grade) => grade.name)),
+                ),
+              );
             }}
           />
         ) : null}
