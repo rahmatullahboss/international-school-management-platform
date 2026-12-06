@@ -81,6 +81,9 @@ describe('ProductionOperatorPortal', () => {
 
       expect(markup).toContain(registerTitle);
       expect(markup).toContain('Loading authoritative records');
+      expect(markup).toContain('Search loaded records');
+      expect(markup).toContain('Refresh records');
+      expect(markup).toContain('No verified records loaded');
       expect(markup).toContain('Server-owned workflow connected');
       expect(markup).toContain('never falls back to pilot rows');
       expect(markup).not.toContain('Rahman family · Aya Rahman');
@@ -115,6 +118,7 @@ describe('ProductionOperatorPortal', () => {
       expect(markup).toContain(registerTitle);
       expect(markup).toContain('Authority and data source');
       expect(markup).toContain('Authoritative read service pending');
+      expect(markup).not.toContain('Search loaded records');
       expect(markup).toContain('browser never substitutes pilot rows');
       expect(markup).not.toContain('Rahman family · Aya Rahman');
       expect(markup).not.toContain('Ozzyl International Demo School</td>');
