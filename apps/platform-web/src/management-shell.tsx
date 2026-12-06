@@ -290,6 +290,12 @@ export function ManagementShell({
   );
 }
 
+/** Report shortcuts reuse authorized workspaces, not a new permission surface. */
+export function managementReportLinks(links: readonly ManagementLink[]): ManagementLink[] {
+  const keys = ['students', 'attendance', 'staff-attendance', 'marks', 'timetable', 'expenses'];
+  return keys.flatMap((key) => links.filter((link) => link.href.endsWith('/' + key)));
+}
+
 export function ManagementHome({
   links,
   home,
@@ -304,7 +310,9 @@ export function ManagementHome({
   const allowed = links.filter((link) => link.href !== home);
   const finance = allowed.find((link) => link.href === home + '/expenses');
   const priority = managementMobileShortcuts(home, allowed);
-  const remaining = allowed.filter((link) => !priority.some((item) => item.href === link.href));
+  const nonPriority = allowed.filter((link) => !priority.some((item) => item.href === link.href));
+  const reports = managementReportLinks(nonPriority);
+  const remaining = nonPriority.filter((link) => !reports.some((item) => item.href === link.href));
   return (
     <section className="management-home">
       <h1>স্কুল কার্যক্রম</h1>
@@ -336,6 +344,23 @@ export function ManagementHome({
           href={finance.href}
           setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href}
         />
+      ) : null}
+      {reports.length ? (
+        <section
+          className="management-home-group management-report-shortcuts"
+          aria-label="রিপোর্ট ও রপ্তানি"
+        >
+          <h2>রিপোর্ট ও রপ্তানি</h2>
+          <p>অনুমোদিত তালিকা, হিসাব ও ফলাফল দেখতে সংশ্লিষ্ট পেজ খুলুন।</p>
+          <div className="management-quick-grid">
+            {reports.map((link) => (
+              <a key={link.href} href={link.href}>
+                {link.label}
+                <span aria-hidden="true">›</span>
+              </a>
+            ))}
+          </div>
+        </section>
       ) : null}
       {allowed.length ? (
         groupOrder.map((group) => {
