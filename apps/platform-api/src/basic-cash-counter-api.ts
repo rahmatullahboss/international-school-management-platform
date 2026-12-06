@@ -937,11 +937,15 @@ export async function handleBasicCashCounter(
       payload = { month };
     } else return fail('invalid', 400);
   } else if (expenses) {
-    const date = url.searchParams.get('date');
+    const date = url.searchParams.get('date'),
+      month = url.searchParams.get('month');
     if (url.searchParams.size === 0) payload = {};
     else if (url.searchParams.size === 1 && date && /^\d{4}-\d{2}-\d{2}$/u.test(date))
       payload = { date };
-    else return fail('invalid', 400);
+    else if (url.searchParams.size === 1 && month && /^\d{4}-(0[1-9]|1[0-2])$/u.test(month)) {
+      action = 'monthly';
+      payload = { month };
+    } else return fail('invalid', 400);
   } else if (lifecycle) {
     const search = url.searchParams.get('search') ?? '';
     if (url.searchParams.size > (url.searchParams.has('search') ? 1 : 0) || search.length > 120)

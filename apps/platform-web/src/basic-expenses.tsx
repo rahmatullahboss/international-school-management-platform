@@ -4,6 +4,7 @@ import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { endpoint, money, type Totals } from './finance-summary-shared';
 import { ManagementLedgerComparison } from './management-finance-snapshot';
+import { ManagementMonthlyFinance } from './management-monthly-finance';
 export { ManagementFinanceSnapshot, financeReadFailure } from './management-finance-snapshot';
 type Expense = {
   id: string;
@@ -243,6 +244,7 @@ export function BasicExpenses(): ReactElement {
             </div>
           </dl>
           <ManagementLedgerComparison totals={data.totals} />
+          <ManagementMonthlyFinance reportDate={data.reportDate} />
           <p>নিট নগদ চলাচল ক্যাশের মোট ব্যালেন্স নয়; লেজার আয় এবং আদায়ও এক নয়।</p>
           {data.canSetup ? (
             <form onSubmit={(e) => submit(e, 'account')}>
