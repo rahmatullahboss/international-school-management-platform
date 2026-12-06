@@ -1,5 +1,6 @@
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
+import { BasicComponentMarks, type ComponentExamMode } from './basic-component-marks';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
 import './basic-exam-marks.css';
@@ -117,6 +118,10 @@ export function BasicExamMarks(): ReactElement {
   const [list, setList] = useState<Listing>();
   const [exam, setExam] = useState('');
   const [detail, setDetail] = useState<Detail>();
+  const [examMode, setExamMode] = useState<'idle' | 'loading' | 'legacy' | 'component' | 'error'>(
+    'idle',
+  );
+  const [componentMode, setComponentMode] = useState<ComponentExamMode>();
   const [subject, setSubject] = useState('');
   const [student, setStudent] = useState('');
   const [correction, setCorrection] = useState<Row>();
@@ -160,6 +165,33 @@ export function BasicExamMarks(): ReactElement {
         if (!c.signal.aborted) setMessage('নম্বরের তথ্য পাওয়া যায়নি।');
       });
     return () => c.abort();
+  }, [exam, revision]);
+  useEffect(() => {
+    setComponentMode(undefined);
+    setExamMode(exam ? 'loading' : 'idle');
+    if (!exam) return;
+    const controller = new AbortController();
+    void fetch(
+      '/auth/v1/academics/component-marks?' + new URLSearchParams({ examId: exam }).toString(),
+      {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: controller.signal,
+      },
+    )
+      .then(async (response) => {
+        const result = await readBasicJson<ComponentExamMode>(response);
+        if (!response.ok || !result.ok || !['legacy', 'component'].includes(result.mode))
+          throw Error('Exam marks mode unavailable');
+        if (!controller.signal.aborted) {
+          setComponentMode(result);
+          setExamMode(result.mode);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setExamMode('error');
+      });
+    return () => controller.abort();
   }, [exam, revision]);
   const current = detail?.subjects.find((s) => s.id === subject);
   useEffect(() => {
@@ -289,7 +321,23 @@ export function BasicExamMarks(): ReactElement {
           ))}
         </select>
       </label>
-      {detail ? (
+      {exam && examMode === 'loading' ? (
+        <p role="status">পরীক্ষার নম্বরের ধরন যাচাই হচ্ছে…</p>
+      ) : null}
+      {exam && examMode === 'error' ? (
+        <p role="alert">
+          পরীক্ষার নম্বরের ধরন যাচাই করা যায়নি; কোনো পরিবর্তন করা যাবে না। রিফ্রেশ করুন।
+        </p>
+      ) : null}
+      {examMode === 'component' && componentMode && detail ? (
+        <BasicComponentMarks
+          key={exam}
+          examId={exam}
+          initial={componentMode}
+          subjects={detail.subjects.map(({ id, name, canWrite }) => ({ id, name, canWrite }))}
+        />
+      ) : null}
+      {examMode === 'legacy' && detail ? (
         <>
           <h3>
             {detail.title} · {detail.section}

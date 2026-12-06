@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { handleBasicCashCounter, parseComponentMarksMutation } from './basic-cash-counter-api.js';
+
+const endpoint = 'https://school.example.test/auth/v1/academics/component-marks';
+const examId = '97000000-0000-4000-8000-000000000001';
+const subjectId = '97000000-0000-4000-8000-000000000002';
+const studentId = '97000000-0000-4000-8000-000000000003';
+const env = {
+  APP_ENV: 'production',
+  DATABASE_URL: 'postgresql://unreachable.example.test/db',
+  AUTH_SESSION_SECRET: 's'.repeat(40),
+  AUTH_SESSION_REGISTRY_SOURCE: 'database',
+  AUTH_PERMISSION_SOURCE: 'database',
+  RUNTIME_MUTATION_SOURCE: 'database',
+  AUTH_ALLOWED_WEB_ORIGINS: 'https://school.example.test',
+};
+const prepare = { action: 'prepare', examId, expectedVersion: 3 };
+const save = {
+  action: 'save',
+  examId,
+  subjectId,
+  code: 'WRITTEN',
+  version: 1,
+  lines: [
+    { studentId, state: 'scored', score: 65 },
+    { studentId: '97000000-0000-4000-8000-000000000004', state: 'absent', score: null },
+  ],
+};
+function post(payload: unknown, extras: Record<string, string> = {}) {
+  return new Request(endpoint, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'idempotency-key': 's05-component-test-001',
+      origin: 'https://school.example.test',
+      ...extras,
+    },
+    body: JSON.stringify(payload),
+  });
+}
+describe('BASIC-31 authenticated component marks HTTP surface', () => {
+  it('accepts exact prepare and score batches with explicit absence', () => {
+    expect(parseComponentMarksMutation(prepare)).toEqual({
+      action: 'prepare',
+      payload: { examId, expectedVersion: 3 },
+    });
+    expect(parseComponentMarksMutation(save)?.action).toBe('save');
+  });
+  it('rejects forged tenant, duplicate students, fabricated scores and malformed CAS versions', () => {
+    const invalid: unknown[] = [
+      { ...prepare, tenantId: examId },
+      { ...prepare, expectedVersion: -1 },
+      { ...prepare, expectedVersion: '3' },
+      { ...save, action: 'finalize' },
+      { ...save, tenantId: examId },
+      { ...save, code: '../OTHER' },
+      { ...save, version: 0 },
+      { ...save, lines: [] },
+      { ...save, lines: [save.lines[0], save.lines[0]] },
+      { ...save, lines: [{ studentId, state: 'scored', score: 101.234 }] },
+      { ...save, lines: [{ studentId, state: 'scored', score: -1 }] },
+      { ...save, lines: [{ studentId, state: 'absent', score: 0 }] },
+      { ...save, lines: [{ studentId, state: 'scored', score: '65' }] },
+      { ...save, lines: [{ studentId, state: 'scored', score: null }] },
+      { ...save, lines: [{ studentId, state: 'scored', score: Number.NaN }] },
+    ];
+    for (const payload of invalid) expect(parseComponentMarksMutation(payload)).toBeUndefined();
+  });
+  it('requires authenticated signed session for prepare/save/detail/preview', async () => {
+    expect((await handleBasicCashCounter(post(prepare), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(post(save), env))?.status).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(endpoint + '?examId=' + examId + '&subjectId=' + subjectId),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(
+            endpoint + '?examId=' + examId + '&subjectId=' + subjectId + '&studentId=' + studentId,
+          ),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+  });
+  it('accepts a mode read without exposing any marks before authentication', async () => {
+    expect(
+      (await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId), env))?.status,
+    ).toBe(401);
+  });
+  it('rejects query injection, cross-origin mutation and wrong request limits', async () => {
+    const badQueries = [
+      '',
+      '?examId=bad&subjectId=' + subjectId,
+      '?subjectId=' + subjectId,
+      '?examId=' + examId + '&subjectId=' + subjectId + '&tenantId=forged',
+      '?examId=' + examId + '&subjectId=' + subjectId + '&studentId=bad',
+    ];
+    for (const query of badQueries)
+      expect((await handleBasicCashCounter(new Request(endpoint + query), env))?.status).toBe(400);
+    expect(
+      (await handleBasicCashCounter(post(save, { origin: 'https://evil.example' }), env))?.status,
+    ).toBe(403);
+    expect((await handleBasicCashCounter(post(save, { 'idempotency-key': '' }), env))?.status).toBe(
+      400,
+    );
+    expect((await handleBasicCashCounter(post({ ...save, tenantId: examId }), env))?.status).toBe(
+      400,
+    );
+  });
+  it('is unavailable unless protected runtime database configuration is enabled', async () => {
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(endpoint + '?examId=' + examId + '&subjectId=' + subjectId),
+          { ...env, DATABASE_URL: '' },
+        )
+      )?.status,
+    ).toBe(503);
+    expect(
+      await handleBasicCashCounter(post(save), { ...env, APP_ENV: 'staging' }),
+    ).toBeUndefined();
+    expect(
+      (await handleBasicCashCounter(new Request(endpoint, { method: 'DELETE' }), env))?.status,
+    ).toBe(405);
+  });
+});

@@ -370,6 +370,15 @@ function fixture(url: URL): unknown {
           sections: [{ ...section, termId: term.id, courses: [course], teachers: [person] }],
           versions: [version],
         };
+  if (path.endsWith('/component-marks'))
+    return {
+      ok: true,
+      examId: exam.id,
+      mode: 'legacy',
+      prepared: true,
+      examVersion: 1,
+      canApprove: true,
+    };
   if (path.endsWith('/marks'))
     return url.searchParams.has('examId')
       ? {

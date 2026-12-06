@@ -1,6 +1,6 @@
 # S05 — Canonical component grade contract (BASIC-30 candidate)
 
-**Status:** source candidate, **not merged to Main and not deployed**. Requires BASIC-29 (draft exam policy selection) and previously deployed BASIC-28 (institution policy publication). Do not confuse the calculator with live score entry or result publication.
+**Status:** stacked BASIC-29/30/31 source candidates, **not merged to Main and not deployed**. BASIC-28 institution policy publication is already in Production. The BASIC-31 signed component writer and Bengali Marks UI have passed isolated verification, but calculated-grade finalization, independent approval and report cards are not implemented. Do not treat these candidates as live.
 
 ## Source of truth
 
@@ -28,11 +28,15 @@
 
 ## Release blockers / next implementation
 
-- Create the **signed component-prepare/save** commands that populate the canonical gradebook assessments/results atomically, with subject-teacher assignments, candidate scope, score precision, proper absence audit and optimistic concurrency.
-- Separate the existing Basic raw mark path from component mode so a user cannot finalize one mode while the other is incomplete. Do not modify old published exams.
+- **BASIC-31 candidate locally tested:** signed Prepare, Detail, Mode, Save and read-only Preview. Prepare reuses the canonical `records.reporting_period` and `gradebook.assessment`; teacher-scoped Save uses the existing `gradebook.assessment_result` with frozen roster, score validation, idempotency, CAS and absence evidence. This is not Production activated.
+- **Mode isolation locally tested:** a guard rejects legacy raw-mark Prepare for policy-bound exams. The existing Marks page checks server mode before showing legacy actions and renders a separate component UI when bound. There is no component Finalize until the independent grade publisher is complete; old published exams remain unchanged.
 - Calculate full student GPA from required/fourth-subject assignments in S04 and the selected immutable grading policy; handle qualitative/Noorani/Hifz programmes without inventing numeric GPA.
 - Have an independent approver lock the period, write `gradebook.grade_calculation_snapshot` plus `grade_calculation_input` evidence and `grade_publication` in a single audited transaction. Add revision/correction and readback/print test cases.
 - Verify signed real-school end-to-end acceptance before any Production feature activation. BASIC-29/30 are held as candidate migrations until their consumers and protected operational flow are complete.
+
+## BASIC-31 local acceptance checkpoint
+
+The signed isolated browser/session tests cover component Prepare (approver only), Save (active assigned teacher only), Detail/Mode and read-only student Preview. Written 65/70 plus MCQ 26/30 yields 91% and A+ from the canonical policy. Recorded absence differs from blank missing. Invalid scores, forged students, stale revisions, idempotency repurposing and Save after gradebook lock are denied. The HTTP boundary forbids tenant overrides and enforces same-origin idempotent writes. Existing Marks UI hides raw controls for component-bound exams. **No calculated grade snapshot or report-card publication occurs.**
 
 ## Candidate QA
 
