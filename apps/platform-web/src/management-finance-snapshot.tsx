@@ -1,6 +1,7 @@
 import { readBasicJson } from './basic-json';
 import { useEffect, useState, type ReactElement } from 'react';
 import { endpoint, money, type Totals } from './finance-summary-shared';
+import { ManagementMonthlyFinance } from './management-monthly-finance';
 export function financeReadFailure(
   status: number,
   reason?: string,
@@ -148,6 +149,7 @@ export function ManagementFinanceSnapshot({
         </p>
       )}
       {snapshot ? <ManagementLedgerComparison totals={snapshot.totals} /> : null}
+      {snapshot ? <ManagementMonthlyFinance reportDate={snapshot.reportDate} /> : null}
       {error === 'setup' && setupHref ? <a href={setupHref}>প্রাথমিক হিসাব সেটআপ</a> : null}
       {error === 'session' ? <a href="/login">আবার লগইন করুন</a> : null}
       {error === 'unavailable' ? (

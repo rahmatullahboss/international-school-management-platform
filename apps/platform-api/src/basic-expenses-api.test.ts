@@ -56,6 +56,17 @@ describe('Basic expense HTTP boundary', () => {
         body: JSON.stringify(expense),
       });
     expect((await handleBasicCashCounter(new Request(url), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(new Request(url + '?month=2026-12'), env))?.status).toBe(
+      401,
+    );
+    for (const query of [
+      'month=2026-13',
+      'month=2026-12&month=2026-11',
+      'month=2026-12&date=2026-12-01',
+      'month=2026-12&tenantId=' + id,
+    ]) {
+      expect((await handleBasicCashCounter(new Request(url + '?' + query), env))?.status).toBe(400);
+    }
     expect((await handleBasicCashCounter(post('https://evil.example.test'), env))?.status).toBe(
       403,
     );

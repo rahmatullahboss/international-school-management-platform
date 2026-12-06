@@ -171,6 +171,8 @@ case "${1:-all}" in
                 if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612050001_BASIC-25_office_student_pagination.sql
                 fi
+                psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060001_BASIC-26_monthly_finance.sql
+                psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-monthly-finance.sql
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
                   bash tests/integration/verify-basic-v1-populated-recovery.sh

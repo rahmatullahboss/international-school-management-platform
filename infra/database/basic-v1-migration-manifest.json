@@ -213,6 +213,12 @@
       "id": "202612050001_BASIC-25_office_student_pagination",
       "stream": "BASIC-25",
       "path": "infra/database/post-integration-migrations/202612050001_BASIC-25_office_student_pagination.sql"
+    },
+    {
+      "order": 36,
+      "id": "202612060001_BASIC-26_monthly_finance",
+      "stream": "BASIC-26",
+      "path": "infra/database/post-integration-migrations/202612060001_BASIC-26_monthly_finance.sql"
     }
   ]
 }
