@@ -35,4 +35,24 @@ The designated deployment agent owns database migration, runtime deployment and 
 - Verify native login and authorized Admin, Admissions, Cashier and Staff workflows in desktop/mobile browsers; include reports/print, actual monthly data and pagination, forbidden operations and no stale records after denied reads. Use authorized test data only.
 - Record live receipts and owner acceptance separately. Do not treat fixture tests as live acceptance.
 
-Status: scoped UI implementation merged and locally verified. Production deployment, current live migration/credential evidence, full exact-candidate release verification and live user acceptance remain outstanding in this handoff. No production writes, migrations or deploys were performed by this UX stream.
+Status at the initial `ac7d4b2` checkpoint: scoped UI implementation merged and locally verified. Production deployment, current live migration/credential evidence, full exact-candidate release verification and live user acceptance remained outstanding. No production writes, migrations or deploys were performed by this UX stream.
+
+## Follow-up regression — Main `e3629601c9575796e8130e954fc6152ec2bd2f76`
+
+Date: 2026-12-06 (Asia/Dhaka). This check includes subsequent S04 grade-subject assignments (BASIC-27) and S05 institution grading-policy (BASIC-28) source merged by separate agents, **in addition to** the Management UX work described above.
+
+| QA gate | Exact-source local result |
+| --- | --- |
+| Full Vitest suite (`npm exec --offline -- vitest run --maxWorkers=2`) | **1,753/1,753 PASS**, 313 files PASS; 1 existing external Neon test skipped |
+| Repository TypeScript (`npm run typecheck`) | PASS |
+| Web build (`npm run build --workspace=@school/platform-web`) | PASS |
+| Management Chromium synthetic browser | **5/5 PASS in one complete run** |
+| Print Chromium | **7/7 PASS in one complete run** |
+| Architecture and runtime reachability | PASS, 70 reachable runtime source files |
+| Production API Wrangler packaging (`--env production --dry-run`) | PASS |
+| Production Web Wrangler packaging (`--env production --dry-run`) | PASS |
+| Selected UI source Prettier | PASS |
+
+No assertion failures occurred in the full Vitest, browser, or print suite on the pinned application source. A Production `wrangler --dry-run` proves packaging only, **not deployment or live operation**. No source code or application DB changes were made by this QA stream.
+
+Separate S04/S05 release tracker records their own production database and Worker deployment receipts; those are **release-agent records**, not fresh live readback or authenticated UAT by this QA stream. Consult [universal institution tracker](2026-12-06-universal-institution-tracker.md) and current release agent readback before acting; do not replay BASIC-26, BASIC-27 or BASIC-28 migrations that already have matching production receipts. Owner-role/cross-school real-session security tests and final live workflow acceptance remain distinct from these local fixture results.
