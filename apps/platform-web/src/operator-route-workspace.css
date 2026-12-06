@@ -52,6 +52,57 @@
   border-radius: 8px;
 }
 
+.operator-register__records {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.operator-register__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.operator-register__toolbar label {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 0.35rem;
+  min-width: 0;
+  color: #344b69;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.operator-register__toolbar input,
+.operator-register__toolbar button {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #a9bac5;
+  border-radius: 8px;
+  font: inherit;
+  background: white;
+  color: #234458;
+}
+
+.operator-register__toolbar input {
+  width: 100%;
+}
+
+.operator-register__toolbar button:not(:disabled) {
+  cursor: pointer;
+}
+
+.operator-register__toolbar p {
+  margin: 0;
+  flex: 1 1 100%;
+  color: #536675;
+  font-size: 0.8rem;
+}
+
 .operator-register__table {
   min-width: 0;
   overflow: auto;

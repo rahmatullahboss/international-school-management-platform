@@ -146,6 +146,8 @@ function AuthoritativeRead(props: {
   readonly columns: readonly string[];
 }): ReactElement {
   const [read, setRead] = useState<ProductionOperatorRouteRead>();
+  const [query, setQuery] = useState('');
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -155,9 +157,13 @@ function AuthoritativeRead(props: {
     return () => {
       active = false;
     };
-  }, [props.pathname]);
+  }, [props.pathname, revision]);
 
   const rows = read?.state === 'ready' ? routeRows(read) : [];
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const visibleRows = rows.filter(([, cells]) =>
+    cells.some((cell) => cell.toLocaleLowerCase().includes(normalizedQuery)),
+  );
   const message =
     read === undefined
       ? 'Loading authoritative records…'
@@ -165,44 +171,75 @@ function AuthoritativeRead(props: {
         ? read.message
         : rows.length === 0
           ? 'No current records in this signed-in scope.'
-          : undefined;
+          : visibleRows.length === 0
+            ? 'No loaded records match your search.'
+            : undefined;
 
   return (
-    <div
-      className="operator-register__table"
-      role="region"
-      aria-label={`${props.title} production register`}
-      aria-live="polite"
-      tabIndex={0}
-    >
-      <table>
-        <thead>
-          <tr>
-            {props.columns.map((column) => (
-              <th key={column} scope="col">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {message === undefined ? (
-            rows.map(([key, cells]) => (
-              <tr key={key}>
-                {cells.map((cell, index) => (
-                  <td key={index}>{cell}</td>
-                ))}
-              </tr>
-            ))
-          ) : (
+    <div className="operator-register__records">
+      <div className="operator-register__toolbar">
+        <label>
+          Search loaded records
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            disabled={read?.state !== 'ready'}
+            placeholder="Search this register"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={read === undefined}
+          onClick={() => {
+            setRead(undefined);
+            setRevision((current) => current + 1);
+          }}
+        >
+          Refresh records
+        </button>
+        <p role="status">
+          {read?.state === 'ready'
+            ? `${visibleRows.length} of ${rows.length} loaded records`
+            : 'No verified records loaded'}
+        </p>
+      </div>
+      <div
+        className="operator-register__table"
+        role="region"
+        aria-label={`${props.title} production register`}
+        aria-live="polite"
+        tabIndex={0}
+      >
+        <table>
+          <thead>
             <tr>
-              <td colSpan={props.columns.length} className="operator-register__empty">
-                {message}
-              </td>
+              {props.columns.map((column) => (
+                <th key={column} scope="col">
+                  {column}
+                </th>
+              ))}
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {message === undefined ? (
+              visibleRows.map(([key, cells]) => (
+                <tr key={key}>
+                  {cells.map((cell, index) => (
+                    <td key={index}>{cell}</td>
+                  ))}
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={props.columns.length} className="operator-register__empty">
+                  {message}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -233,7 +270,12 @@ export function ProductionOperatorRouteSurface(props: {
       </header>
 
       {authoritativeRead && granted && spec.columns !== undefined ? (
-        <AuthoritativeRead pathname={props.pathname} title={spec.title} columns={spec.columns} />
+        <AuthoritativeRead
+          key={props.pathname}
+          pathname={props.pathname}
+          title={spec.title}
+          columns={spec.columns}
+        />
       ) : null}
 
       <section className="operator-route-evidence" aria-label={`${spec.title} authority evidence`}>
