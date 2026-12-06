@@ -27,7 +27,7 @@ const expectedBasicRoutes = [
   'basic-staff',
   'basic-daily-attendance',
   'basic-exams',
-  'basic-school-setup',
+  'school-setup-wizard',
   'basic-finance-setup',
   'basic-fee-demands',
   'basic-cash-counter',
