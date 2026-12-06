@@ -115,6 +115,8 @@ function WizardBody({
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
   const [sectionMode, setSectionMode] = useState<'standard' | 'custom'>('standard');
   const [sectionNames, setSectionNames] = useState('');
+  const [sectionGroup, setSectionGroup] = useState('');
+  const [sectionShift, setSectionShift] = useState('');
   const customSectionLabels = sectionNames
     .split(/[,，\n]+/u)
     .map((x) => x.trim())
@@ -359,6 +361,8 @@ function WizardBody({
             grades: ids,
             count: sectionMode === 'custom' ? customSectionLabels.length : sectionCount,
             ...(sectionMode === 'custom' ? { sectionNames: customSectionLabels } : {}),
+            groupName: sectionGroup,
+            shiftName: sectionShift,
             capacity,
           },
           save,
@@ -815,6 +819,36 @@ function WizardBody({
             </label>
           )}
           <label>
+            বিভাগ / গ্রুপ (ঐচ্ছিক)
+            <input
+              list="wizard-section-groups"
+              maxLength={40}
+              value={sectionGroup}
+              onChange={(e) => setSectionGroup(e.target.value)}
+              placeholder="যেমন: বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা"
+            />
+            <datalist id="wizard-section-groups">
+              {['বিজ্ঞান', 'মানবিক', 'ব্যবসায় শিক্ষা', 'সাধারণ', 'হিফজ', 'নাজেরা'].map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            শিফট (ঐচ্ছিক)
+            <input
+              list="wizard-section-shifts"
+              maxLength={40}
+              value={sectionShift}
+              onChange={(e) => setSectionShift(e.target.value)}
+              placeholder="যেমন: সকাল, দিন, বিকাল"
+            />
+            <datalist id="wizard-section-shifts">
+              {['সকাল', 'দিন', 'বিকাল', 'নাইট'].map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
+          </label>
+          <label>
             প্রতি শাখায় সর্বোচ্চ শিক্ষার্থী
             <input
               type="number"
@@ -855,7 +889,8 @@ function WizardBody({
             শাখা
           </strong>
           <p>
-            বিদ্যমান শাখা অপরিবর্তিত থাকবে। মূল বিষয় শুধু বিদ্যমান রোস্টার কাঠামোর জন্য; সব বিষয় পরে
+            বিদ্যমান শাখা অপরিবর্তিত থাকবে। বিভাগ ও শিফট দিলে আপাতত শাখার নামে দেখাবে; আলাদা সময়সূচি
+            বা হাজিরা নীতি স্বয়ংক্রিয়ভাবে বদলাবে না। মূল বিষয় শুধু রোস্টার কাঠামোর জন্য; সব বিষয় পরে
             রুটিনে যোগ করা যাবে।
           </p>
         </div>

@@ -5,9 +5,9 @@ Roadmap: [S01–S12](2026-12-06-universal-institution-roadmap.md). Baseline 2026
 | Task | State | Evidence / next action |
 |---|---|---|
 | S01 Institution type / tracks | IN_PROGRESS — first slice DEPLOYED | PR #276 merged Main eb3aae5adf95 and Web d17fdb3c-2e13-44ef-a5c6-374dee7fe614 at 100% live. Canonical separate curricula for optional General/Noorani/Alia/Qawmi/Hifz/KG/English/Vocational/custom tracks; 62/62 targeted, 5/5 Chromium, typecheck/lint/build PASS. Full institution metadata, multicampus and authenticated real-school UAT pending. |
-| S02 Class, group, shift, section | NOT_STARTED | Reuse published grade and section identities; audit optional group/shift support |
+| S02 Class, group, shift, section | IN_PROGRESS — section-label slice TESTED | Wizard now accepts optional group/shift names and stores them in canonical section titles and collision-safe section codes; existing sections and identities preserved. 68/68 targeted and 5/5 Chromium tests PASS, typecheck/lint/build PASS. Not structured shift/roster configuration; attendance/timetable unchanged. Dedicated per-section metadata and schedule API still pending. |
 | S03 Scoped subject identity | DEPLOYED | PR #273 merged Main 899d497627c8, included in current Web d17fdb3c-2e13-44ef-a5c6-374dee7fe614 at 100%; targeted 74/74, Chromium 5/5, isolated PG18 recovery PASS. Full 35/35 CI receipt and authenticated two-curriculum live UAT still absent. |
-| S04 Class-subject mapping | NOT_STARTED | Audit canonical curriculum and subject assignment tables; enforce across exam/timetable |
+| S04 Class-subject mapping | DESIGN IN_PROGRESS | Existing Basic timetable and exam APIs expose all published subjects in the curriculum, not grade-specific allocation. Read-only production schema shows no class-subject allocation table. Plan additive tenant-isolated grade-course policy, compatibility fallback, secure write and exam/timetable enforcement. No migration or live change yet. |
 | S05 Assessment and GPA | NOT_STARTED | Inspect canonical gradebook; remove Basic raw-only limitation via configurable policy |
 | S06 Calendar | NOT_STARTED | Configurable terms/holidays/rollover |
 | S07 Fee flexibility | NOT_STARTED | Reuse billing, preserve ledger and historical postings |
@@ -18,6 +18,8 @@ Roadmap: [S01–S12](2026-12-06-universal-institution-roadmap.md). Baseline 2026
 | S12 Wizard/E2E | NOT_STARTED | Synthetic institution matrix, live verified acceptance |
 
 ## Execution log
+- 2026-12-06: S02 first section-label slice: optional custom group and shift names are appended to newly created canonical section titles, distinct hashed codes, safe retry and unchanged old sections; 68/68 targeted, 5/5 Chromium, lint/typecheck/build PASS. This does not schedule shifts or enforce group subjects. S04 schema/authorization and migration contract documented in [S02/S04 technical contract](2026-12-06-s02-s04-academic-configuration-contract.md); no migration or live DB writes. Next: structured section delivery and grade-course assignment with PG18/RLS negative tests.
+
 - 2026-12-06: S01 first slice merged [PR #276](https://github.com/rahmatullahboss/international-school-management-platform/pull/276) (Main eb3aae5adf95), Web-only Production Worker d17fdb3c-2e13-44ef-a5c6-374dee7fe614 100% traffic. Live HTML/Settings 200, signed login and database readiness 200/ready, anonymous workspace 401, new Wizard asset 200 and new-track UI text present. No live school setup row was inserted during smoke checks. Real authenticated multi-track setup UAT remains pending; S01 overall IN_PROGRESS.
 
 - 2026-12-06: S03 merge + Web deployment verified: GitHub PR #273 merged at 899d497627c8; Web Worker 5af940ab-bc06-42fd-bde6-7f55ea629e44 100% live. No new migration, real two-curriculum authenticated UAT still pending.

@@ -160,6 +160,53 @@ function current() {
   return host.querySelector('.wizard-panel h2')?.textContent;
 }
 describe('guided school setup journey', () => {
+  it('saves optional group and shift labels in the existing section workflow', async () => {
+    state.years = [
+      { id: 'year', name: '2026', code: 'AY-2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Full year',
+        yearId: 'year',
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+        sequence: 1,
+      },
+    ];
+    state.curricula = [{ id: 'curriculum', name: 'General' }];
+    state.programs = [
+      {
+        id: 'program-1',
+        name: 'General',
+        curriculumId: 'curriculum',
+        grades: [{ id: 'grade1', name: '1' }],
+      },
+    ];
+    state.courses = [{ id: 'courseBN', name: 'বাংলা', curriculumId: 'curriculum' }];
+    await render();
+    expect(current()).toBe('শ্রেণি-শাখা');
+    const inputs = [
+      ['যেমন: বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা', 'বিজ্ঞান'],
+      ['যেমন: সকাল, দিন, বিকাল', 'সকাল'],
+    ];
+    for (const [placeholder, value] of inputs) {
+      const input = host.querySelector('input[placeholder="' + placeholder + '"]');
+      if (!input) throw Error('Missing section group/shift input');
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
+      });
+    }
+    await next();
+    expect(current()).toBe('প্রাথমিক হিসাব');
+    expect(state.sections.map((section) => section.name)).toEqual(['1 - A · বিজ্ঞান · সকাল']);
+    expect(writes.filter((action) => action === 'section')).toHaveLength(1);
+  });
   it('saves and advances through the actual ordered setup workflow with the existing API', async () => {
     await render();
     expect(current()).toBe('স্কুল পরিচিতি');

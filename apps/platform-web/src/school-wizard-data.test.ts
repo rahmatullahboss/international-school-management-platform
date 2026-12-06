@@ -188,6 +188,54 @@ describe('school guided setup helpers', () => {
       createWizardSections(s, { ...base, sectionNames: ['A', 'a'] }, save),
     ).rejects.toThrow();
   });
+  it('adds optional group and shift labels without overwriting existing sections or changing schedule data', async () => {
+    const state = structuredClone(fixture);
+    const payloads: Record<string, unknown>[] = [];
+    const save = (_action: string, payload: Record<string, unknown>): Promise<Setup> => {
+      payloads.push(payload);
+      state.sections.push({
+        id: 'section-' + payloads.length,
+        name: String(payload.name),
+        yearId: 'year',
+        termId: String(payload.termId),
+        courseId: String(payload.courseId),
+        programId: String(payload.programId),
+        gradeId: String(payload.gradeId),
+        capacity: Number(payload.capacity),
+      });
+      return Promise.resolve(structuredClone(state));
+    };
+    const base = {
+      termId: 'term',
+      programId: 'program',
+      courseId: 'course',
+      grades: ['grade1'],
+      count: 2,
+      capacity: 40,
+    };
+    const science = { ...base, groupName: '  বিজ্ঞান  ', shiftName: ' সকাল ' };
+    await createWizardSections(state, science, save);
+    await createWizardSections(state, science, save);
+    expect(state.sections.map((section) => section.name)).toEqual([
+      '1 - A · বিজ্ঞান · সকাল',
+      '1 - B · বিজ্ঞান · সকাল',
+    ]);
+    expect(payloads).toHaveLength(2);
+    expect(payloads[0]?.code).toMatch(/^WS-[a-f0-9]{32}$/);
+    await createWizardSections(state, { ...base, groupName: 'মানবিক', shiftName: 'বিকাল' }, save);
+    expect(state.sections.map((section) => section.name)).toContain('1 - A · মানবিক · বিকাল');
+    expect(state.sections).toHaveLength(4);
+    await createWizardSections(state, base, save);
+    expect(state.sections.map((section) => section.name)).toContain('1 - A');
+    expect(state.sections).toHaveLength(6);
+    await expect(
+      createWizardSections(state, { ...base, groupName: 'ব'.repeat(41) }, save),
+    ).rejects.toThrow('৪০');
+    await expect(
+      createWizardSections(state, { ...base, shiftName: 'সকাল\u0001বিকাল' }, save),
+    ).rejects.toThrow('৪০');
+    expect(state.sections).toHaveLength(6);
+  });
   it('creates only missing sections and never repeats a successful existing section', async () => {
     const s = structuredClone(fixture);
     const calls: Record<string, unknown>[] = [];

@@ -263,6 +263,9 @@ export async function createWizardSections(
     count: number;
     capacity: number;
     sectionNames?: readonly string[];
+    /** Optional labels on a section; structured shift/group scheduling is a later migration. */
+    groupName?: string;
+    shiftName?: string;
   },
   save: WizardCommand,
 ): Promise<Setup> {
@@ -295,34 +298,67 @@ export async function createWizardSections(
   const labels = custom.length
     ? custom
     : Array.from({ length: input.count }, (_, i) => String.fromCharCode(65 + i));
-  for (const grade of program.grades.filter((g) => input.grades.includes(g.id))) {
+  const groupName = input.groupName?.normalize('NFKC').trim().replace(/\s+/gu, ' ') ?? '';
+  const shiftName = input.shiftName?.normalize('NFKC').trim().replace(/\s+/gu, ' ') ?? '';
+  const forbidden = (value: string) =>
+    value.length > 40 || [...value].some((character) => (character.codePointAt(0) ?? 0) < 32);
+  if (forbidden(groupName) || forbidden(shiftName))
+    throw Error('বিভাগ ও শিফটের নাম সর্বোচ্চ ৪০ অক্ষরে লিখুন।');
+  const decorated = Boolean(groupName || shiftName);
+  const sectionTitle = (grade: string, label: string) =>
+    [
+      grade + ' - ' + label,
+      ...(groupName ? [groupName] : []),
+      ...(shiftName ? [shiftName] : []),
+    ].join(' · ');
+  const selectedGrades = program.grades.filter((g) => input.grades.includes(g.id));
+  if (
+    selectedGrades.some((grade) =>
+      labels.some((label) => sectionTitle(grade.name, label).length > 160),
+    )
+  )
+    throw Error('শাখার নাম ১৬০ অক্ষরের মধ্যে রাখুন।');
+  for (const grade of selectedGrades) {
     for (let attempt = 0; attempt < labels.length; attempt++) {
       const existing = state.sections.filter(
         (s) => s.termId === input.termId && s.programId === program.id && s.gradeId === grade.id,
       );
-      if (!custom.length && existing.length >= input.count) break;
+      if (
+        !custom.length &&
+        !decorated &&
+        existing.filter((section) => !section.name.includes(' · ')).length >= input.count
+      )
+        break;
       // Pick a free explicit label; don't reinterpret or re-map a different section.
       const letter = labels.find(
-        (l) => !existing.some((s) => subjectKey(s.name) === subjectKey(grade.name + ' - ' + l)),
+        (l) =>
+          !existing.some((s) => subjectKey(s.name) === subjectKey(sectionTitle(grade.name, l))),
       );
       if (!letter) break;
       const digest = await crypto.subtle.digest(
         'SHA-256',
-        new TextEncoder().encode(JSON.stringify([input.termId, grade.id, subjectKey(letter)])),
+        new TextEncoder().encode(
+          JSON.stringify([
+            input.termId,
+            grade.id,
+            subjectKey(decorated ? sectionTitle(grade.name, letter) : letter),
+          ]),
+        ),
       );
       const suffix = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
         .join('')
         .slice(0, 32);
       state = await save('section', {
-        code: custom.length
-          ? 'WS-' + suffix
-          : 'W-' +
-            input.termId.replaceAll('-', '').slice(0, 12) +
-            '-' +
-            grade.id.replaceAll('-', '').slice(0, 12) +
-            '-' +
-            letter,
-        name: grade.name + ' - ' + letter,
+        code:
+          custom.length || decorated
+            ? 'WS-' + suffix
+            : 'W-' +
+              input.termId.replaceAll('-', '').slice(0, 12) +
+              '-' +
+              grade.id.replaceAll('-', '').slice(0, 12) +
+              '-' +
+              letter,
+        name: sectionTitle(grade.name, letter),
         termId: input.termId,
         courseId: input.courseId,
         programId: program.id,
