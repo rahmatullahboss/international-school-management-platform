@@ -1224,3 +1224,91 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await browser.close();
   }
 }, 30000);
+
+it('searches and refreshes only scoped interview records without stale rows', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
+    const host = 'international-school-platform-web-production.rahmatullahzisan.workers.dev';
+    let reads = 0;
+    let denied = false;
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname !== host) return route.abort();
+      const json = (body: unknown, status = 200) =>
+        route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (url.pathname === '/auth/v1/workspace')
+        return json({
+          schemaVersion: 1,
+          workspace: {
+            role: 'admissions',
+            path: '/admissions',
+            assurance: 'aal1',
+            expiresAt: '2099-01-01T00:00:00Z',
+            capabilities: ['admissions.interview.manage'],
+          },
+        });
+      if (url.pathname === '/auth/v1/operator/route-read') {
+        expect(route.request().method()).toBe('GET');
+        expect(url.searchParams.get('route')).toBe('/admissions/interviews');
+        reads++;
+        if (denied) return json({ error: { message: 'Read denied' } }, 403);
+        return json({
+          schemaVersion: 1,
+          role: 'admissions',
+          route: '/admissions/interviews',
+          items: (reads === 1 ? ['Alpha', 'Beta'] : ['Gamma']).map((name) => ({
+            interviewId: 'fixture-' + name,
+            applicationNumber: 'QA-' + name,
+            applicantName: name,
+            scheduledAt: '2026-12-06T09:00:00Z',
+            interviewerCount: 1,
+            status: 'scheduled',
+          })),
+        });
+      }
+      if (url.pathname === '/auth/v1/school/branding')
+        return json({ ok: true, school: 'Fixture school', campus: 'Main', logoJpeg: null });
+      if (/^\/assets\/[A-Za-z0-9._-]+$/.test(url.pathname))
+        return route.fulfill({
+          contentType: url.pathname.endsWith('.js')
+            ? 'text/javascript'
+            : url.pathname.endsWith('.css')
+              ? 'text/css'
+              : 'application/octet-stream',
+          body: readFileSync('apps/platform-web/dist' + url.pathname),
+        });
+      if (url.pathname.startsWith('/admissions'))
+        return route.fulfill({
+          contentType: 'text/html',
+          body: readFileSync('apps/platform-web/dist/index.html', 'utf8'),
+        });
+      return route.fulfill({ status: 404, body: 'not found' });
+    });
+    await page.goto('https://' + host + '/admissions/interviews');
+    await page.getByText('2 of 2 loaded records').waitFor();
+    const search = page.getByRole('searchbox', { name: 'Search loaded records' });
+    await search.fill('ALPHA');
+    await page.getByText('1 of 2 loaded records').waitFor();
+    expect(await page.getByText('QA-Beta', { exact: true }).count()).toBe(0);
+    await search.fill('unknown');
+    await page.getByText('No loaded records match your search.').waitFor();
+    expect(reads).toBe(1);
+    await search.fill('');
+    await page.getByRole('button', { name: 'Refresh records' }).click();
+    await page.getByText('QA-Gamma', { exact: true }).waitFor();
+    expect(await page.getByText('QA-Alpha', { exact: true }).count()).toBe(0);
+    denied = true;
+    await page.getByRole('button', { name: 'Refresh records' }).click();
+    await page.getByText('Read denied', { exact: true }).waitFor();
+    expect(await page.getByText('QA-Gamma', { exact: true }).count()).toBe(0);
+    expect(await search.isDisabled()).toBe(true);
+    expect(reads).toBe(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      391,
+    );
+  } finally {
+    await browser.close();
+  }
+}, 15000);
