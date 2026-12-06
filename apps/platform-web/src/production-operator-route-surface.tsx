@@ -227,7 +227,9 @@ function AuthoritativeRead(props: {
               visibleRows.map(([key, cells]) => (
                 <tr key={key}>
                   {cells.map((cell, index) => (
-                    <td key={index}>{cell}</td>
+                    <td key={index} data-label={props.columns[index]}>
+                      {cell}
+                    </td>
                   ))}
                 </tr>
               ))
