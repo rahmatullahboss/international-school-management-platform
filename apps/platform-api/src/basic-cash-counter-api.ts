@@ -15,6 +15,7 @@ const attendancePath = '/auth/v1/attendance/daily';
 const examPath = '/auth/v1/academics/exams';
 const setupPath = '/auth/v1/school/setup';
 const gradeSubjectsPath = '/auth/v1/school/grade-subjects';
+const gradingPolicyPath = '/auth/v1/school/grading-policy';
 const brandingPath = '/auth/v1/school/branding';
 const financeSetupPath = '/auth/v1/school/finance-setup';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -419,6 +420,125 @@ export function parseGradeSubjectMutation(
     seen.add(item.courseId);
   }
   return { action: 'set', payload };
+}
+
+export function parseSchoolGradingPolicyMutation(
+  value: unknown,
+): { action: 'publish'; payload: Record<string, unknown> } | undefined {
+  if (!record(value)) return undefined;
+  const { action, ...payload } = value;
+  if (
+    action !== 'publish' ||
+    Object.keys(payload).length !== 9 ||
+    ![
+      'code',
+      'name',
+      'mode',
+      'missing',
+      'decimals',
+      'components',
+      'bands',
+      'optionalBonus',
+      'expectedVersion',
+    ].every((key) => Object.hasOwn(payload, key)) ||
+    typeof payload.code !== 'string' ||
+    !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(payload.code) ||
+    typeof payload.name !== 'string' ||
+    payload.name.trim().length < 1 ||
+    payload.name.length > 120 ||
+    !['numeric', 'qualitative'].includes(String(payload.mode)) ||
+    !['zero', 'incomplete'].includes(String(payload.missing)) ||
+    !Number.isInteger(payload.decimals) ||
+    Number(payload.decimals) < 0 ||
+    Number(payload.decimals) > 2 ||
+    !Number.isSafeInteger(payload.expectedVersion) ||
+    Number(payload.expectedVersion) < 0 ||
+    Number(payload.expectedVersion) >= 1e12 ||
+    !Array.isArray(payload.components) ||
+    payload.components.length < 1 ||
+    payload.components.length > 8 ||
+    !Array.isArray(payload.bands) ||
+    payload.bands.length < 1 ||
+    payload.bands.length > 20
+  )
+    return undefined;
+  const codeSet = new Set<string>();
+  let sum = 0;
+  for (const item of payload.components as unknown[]) {
+    if (
+      !record(item) ||
+      Object.keys(item).length !== 4 ||
+      !['code', 'label', 'weight', 'minimumPass'].every((key) => Object.hasOwn(item, key)) ||
+      typeof item.code !== 'string' ||
+      !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(item.code) ||
+      codeSet.has(item.code) ||
+      typeof item.label !== 'string' ||
+      !item.label.trim() ||
+      item.label.length > 100 ||
+      typeof item.weight !== 'number' ||
+      !Number.isFinite(item.weight) ||
+      item.weight <= 0 ||
+      item.weight > 100 ||
+      Math.abs(item.weight * 100 - Math.round(item.weight * 100)) > 0.000001 ||
+      typeof item.minimumPass !== 'number' ||
+      !Number.isFinite(item.minimumPass) ||
+      item.minimumPass < 0 ||
+      item.minimumPass > 100 ||
+      Math.abs(item.minimumPass * 100 - Math.round(item.minimumPass * 100)) > 0.000001
+    )
+      return undefined;
+    codeSet.add(item.code);
+    sum += item.weight;
+  }
+  if (Math.abs(sum - 100) > 0.000001) return undefined;
+  let last = -1;
+  const labels = new Set<string>();
+  for (const item of payload.bands as unknown[]) {
+    if (
+      !record(item) ||
+      Object.keys(item).length !== 4 ||
+      !['label', 'minPercent', 'passing', 'gradePoint'].every((key) => Object.hasOwn(item, key)) ||
+      typeof item.label !== 'string' ||
+      !item.label.trim() ||
+      item.label.length > 50 ||
+      labels.has(item.label) ||
+      typeof item.minPercent !== 'number' ||
+      !Number.isFinite(item.minPercent) ||
+      item.minPercent <= last ||
+      item.minPercent > 100 ||
+      Math.abs(item.minPercent * 100 - Math.round(item.minPercent * 100)) > 0.000001 ||
+      typeof item.passing !== 'boolean' ||
+      (payload.mode === 'numeric' &&
+        (typeof item.gradePoint !== 'number' ||
+          !Number.isFinite(item.gradePoint) ||
+          item.gradePoint < 0 ||
+          item.gradePoint > 10)) ||
+      (payload.mode === 'qualitative' && item.gradePoint !== null)
+    )
+      return undefined;
+    labels.add(item.label);
+    last = item.minPercent;
+  }
+  if ((payload.bands as Record<string, unknown>[])[0]?.minPercent !== 0) return undefined;
+  const optionalBonus = payload.optionalBonus;
+  if (optionalBonus !== null) {
+    if (
+      payload.mode !== 'numeric' ||
+      !record(optionalBonus) ||
+      Object.keys(optionalBonus).length !== 2 ||
+      !['threshold', 'cap'].every((key) => Object.hasOwn(optionalBonus, key)) ||
+      typeof optionalBonus.threshold !== 'number' ||
+      !Number.isFinite(optionalBonus.threshold) ||
+      optionalBonus.threshold < 0 ||
+      optionalBonus.threshold > 10 ||
+      typeof optionalBonus.cap !== 'number' ||
+      !Number.isFinite(optionalBonus.cap) ||
+      optionalBonus.cap < 0 ||
+      optionalBonus.cap > 10
+    )
+      return undefined;
+  }
+  return { action: 'publish', payload };
 }
 
 export function parseSchoolBrandingMutation(
@@ -867,6 +987,7 @@ export async function handleBasicCashCounter(
   const exams = url.pathname === examPath;
   const setup = url.pathname === setupPath;
   const gradeSubjects = url.pathname === gradeSubjectsPath;
+  const gradingPolicy = url.pathname === gradingPolicyPath;
   const branding = url.pathname === brandingPath;
   const financeSetup = url.pathname === financeSetupPath;
   const staff = url.pathname === '/auth/v1/school/staff';
@@ -881,6 +1002,7 @@ export async function handleBasicCashCounter(
       !exams &&
       !setup &&
       !gradeSubjects &&
+      !gradingPolicy &&
       !branding &&
       !financeSetup &&
       !staff &&
@@ -929,9 +1051,11 @@ export async function handleBasicCashCounter(
             ? 150000
             : daily || marks || timetable || staffAttendance
               ? 65536
-              : setup || gradeSubjects
-                ? 8192
-                : 4096,
+              : gradingPolicy
+                ? 16384
+                : setup || gradeSubjects
+                  ? 8192
+                  : 4096,
       );
       const parsed = (
         staffAttendance
@@ -950,17 +1074,19 @@ export async function handleBasicCashCounter(
                       ? parseFinanceSetupMutation
                       : branding
                         ? parseSchoolBrandingMutation
-                        : gradeSubjects
-                          ? parseGradeSubjectMutation
-                          : setup
-                            ? parseBasicSchoolSetupMutation
-                            : exams
-                              ? parseBasicExamMutation
-                              : daily
-                                ? parseDailyAttendanceMutation
-                                : fees
-                                  ? parseFeeDemandMutation
-                                  : parseCashCounterMutation
+                        : gradingPolicy
+                          ? parseSchoolGradingPolicyMutation
+                          : gradeSubjects
+                            ? parseGradeSubjectMutation
+                            : setup
+                              ? parseBasicSchoolSetupMutation
+                              : exams
+                                ? parseBasicExamMutation
+                                : daily
+                                  ? parseDailyAttendanceMutation
+                                  : fees
+                                    ? parseFeeDemandMutation
+                                    : parseCashCounterMutation
       )(JSON.parse(body ?? ''));
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
@@ -1013,7 +1139,7 @@ export async function handleBasicCashCounter(
       return fail('invalid', 400);
     action = 'read';
     payload = { programId, gradeId };
-  } else if (setup || branding || financeSetup || staff) {
+  } else if (setup || gradingPolicy || branding || financeSetup || staff) {
     if (url.searchParams.size !== 0) return fail('invalid', 400);
     payload = {};
   } else if (exams) {
@@ -1100,17 +1226,19 @@ export async function handleBasicCashCounter(
                     ? 'SELECT platform.basic_finance_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
                     : branding
                       ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                      : gradeSubjects
-                        ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                        : setup
-                          ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : exams
-                            ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                            : daily
-                              ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                              : fees
-                                ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+                      : gradingPolicy
+                        ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                        : gradeSubjects
+                          ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                          : setup
+                            ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : exams
+                              ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : daily
+                                ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                : fees
+                                  ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                  : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       [session.context.sessionId, action, JSON.stringify(payload), key],
     );
     const value = rows[0]?.value;
