@@ -32,7 +32,9 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
 
   it('matches both legacy and native-receipt counts in the canonical manifest', () => {
     const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
-    const legacyCount = rows.filter((m) => !['BASIC-25', 'BASIC-27', 'BASIC-28'].includes(m.stream)).length;
+    const legacyCount = rows.filter(
+      (m) => !['BASIC-25', 'BASIC-27', 'BASIC-28'].includes(m.stream),
+    ).length;
     expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
     expect(recovery).toContain(`expected_basic_receipts=${rows.length}`);
     expect(recovery).toContain('SCHOOL_NATIVE_AUTH');
