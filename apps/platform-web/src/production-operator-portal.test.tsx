@@ -62,9 +62,14 @@ describe('ProductionOperatorPortal', () => {
   });
 
   it.each([
-    ['admissions', '/admissions/interviews', ['admissions.interview.manage'], 'Interview schedule'],
-    ['finance', '/finance/invoices', ['finance.invoice.read'], 'Invoice register'],
-    ['finance', '/finance/cashier', ['finance.cash-session.manage'], 'Cashier session register'],
+    [
+      'admissions',
+      '/admissions/interviews',
+      ['admissions.interview.manage'],
+      'সাক্ষাৎকারের সময়সূচি',
+    ],
+    ['finance', '/finance/invoices', ['finance.invoice.read'], 'ইনভয়েস তালিকা'],
+    ['finance', '/finance/cashier', ['finance.cash-session.manage'], 'ক্যাশিয়ার সেশন তালিকা'],
   ] as const)(
     'renders authoritative production read route %s %s without pilot rows',
     (role, path, capabilities, registerTitle) => {
@@ -80,10 +85,10 @@ describe('ProductionOperatorPortal', () => {
       );
 
       expect(markup).toContain(registerTitle);
-      expect(markup).toContain('Loading authoritative records');
-      expect(markup).toContain('Search loaded records');
-      expect(markup).toContain('Refresh records');
-      expect(markup).toContain('No verified records loaded');
+      expect(markup).toContain('অনুমোদিত তথ্য লোড হচ্ছে');
+      expect(markup).toContain('লোড করা রেকর্ডে খুঁজুন');
+      expect(markup).toContain('তালিকা রিফ্রেশ');
+      expect(markup).toContain('যাচাইকৃত কোনো রেকর্ড লোড হয়নি');
       expect(markup).toContain('Server-owned workflow connected');
       expect(markup).toContain('never falls back to pilot rows');
       expect(markup).not.toContain('Rahman family · Aya Rahman');
@@ -118,7 +123,7 @@ describe('ProductionOperatorPortal', () => {
       expect(markup).toContain(registerTitle);
       expect(markup).toContain('Authority and data source');
       expect(markup).toContain('Authoritative read service pending');
-      expect(markup).not.toContain('Search loaded records');
+      expect(markup).not.toContain('লোড করা রেকর্ডে খুঁজুন');
       expect(markup).toContain('browser never substitutes pilot rows');
       expect(markup).not.toContain('Rahman family · Aya Rahman');
       expect(markup).not.toContain('Ozzyl International Demo School</td>');

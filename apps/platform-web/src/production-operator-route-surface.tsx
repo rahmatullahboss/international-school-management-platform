@@ -33,24 +33,24 @@ const routeSpecs: Readonly<Record<string, ProductionOperatorRouteSpec>> = {
   },
   '/admissions/interviews': {
     role: 'admissions',
-    title: 'Interview schedule',
+    title: 'সাক্ষাৎকারের সময়সূচি',
     requiredCapabilities: ['admissions.interview.manage'],
     readState: 'authoritative-read',
-    columns: ['Application', 'Applicant', 'When', 'Panel', 'Status'],
+    columns: ['আবেদন', 'আবেদনকারী', 'সময়সূচি', 'প্যানেল', 'অবস্থা'],
   },
   '/finance/invoices': {
     role: 'finance',
-    title: 'Invoice register',
+    title: 'ইনভয়েস তালিকা',
     requiredCapabilities: ['finance.invoice.read'],
     readState: 'authoritative-read',
-    columns: ['Invoice', 'Account', 'Due date', 'Total', 'Outstanding', 'Status'],
+    columns: ['ইনভয়েস', 'অ্যাকাউন্ট', 'শেষ তারিখ', 'মোট', 'বকেয়া', 'অবস্থা'],
   },
   '/finance/cashier': {
     role: 'finance',
-    title: 'Cashier session register',
+    title: 'ক্যাশিয়ার সেশন তালিকা',
     requiredCapabilities: ['finance.cash-session.manage'],
     readState: 'authoritative-read',
-    columns: ['Cashier', 'Opened', 'Expected cash', 'Counted cash', 'Variance', 'Status'],
+    columns: ['ক্যাশিয়ার', 'শুরু', 'প্রত্যাশিত নগদ', 'গণনাকৃত নগদ', 'পার্থক্য', 'অবস্থা'],
   },
   '/finance/reconciliation': {
     role: 'finance',
@@ -103,9 +103,9 @@ function routeRows(
       item.interviewId,
       [
         item.applicationNumber,
-        item.applicantName ?? 'Name unavailable',
+        item.applicantName ?? 'নাম পাওয়া যায়নি',
         item.scheduledAt,
-        `${item.interviewerCount} assigned`,
+        `${item.interviewerCount} জন দায়িত্বপ্রাপ্ত`,
         item.status,
       ],
     ]);
@@ -130,10 +130,10 @@ function routeRows(
       item.openedAt,
       `${item.currency} ${item.expectedCashMinor} minor units`,
       item.countedCashMinor === null
-        ? 'Not counted'
+        ? 'এখনো গণনা হয়নি'
         : `${item.currency} ${item.countedCashMinor} minor units`,
       item.varianceMinor === null
-        ? 'Pending close'
+        ? 'বন্ধ করা বাকি'
         : `${item.currency} ${item.varianceMinor} minor units`,
       item.status,
     ],
@@ -166,26 +166,26 @@ function AuthoritativeRead(props: {
   );
   const message =
     read === undefined
-      ? 'Loading authoritative records…'
+      ? 'অনুমোদিত তথ্য লোড হচ্ছে…'
       : read.state !== 'ready'
         ? read.message
         : rows.length === 0
-          ? 'No current records in this signed-in scope.'
+          ? 'এই অ্যাকাউন্টের অনুমোদিত পরিসরে কোনো বর্তমান রেকর্ড নেই।'
           : visibleRows.length === 0
-            ? 'No loaded records match your search.'
+            ? 'অনুসন্ধানের সঙ্গে কোনো লোড করা রেকর্ড মেলেনি।'
             : undefined;
 
   return (
     <div className="operator-register__records">
       <div className="operator-register__toolbar">
         <label>
-          Search loaded records
+          লোড করা রেকর্ডে খুঁজুন
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.currentTarget.value)}
             disabled={read?.state !== 'ready'}
-            placeholder="Search this register"
+            placeholder="এই তালিকায় খুঁজুন"
           />
         </label>
         <button
@@ -196,18 +196,18 @@ function AuthoritativeRead(props: {
             setRevision((current) => current + 1);
           }}
         >
-          Refresh records
+          তালিকা রিফ্রেশ
         </button>
         <p role="status">
           {read?.state === 'ready'
-            ? `${visibleRows.length} of ${rows.length} loaded records`
-            : 'No verified records loaded'}
+            ? `লোড করা ${rows.length}টি রেকর্ডের মধ্যে ${visibleRows.length}টি দেখানো হচ্ছে`
+            : 'যাচাইকৃত কোনো রেকর্ড লোড হয়নি'}
         </p>
       </div>
       <div
         className="operator-register__table"
         role="region"
-        aria-label={`${props.title} production register`}
+        aria-label={`${props.title} — অনুমোদিত তালিকা`}
         aria-live="polite"
         tabIndex={0}
       >
