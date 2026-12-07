@@ -103,3 +103,75 @@ finally:
         if proc is not None and proc.poll() is None:
             proc.kill()
             proc.communicate()
+
+# On the newly published revision 3, race two requests for the same component.
+# Different idempotency keys and scores must not create two pending requests.
+teacher = "99000000-0000-4000-8000-000000000008"
+scope = {"examId": fixture["exam"], "subjectId": fixture["subject"],
+         "studentId": fixture["student"], "code": "WRITTEN"}
+
+def request_sql(action, payload, key):
+    return ("SELECT platform.basic_exam_component_marks('" + teacher + "','" +
+            action + "','" + json.dumps(payload).replace("'", "''") +
+            "'::jsonb,'" + key + "')")
+
+source = json.loads(query("SET ROLE app_production_runtime; " +
+                          request_sql("correction-source", scope, "") + ";"))
+assert source.get("ok") is True and source.get("sourceRevision") == 3, source
+assert source["score"] == 68 and source["expectedSourceHash"] == winner["revisionHash"], source
+payload = dict(scope, state="scored", score=69, reason="Synthetic competing request for revision three",
+               expectedVersion=source["expectedVersion"], releaseHash=fixture["release"],
+               expectedSourceHash=source["expectedSourceHash"])
+
+def request_counts():
+    return json.loads(query("""
+SELECT json_build_object(
+ 'links', (SELECT count(*) FROM academics.basic_exam_component_correction_link
+    WHERE tenant_id='95000000-0000-4000-8000-000000000001' AND exam_id='{exam}'
+      AND student_profile_id='{student}' AND subject_id='{subject}' AND component_code='WRITTEN'),
+ 'requests', (SELECT count(*) FROM gradebook.grade_change_request g
+    JOIN academics.basic_exam_component_correction_link l USING(tenant_id,request_id)
+    WHERE l.tenant_id='95000000-0000-4000-8000-000000000001' AND l.exam_id='{exam}'
+      AND l.student_profile_id='{student}' AND l.subject_id='{subject}' AND l.component_code='WRITTEN'
+      AND g.request_status='pending'),
+ 'receipts', (SELECT count(*) FROM platform.operator_domain_command_receipt
+    WHERE tenant_id='95000000-0000-4000-8000-000000000001'
+      AND command_type='academics.component.correct.request'
+      AND idempotency_key IN ('s05-two-session-request-a','s05-two-session-request-b')),
+ 'snapshots', (SELECT count(*) FROM gradebook.grade_calculation_snapshot
+    WHERE tenant_id='95000000-0000-4000-8000-000000000001' AND student_profile_id='{student}'));
+""".format(**fixture)))
+
+def start_request(data, key, name, hold=False):
+    sql = ("SET application_name='" + name + "'; SET statement_timeout='20s'; "
+           "BEGIN; SET LOCAL ROLE app_production_runtime; " +
+           request_sql("correct-request", data, key) + "; " +
+           ("SELECT pg_sleep(8); " if hold else "") + "COMMIT;")
+    return subprocess.Popen(P + ["-c", sql], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+before = request_counts()
+assert before["requests"] == 0 and before["receipts"] == 0, before
+first = start_request(payload, "s05-two-session-request-a", "s05_request_first", True)
+second = None
+try:
+    await_event("s05_request_first", "wait_event='PgSleep'")
+    second = start_request(dict(payload, score=70), "s05-two-session-request-b", "s05_request_second")
+    await_event("s05_request_second", "wait_event_type='Lock'")
+    accepted, denied = result(first), result(second)
+    assert accepted.get("ok") is True and accepted.get("status") == "pending", accepted
+    assert accepted.get("sourceRevision") == 3 and accepted.get("snapshotPublished") is False, accepted
+    assert denied.get("reason") == "pending-correction", denied
+    replay = json.loads(query("SET ROLE app_production_runtime; " +
+                             request_sql("correct-request", payload, "s05-two-session-request-a") + ";"))
+    assert replay.get("replayed") is True and replay["requestId"] == accepted["requestId"], replay
+    changed = json.loads(query("SET ROLE app_production_runtime; " +
+                              request_sql("correct-request", dict(payload, score=70), "s05-two-session-request-a") + ";"))
+    assert changed.get("reason") == "conflict", changed
+    after = request_counts()
+    assert after == dict(before, links=before["links"] + 1, requests=1, receipts=1), (before, after)
+    print("BASIC-37C request race: observed lock wait, one pending request/receipt, replay and changed-key conflict, no new snapshot PASS")
+finally:
+    for proc in (first, second):
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.communicate()
