@@ -2,8 +2,8 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 
 import type { PilotOperatorRole } from '../../apps/platform-api/src/pilot-operator-models.js';
 
-const liveApiUrl = 'http://127.0.0.1:8787';
-const webOrigin = 'http://127.0.0.1:4173';
+const liveApiUrl = 'http://127.0.0.1:' + (process.env.SCHOOL_BROWSER_API_PORT ?? '8787');
+const webOrigin = 'http://127.0.0.1:' + (process.env.SCHOOL_BROWSER_WEB_PORT ?? '4173');
 
 const routeMatrix = {
   admissions: [

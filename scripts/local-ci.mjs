@@ -90,13 +90,21 @@ function webPlan(quick) {
     // shards avoid a single long Playwright command exceeding the operator
     // timeout. Rayon/V8 limits prevent preview startup from exhausting threads.
     ...[1, 2, 3].map((shard) =>
-      npm(
+      step(
         'browser-platform-shard-' + shard,
-        'test:browser:platform',
-        ['--', '--workers=1', '--retries=0', '--shard=' + shard + '/3'],
+        'node',
+        [
+          'node_modules/@playwright/test/cli.js',
+          'test',
+          '-c',
+          'playwright.config.mjs',
+          '--workers=1',
+          '--retries=0',
+          '--shard=' + shard + '/3',
+        ],
         {
           requires: ['build'],
-          env: { RAYON_NUM_THREADS: '1', NODE_OPTIONS: '--v8-pool-size=1' },
+          env: { ...boundedJsEnv, UV_THREADPOOL_SIZE: '1' },
         },
       ),
     ),
