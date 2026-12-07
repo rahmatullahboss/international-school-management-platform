@@ -119,6 +119,10 @@ The existing signed `platform.basic_exam_component_marks` dispatcher now exposes
 
 The approver review table now requires a per-request decision note (8–500 characters) before showing enabled "approve & publish revised result" or "reject" buttons. A separate confirmation explains that approval appends a new immutable Gradebook snapshot/GPA while original results remain unchanged. The signed POST carries exact request identity, decision, note and reviewed publication hash; server rechecks AAL2, campus and independent actor. On success the screen refreshes. No teacher-side decision controls. Updated fixture expects disabled decision controls until a reason is present; full interactive browser and native PG18 tests have NOT been executed.
 
+## BASIC-35 atomic correction E2E fixture (source only)
+
+Added a separate signed disposable PG18 scenario after BASE publication and pending correction fixture: denies teacher self-approval and stale release hash without writes; approver publishes a new snapshot/GPA, exact same-key replay is idempotent, modified-key replay conflicts; revised signed published-result shows Written 66 / original 65, 92% / original 91%, unchanged GPA 5 and original source still intact. A second student correction can be rejected with a canonical decision but no additional snapshot. Fixed weighted-percentage recomputation to use full numeric precision, rounding only the stored per-component evidence (parity with BASIC-30). **The SQL test has not been executed.**
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

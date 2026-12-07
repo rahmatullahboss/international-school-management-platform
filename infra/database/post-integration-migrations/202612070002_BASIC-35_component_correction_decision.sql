@@ -271,18 +271,18 @@ BEGIN
      THEN req.requested_state ELSE old_input.result_state END;
    IF adjusted_state IN('scored','late') AND adjusted_score IS NOT NULL
      AND adjusted_score BETWEEN 0 AND old_input.maximum_points
-   THEN normal:=round(adjusted_score*100/old_input.maximum_points,4);
+   THEN normal:=adjusted_score*100/old_input.maximum_points;
    ELSIF adjusted_state='missing' AND adjusted_score IS NULL
       AND cfg->>'missing'='zero'
    THEN normal:=0;
    ELSE RETURN jsonb_build_object('ok',false,'reason','invalid-score'); END IF;
    IF normal<min_pass THEN failed_codes:=array_append(failed_codes,old_input.category_code); END IF;
-   normalized:=normalized||jsonb_build_object(old_input.category_code,normal);
+   normalized:=normalized||jsonb_build_object(old_input.category_code,round(normal,4));
    total_weight:=total_weight+old_input.weight_percent;
    pct:=pct+normal*old_input.weight_percent/100;
    input_rows:=input_rows||jsonb_build_array(jsonb_build_object('assessmentId',old_input.assessment_id,
     'categoryId',old_input.category_id,'state',adjusted_state,'score',adjusted_score,
-    'maxMarks',old_input.maximum_points,'percent',normal));
+    'maxMarks',old_input.maximum_points,'percent',round(normal,4)));
   END LOOP;
   IF total_weight<>100 OR jsonb_array_length(input_rows)<>jsonb_array_length(cfg->'components')
   THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;

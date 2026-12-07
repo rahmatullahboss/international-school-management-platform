@@ -212,6 +212,7 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_RELEASE_E2E_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-release-e2e.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-accepted.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-decision.sql
                   fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
