@@ -48,6 +48,14 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
     const correction = { action:'correct-request',examId,subjectId,studentId,code:'WRITTEN',
       state:'scored',score:66,reason:'Verified score correction',expectedVersion:2,releaseHash:'a'.repeat(64) };
     expect(parseComponentMarksMutation(correction)?.action).toBe('correct-request');
+    const decision = {action:'correct-decide',examId,requestId:'97000000-0000-4000-8000-000000000041',
+      decision:'approved',note:'Correction independently verified',expectedReleaseHash:'a'.repeat(64)};
+    expect(parseComponentMarksMutation(decision)?.action).toBe('correct-decide');
+    expect(parseComponentMarksMutation({...decision,decision:'rejected'})?.action).toBe('correct-decide');
+    for (const badDecision of [{...decision,decision:'pending'},{...decision,note:'short'},
+      {...decision,requestId:'invalid'},{...decision,tenantId:examId},
+      {...decision,expectedReleaseHash:'x'.repeat(64)}])
+      expect(parseComponentMarksMutation(badDecision)).toBeUndefined();
     for (const bad of [{...correction, score:101.235},{...correction,reason:'short'},{...correction,expectedVersion:0},
       {...correction,tenantId:examId},{...correction,releaseHash:'0'.repeat(63)},
       {...correction,state:'absent',score:0}]) expect(parseComponentMarksMutation(bad)).toBeUndefined();
@@ -85,6 +93,9 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
   it('requires authenticated signed session for prepare/save/detail/preview', async () => {
     expect((await handleBasicCashCounter(post(prepare), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post(save), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(post({action:'correct-decide',examId,
+      requestId:'97000000-0000-4000-8000-000000000041',
+      decision:'approved',note:'Correction independently verified',expectedReleaseHash:'a'.repeat(64)}),env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post({ action:'correct-request',examId,subjectId,studentId,
       code:'WRITTEN',state:'scored',score:66,reason:'Verified score correction',
       expectedVersion:2,releaseHash:'a'.repeat(64) }), env))?.status).toBe(401);

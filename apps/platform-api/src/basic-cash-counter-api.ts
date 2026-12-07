@@ -746,7 +746,7 @@ export function parseBasicStaffMutation(
 }
 export function parseComponentMarksMutation(
   value: unknown,
-): { action: 'prepare' | 'save' | 'finalize' | 'correct-request'; payload: Record<string, unknown> } | undefined {
+): { action: 'prepare' | 'save' | 'finalize' | 'correct-request' | 'correct-decide'; payload: Record<string, unknown> } | undefined {
   if (!record(value)) return undefined;
   const { action, ...payload } = value;
   const exact = (...keys: string[]) =>
@@ -761,6 +761,17 @@ export function parseComponentMarksMutation(
     if (!exact('examId', 'evidenceHash') || typeof payload.evidenceHash !== 'string' ||
       !/^[0-9a-f]{64}$/u.test(payload.evidenceHash)) return undefined;
     return { action, payload };
+  }
+  if (action === 'correct-decide') {
+    if (!exact('examId','requestId','decision','note','expectedReleaseHash')
+      || !uuid(payload.requestId)
+      || (payload.decision !== 'approved' && payload.decision !== 'rejected')
+      || typeof payload.note !== 'string'
+      || payload.note.trim().length < 8 || payload.note.trim().length > 500
+      || typeof payload.expectedReleaseHash !== 'string'
+      || !/^[0-9a-f]{64}$/u.test(payload.expectedReleaseHash))
+      return undefined;
+    return {action,payload};
   }
   if (action === 'correct-request') {
     if (!exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash')

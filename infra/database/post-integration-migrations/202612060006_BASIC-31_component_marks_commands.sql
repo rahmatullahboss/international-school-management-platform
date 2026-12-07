@@ -67,7 +67,7 @@ BEGIN
  END IF;
  can_write:=can_write AND staff_value IS NOT NULL;
  IF NOT(can_approve OR can_write) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
- IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request','correction-source','correction-review') OR
+ IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request','correction-source','correction-review','correct-decide') OR
  jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  IF jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
@@ -116,6 +116,13 @@ BEGIN
    <>jsonb_array_length(config->'components')
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
 
+ -- Signed independent correction decision; the private BASIC-35 helper owns
+ -- all canonical decision/snapshot/GPA writes in one transaction.
+ IF p_action='correct-decide' THEN
+  IF NOT can_approve THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
+  RETURN academics.basic_exam_component_correction_decide(p_session,p_payload,p_key);
+ END IF;
+
  -- Approver-only review of canonical pending correction evidence.
  -- Deliberately read-only: a later independently verified atomic revision
  -- publisher is required before any correction can be approved.
@@ -142,7 +149,7 @@ BEGIN
     jsonb_build_object(
      'requestId',req.request_id,'studentId',link.student_profile_id,'student',candidate.student_name,
      'subjectId',sub.subject_id,'subject',course.course_title,
-     'code',link.component_code,
+     'code',link.component_code,'releaseHash',link.release_hash,
      'previousState',old_input.result_state,'previousScore',old_input.raw_score,
      'requestedState',req.requested_state,'requestedScore',req.requested_raw_score,
      'reason',req.reason,'requestedAt',req.requested_at,

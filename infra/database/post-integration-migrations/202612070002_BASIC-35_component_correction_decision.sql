@@ -159,8 +159,10 @@ BEGIN
   OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
-  OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>4
-  OR NOT(p_payload ?& ARRAY['requestId','decision','note','expectedReleaseHash'])
+  OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>5
+  OR NOT(p_payload ?& ARRAY['examId','requestId','decision','note','expectedReleaseHash'])
+  OR jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
+  OR (p_payload->>'examId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
   OR jsonb_typeof(p_payload->'requestId') IS DISTINCT FROM 'string'
   OR (p_payload->>'requestId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
   OR jsonb_typeof(p_payload->'decision') IS DISTINCT FROM 'string'
@@ -180,7 +182,7 @@ BEGIN
  JOIN academics.basic_exam e ON e.tenant_id=x.tenant_id AND e.exam_id=x.exam_id
  JOIN academics.class_section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
  WHERE x.tenant_id=ctx.tenant_id AND x.request_id=req_value AND s.campus_id=ctx.campus_id;
- IF link.request_id IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+ IF link.request_id IS NULL OR link.exam_id IS DISTINCT FROM (p_payload->>'examId')::uuid THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
  SELECT * INTO e FROM academics.basic_exam WHERE tenant_id=ctx.tenant_id AND exam_id=link.exam_id FOR UPDATE;
  SELECT * INTO released FROM academics.basic_exam_result_release
  WHERE tenant_id=ctx.tenant_id AND exam_id=link.exam_id;

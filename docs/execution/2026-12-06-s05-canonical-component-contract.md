@@ -111,6 +111,10 @@ Moved ALL new calculation snapshot/input/publication INSERTs to occur only **aft
 
 The signed published-result action now calls a private readback that performs the existing canonical AAL2/campus/student/original-publication check, then overlays only approved append-only revised subject snapshots and the latest revision's frozen GPA onto the report data. It validates consecutive per-student revision sequencing and nonempty component evidence. The original report hash and snapshots remain accessible in immutable history; rejected requests change no result. A4 Report Card marks revised outcomes with revision number and separate revision hash. This remains source-only until native QA and secure UI approval controls are verified.
 
+## BASIC-35 signed approver correction decision API
+
+The existing signed `platform.basic_exam_component_marks` dispatcher now exposes `correct-decide` only under AAL2 + `academics.marks.approve`; it validates exact exam/request identity, decision (approved or rejected), bounded decision note and source publication hash. The private atomic worker separately resolves tenant/campus, demands a different approver than the requester/original marks writer, locks the exam and request, checks source CAS and idempotency, and then either records rejection without changing grade or creates a new immutable revised subject snapshot and frozen GPA. The HTTP parser now denies extra caller-provided tenant fields and bogus decision parameters. Test definitions are not yet run.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
