@@ -213,6 +213,88 @@ describe('S06 weekend and holiday draft screen', () => {
     expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
   });
 
+  it('publishes an explicit immutable calendar amendment only after a reason and confirmation', async () => {
+    const yearId = '99300000-0000-4000-8000-000000000100';
+    let revision = 1;
+    const request = vi.fn((_url: string, options?: RequestInit) => {
+      if (options?.method === 'POST') {
+        revision = 2;
+        return Promise.resolve(
+          Response.json({ ok: true, id: 'fixture-calendar', version: 2, replayed: false }),
+        );
+      }
+      return Promise.resolve(
+        Response.json({
+          ok: true,
+          calendars: [
+            {
+              id: 'fixture-calendar',
+              yearId,
+              state: 'published',
+              version: revision,
+              weekends: revision === 1 ? [5] : [0, 5],
+              specialHolidays: [],
+              days: 31,
+              closed: revision === 1 ? 4 : 8,
+            },
+          ],
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', request);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    await act(async () => {
+      root.render(
+        <SchoolCalendarPreview startsOn="2026-12-01" endsOn="2026-12-31" yearId={yearId} />,
+      );
+      await Promise.resolve();
+    });
+    const edit = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('ক্যালেন্ডার সংশোধন করুন'),
+    );
+    expect(edit).toBeDefined();
+    expect(host.querySelectorAll('fieldset[disabled]')).toHaveLength(2);
+    act(() => edit?.click());
+    expect(host.querySelectorAll('fieldset[disabled]')).toHaveLength(0);
+    const days = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    act(() => days[0]?.click());
+    const area = host.querySelector('textarea');
+    if (!area) throw Error('Missing calendar amendment reason');
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
+        area,
+        'শিক্ষাপঞ্জির নির্ধারিত সাপ্তাহিক ছুটি সংশোধন',
+      );
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const publish = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('সংশোধিত সংস্করণ প্রকাশ করুন'),
+    );
+    expect(publish).toBeDefined();
+    expect(publish?.disabled).toBe(false);
+    act(() => publish?.click());
+    expect(request).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    await act(async () => {
+      publish?.click();
+      await Promise.resolve();
+    });
+    const post = request.mock.calls.find((args) => args[1]?.method === 'POST');
+    expect(post?.[0]).toBe('/auth/v1/school/calendar-amendment');
+    if (typeof post?.[1]?.body !== 'string') throw Error('Missing signed amendment JSON');
+    expect(JSON.parse(post[1].body)).toMatchObject({
+      action: 'amend',
+      yearId,
+      weekends: [0, 5],
+      expectedVersion: 1,
+      reason: 'শিক্ষাপঞ্জির নির্ধারিত সাপ্তাহিক ছুটি সংশোধন',
+    });
+    expect(host.textContent).toContain('নতুন সংস্করণ প্রকাশিত হয়েছে');
+    expect(host.textContent).toContain('বর্তমান সংস্করণ ২');
+    expect(host.querySelectorAll('fieldset[disabled]')).toHaveLength(2);
+  });
+
   it('fails closed when the signed read route is unavailable', async () => {
     const request = vi.fn(() =>
       Promise.resolve(Response.json({ ok: false, reason: 'permission-denied' }, { status: 403 })),

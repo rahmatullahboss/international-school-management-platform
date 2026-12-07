@@ -1073,5 +1073,81 @@ describe('Signed browser requests through production Worker guards and isolated 
       expect(calendar?.specialHolidays).toHaveLength(1);
       expect((await request(t, path, payload)).status).toBe(403);
     });
+
+    if (process.env.SCHOOL_S06_AMENDMENT_CANDIDATE === '1') {
+      it('revises a published calendar over signed HTTP without rewriting original version', async () => {
+        const a = await persona(admin);
+        const t = await persona(teacher);
+        const anon = await persona();
+        const path = 'school/calendar-amendment';
+        const published = await good<{
+          calendars: {
+            id: string;
+            yearId: string;
+            version: number;
+            weekends: number[];
+            specialHolidays: { date: string; label: string }[];
+          }[];
+        }>(a, 'school/instructional-calendar');
+        const original = required(
+          published.calendars.find((row) =>
+            row.specialHolidays.some((h) => h.label === 'Verified special closure'),
+          ),
+        );
+        expect(original.version).toBe(1);
+        expect((await request(anon, path + '?yearId=' + original.yearId)).status).toBe(401);
+        expect((await request(t, path + '?yearId=' + original.yearId)).status).toBe(403);
+        const prior = await good<{ version: number; revisions: unknown[] }>(
+          a,
+          path + '?yearId=' + original.yearId,
+        );
+        expect(prior).toMatchObject({ version: 1, revisions: [] });
+        const amendment = {
+          action: 'amend',
+          yearId: original.yearId,
+          weekends: [0, 6],
+          holidays: [],
+          expectedVersion: 1,
+          reason: 'HTTP verified academic calendar correction',
+        };
+        expect((await request(t, path, amendment)).status).toBe(403);
+        expect((await request(a, path, { ...amendment, campusId: campus })).status).toBe(400);
+        const first = await good<{ id: string; version: number; replayed: boolean }>(
+          a,
+          path,
+          amendment,
+          'http-s06-amend-first',
+        );
+        expect(first).toMatchObject({ id: original.id, version: 2, replayed: false });
+        const replay = await good<{ version: number; replayed: boolean }>(
+          a,
+          path,
+          amendment,
+          'http-s06-amend-first',
+        );
+        expect(replay).toMatchObject({ version: 2, replayed: true });
+        expect(
+          (await request(a, path, { ...amendment, weekends: [5] }, 'http-s06-amend-first')).status,
+        ).toBe(409);
+        expect((await request(a, path, amendment, 'http-s06-stale')).status).toBe(409);
+        const listed = await good<{
+          calendars: {
+            yearId: string;
+            version: number;
+            weekends: number[];
+            specialHolidays: unknown[];
+          }[];
+        }>(a, 'school/instructional-calendar');
+        const latest = required(listed.calendars.find((row) => row.yearId === original.yearId));
+        expect(latest).toMatchObject({ version: 2, weekends: [0, 6], specialHolidays: [] });
+        const history = await good<{
+          version: number;
+          baseVersion: number;
+          revisions: { version: number }[];
+        }>(a, path + '?yearId=' + original.yearId);
+        expect(history).toMatchObject({ version: 2, baseVersion: 1 });
+        expect(history.revisions).toHaveLength(1);
+      });
+    }
   }
 });

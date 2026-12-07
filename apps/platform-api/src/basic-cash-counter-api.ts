@@ -17,6 +17,7 @@ const setupPath = '/auth/v1/school/setup';
 const gradeSubjectsPath = '/auth/v1/school/grade-subjects';
 const gradingPolicyPath = '/auth/v1/school/grading-policy';
 const instructionalCalendarPath = '/auth/v1/school/instructional-calendar';
+const calendarAmendmentPath = '/auth/v1/school/calendar-amendment';
 const examPolicyPath = '/auth/v1/academics/exam-grade-policy';
 const componentMarksPath = '/auth/v1/academics/component-marks';
 const brandingPath = '/auth/v1/school/branding';
@@ -611,6 +612,38 @@ export function parseSchoolCalendarMutation(
   return { action: 'publish', payload };
 }
 
+/** S06-02 revisions use the canonical S06-01 weekend/holiday validator. */
+export function parseSchoolCalendarAmendmentMutation(
+  value: unknown,
+): { action: 'amend'; payload: Record<string, unknown> } | undefined {
+  if (!record(value) || Object.keys(value).length !== 6 || value.action !== 'amend')
+    return undefined;
+  const { yearId, weekends, holidays, expectedVersion, reason } = value;
+  if (
+    typeof expectedVersion !== 'number' ||
+    !Number.isSafeInteger(expectedVersion) ||
+    expectedVersion < 1 ||
+    expectedVersion >= 999_999_999 ||
+    typeof reason !== 'string' ||
+    reason.length < 10 ||
+    reason.length > 500 ||
+    reason.trim() !== reason ||
+    hasControl(reason) ||
+    !parseSchoolCalendarMutation({
+      action: 'publish',
+      yearId,
+      weekends,
+      holidays,
+      expectedVersion: 0,
+    })
+  )
+    return undefined;
+  return {
+    action: 'amend',
+    payload: { yearId, weekends, holidays, expectedVersion, reason },
+  };
+}
+
 export function parseSchoolBrandingMutation(
   value: unknown,
 ): { action: string; payload: Record<string, unknown> } | undefined {
@@ -793,9 +826,12 @@ export function parseBasicStaffMutation(
   } else return undefined;
   return { action, payload: p };
 }
-export function parseComponentMarksMutation(
-  value: unknown,
-): { action: 'prepare' | 'save' | 'finalize' | 'correct-request' | 'correct-decide'; payload: Record<string, unknown> } | undefined {
+export function parseComponentMarksMutation(value: unknown):
+  | {
+      action: 'prepare' | 'save' | 'finalize' | 'correct-request' | 'correct-decide';
+      payload: Record<string, unknown>;
+    }
+  | undefined {
   if (!record(value)) return undefined;
   const { action, ...payload } = value;
   const exact = (...keys: string[]) =>
@@ -807,33 +843,62 @@ export function parseComponentMarksMutation(
     return { action, payload };
   }
   if (action === 'finalize') {
-    if (!exact('examId', 'evidenceHash') || typeof payload.evidenceHash !== 'string' ||
-      !/^[0-9a-f]{64}$/u.test(payload.evidenceHash)) return undefined;
+    if (
+      !exact('examId', 'evidenceHash') ||
+      typeof payload.evidenceHash !== 'string' ||
+      !/^[0-9a-f]{64}$/u.test(payload.evidenceHash)
+    )
+      return undefined;
     return { action, payload };
   }
   if (action === 'correct-decide') {
-    if (!exact('examId','requestId','decision','note','expectedReleaseHash')
-      || !uuid(payload.requestId)
-      || (payload.decision !== 'approved' && payload.decision !== 'rejected')
-      || typeof payload.note !== 'string'
-      || payload.note.trim().length < 8 || payload.note.trim().length > 500
-      || typeof payload.expectedReleaseHash !== 'string'
-      || !/^[0-9a-f]{64}$/u.test(payload.expectedReleaseHash))
+    if (
+      !exact('examId', 'requestId', 'decision', 'note', 'expectedReleaseHash') ||
+      !uuid(payload.requestId) ||
+      (payload.decision !== 'approved' && payload.decision !== 'rejected') ||
+      typeof payload.note !== 'string' ||
+      payload.note.trim().length < 8 ||
+      payload.note.trim().length > 500 ||
+      typeof payload.expectedReleaseHash !== 'string' ||
+      !/^[0-9a-f]{64}$/u.test(payload.expectedReleaseHash)
+    )
       return undefined;
-    return {action,payload};
+    return { action, payload };
   }
   if (action === 'correct-request') {
-    if (!exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash')
-      || !uuid(payload.subjectId) || !uuid(payload.studentId)
-      || typeof payload.code !== 'string' || !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(payload.code)
-      || typeof payload.reason !== 'string'
-      || payload.reason.trim().length < 8 || payload.reason.trim().length > 500
-      || typeof payload.releaseHash !== 'string' || !/^[0-9a-f]{64}$/u.test(payload.releaseHash)
-      || !version(payload.expectedVersion) || Number(payload.expectedVersion) < 1
-      || !((payload.state === 'absent' && payload.score === null) ||
-        (payload.state === 'scored' && typeof payload.score === 'number' &&
-          Number.isFinite(payload.score) && payload.score >= 0 && payload.score <= 100000000 &&
-          /^\d{1,8}(?:\.\d{1,2})?$/u.test(String(payload.score)))))
+    if (
+      !exact(
+        'examId',
+        'subjectId',
+        'studentId',
+        'code',
+        'state',
+        'score',
+        'reason',
+        'expectedVersion',
+        'releaseHash',
+      ) ||
+      !uuid(payload.subjectId) ||
+      !uuid(payload.studentId) ||
+      typeof payload.code !== 'string' ||
+      !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(payload.code) ||
+      typeof payload.reason !== 'string' ||
+      payload.reason.trim().length < 8 ||
+      payload.reason.trim().length > 500 ||
+      typeof payload.releaseHash !== 'string' ||
+      !/^[0-9a-f]{64}$/u.test(payload.releaseHash) ||
+      !version(payload.expectedVersion) ||
+      Number(payload.expectedVersion) < 1 ||
+      !(
+        (payload.state === 'absent' && payload.score === null) ||
+        (payload.state === 'scored' &&
+          typeof payload.score === 'number' &&
+          Number.isFinite(payload.score) &&
+          payload.score >= 0 &&
+          payload.score <= 100000000 &&
+          /^\d{1,8}(?:\.\d{1,2})?$/u.test(String(payload.score)))
+      )
+    )
       return undefined;
     return { action, payload };
   }
@@ -1142,6 +1207,7 @@ export async function handleBasicCashCounter(
   const gradeSubjects = url.pathname === gradeSubjectsPath;
   const gradingPolicy = url.pathname === gradingPolicyPath;
   const instructionalCalendar = url.pathname === instructionalCalendarPath;
+  const calendarAmendment = url.pathname === calendarAmendmentPath;
   const examGradePolicy = url.pathname === examPolicyPath;
   const componentMarks = url.pathname === componentMarksPath;
   const branding = url.pathname === brandingPath;
@@ -1160,6 +1226,7 @@ export async function handleBasicCashCounter(
       !gradeSubjects &&
       !gradingPolicy &&
       !instructionalCalendar &&
+      !calendarAmendment &&
       !examGradePolicy &&
       !componentMarks &&
       !branding &&
@@ -1212,7 +1279,7 @@ export async function handleBasicCashCounter(
               ? 65536
               : gradingPolicy
                 ? 16384
-                : instructionalCalendar
+                : instructionalCalendar || calendarAmendment
                   ? 24576
                   : setup || gradeSubjects
                     ? 8192
@@ -1239,21 +1306,23 @@ export async function handleBasicCashCounter(
                           ? parseSchoolBrandingMutation
                           : examGradePolicy
                             ? parseExamGradePolicyMutation
-                            : instructionalCalendar
-                          ? parseSchoolCalendarMutation
-                          : gradingPolicy
-                              ? parseSchoolGradingPolicyMutation
-                              : gradeSubjects
-                                ? parseGradeSubjectMutation
-                                : setup
-                                  ? parseBasicSchoolSetupMutation
-                                  : exams
-                                    ? parseBasicExamMutation
-                                    : daily
-                                      ? parseDailyAttendanceMutation
-                                      : fees
-                                        ? parseFeeDemandMutation
-                                        : parseCashCounterMutation
+                            : calendarAmendment
+                              ? parseSchoolCalendarAmendmentMutation
+                              : instructionalCalendar
+                                ? parseSchoolCalendarMutation
+                                : gradingPolicy
+                                  ? parseSchoolGradingPolicyMutation
+                                  : gradeSubjects
+                                    ? parseGradeSubjectMutation
+                                    : setup
+                                      ? parseBasicSchoolSetupMutation
+                                      : exams
+                                        ? parseBasicExamMutation
+                                        : daily
+                                          ? parseDailyAttendanceMutation
+                                          : fees
+                                            ? parseFeeDemandMutation
+                                            : parseCashCounterMutation
       )(JSON.parse(body ?? ''));
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
@@ -1303,21 +1372,43 @@ export async function handleBasicCashCounter(
     const examId = url.searchParams.get('examId');
     const subjectId = url.searchParams.get('subjectId');
     const studentId = url.searchParams.get('studentId');
-    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'corrections') {
+    if (
+      url.searchParams.size === 2 &&
+      uuid(examId) &&
+      url.searchParams.get('view') === 'corrections'
+    ) {
       action = 'correction-review';
       payload = { examId };
-    } else if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'release-plan') {
+    } else if (
+      url.searchParams.size === 2 &&
+      uuid(examId) &&
+      url.searchParams.get('view') === 'release-plan'
+    ) {
       action = 'release-plan';
       payload = { examId };
-    } else if (url.searchParams.size === 5 && uuid(examId) && uuid(subjectId) && uuid(studentId) &&
+    } else if (
+      url.searchParams.size === 5 &&
+      uuid(examId) &&
+      uuid(subjectId) &&
+      uuid(studentId) &&
       url.searchParams.get('view') === 'correction-source' &&
-      /^[A-Z][A-Z0-9_-]{1,19}$/u.test(url.searchParams.get('code') ?? '')) {
+      /^[A-Z][A-Z0-9_-]{1,19}$/u.test(url.searchParams.get('code') ?? '')
+    ) {
       action = 'correction-source';
       payload = { examId, subjectId, studentId, code: url.searchParams.get('code') };
-    } else if (url.searchParams.size === 3 && uuid(examId) && uuid(studentId) && url.searchParams.get('view') === 'published-result') {
+    } else if (
+      url.searchParams.size === 3 &&
+      uuid(examId) &&
+      uuid(studentId) &&
+      url.searchParams.get('view') === 'published-result'
+    ) {
       action = 'published-result';
       payload = { examId, studentId };
-    } else if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'approval') {
+    } else if (
+      url.searchParams.size === 2 &&
+      uuid(examId) &&
+      url.searchParams.get('view') === 'approval'
+    ) {
       action = 'approval-preview';
       payload = { examId };
     } else if (url.searchParams.size === 1 && uuid(examId)) {
@@ -1347,6 +1438,11 @@ export async function handleBasicCashCounter(
       return fail('invalid', 400);
     action = 'read';
     payload = { programId, gradeId };
+  } else if (calendarAmendment) {
+    const yearId = url.searchParams.get('yearId');
+    if (url.searchParams.size !== 1 || !uuid(yearId)) return fail('invalid', 400);
+    action = 'history';
+    payload = { yearId };
   } else if (setup || gradingPolicy || instructionalCalendar || branding || financeSetup || staff) {
     if (url.searchParams.size !== 0) return fail('invalid', 400);
     payload = {};
@@ -1438,21 +1534,23 @@ export async function handleBasicCashCounter(
                         ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
                         : examGradePolicy
                           ? 'SELECT platform.basic_exam_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : instructionalCalendar
-                          ? 'SELECT platform.basic_school_instructional_calendar($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : gradingPolicy
-                            ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                            : gradeSubjects
-                              ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                              : setup
-                                ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                : exams
-                                  ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                  : daily
-                                    ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                    : fees
-                                      ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                      : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+                          : calendarAmendment
+                            ? 'SELECT platform.basic_school_calendar_amendment($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : instructionalCalendar
+                              ? 'SELECT platform.basic_school_instructional_calendar($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : gradingPolicy
+                                ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                : gradeSubjects
+                                  ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                  : setup
+                                    ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                    : exams
+                                      ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                      : daily
+                                        ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                        : fees
+                                          ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                          : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       [session.context.sessionId, action, JSON.stringify(payload), key],
     );
     const value = rows[0]?.value;

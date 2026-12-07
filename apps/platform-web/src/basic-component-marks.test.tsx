@@ -117,10 +117,18 @@ beforeEach(() => {
           return Promise.resolve(Response.json({ ok: true, prepared: true }));
         }
         if (data.action === 'correct-decide')
-          return Promise.resolve(Response.json({ok:true,decision:data.decision,
-            snapshotPublished:data.decision==='approved',revision:data.decision==='approved'?1:null}));
+          return Promise.resolve(
+            Response.json({
+              ok: true,
+              decision: data.decision,
+              snapshotPublished: data.decision === 'approved',
+              revision: data.decision === 'approved' ? 1 : null,
+            }),
+          );
         if (data.action === 'correct-request')
-          return Promise.resolve(Response.json({ ok:true, status:'pending', snapshotPublished:false }));
+          return Promise.resolve(
+            Response.json({ ok: true, status: 'pending', snapshotPublished: false }),
+          );
         if (data.action === 'finalize') {
           final = true;
           return Promise.resolve(Response.json({ ok: true, snapshotPublished: true }));
@@ -158,21 +166,89 @@ beforeEach(() => {
         throw Error('Unexpected action');
       }
       if (url.searchParams.get('view') === 'corrections')
-        return Promise.resolve(Response.json({ok:true,examId,reviewOnly:true,totalCount:1,hasMore:false,
-          requests:[{requestId:'97000000-0000-4000-8000-000000000040',studentId,
-            student:'পরীক্ষার্থী',subjectId,subject:'বাংলা',code:'WRITTEN',releaseHash:'a'.repeat(64),
-            previousState:'scored',previousScore:65,requestedState:'scored',
-            requestedScore:66,reason:'ভুল নম্বর পুনরায় যাচাই',requestedAt:'2026-12-07T00:00:00Z',
-            status:'pending'}]}));
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            examId,
+            reviewOnly: true,
+            totalCount: 1,
+            hasMore: false,
+            requests: [
+              {
+                requestId: '97000000-0000-4000-8000-000000000040',
+                studentId,
+                student: 'পরীক্ষার্থী',
+                subjectId,
+                subject: 'বাংলা',
+                code: 'WRITTEN',
+                releaseHash: 'a'.repeat(64),
+                previousState: 'scored',
+                previousScore: 65,
+                requestedState: 'scored',
+                requestedScore: 66,
+                reason: 'ভুল নম্বর পুনরায় যাচাই',
+                requestedAt: '2026-12-07T00:00:00Z',
+                status: 'pending',
+              },
+            ],
+          }),
+        );
       if (url.searchParams.get('view') === 'release-plan')
-        return Promise.resolve(Response.json({ ok: true, evidenceHash: 'a'.repeat(64),
-          evidence: { students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }], subjects: [{ studentId, subjectId, grade: { passing: true } }] } }));
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            evidenceHash: 'a'.repeat(64),
+            evidence: {
+              students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }],
+              subjects: [{ studentId, subjectId, grade: { passing: true } }],
+            },
+          }),
+        );
       if (url.searchParams.get('view') === 'published-result')
-        return Promise.resolve(Response.json({ ok: true, snapshotPublished: true, examId, studentId, exam: 'বার্ষিক পরীক্ষা', section: 'ষষ্ঠ', student: 'পরীক্ষার্থী', roll: 1, studentNumber: 'QA-1', publishedAt: '2026-12-07T00:00:00Z', evidenceHash: 'a'.repeat(64), gpa: { status: 'calculated', gpa: 5 }, subjects: [{ subjectId, subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true, components: [{ code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' }] }] }));
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            snapshotPublished: true,
+            examId,
+            studentId,
+            exam: 'বার্ষিক পরীক্ষা',
+            section: 'ষষ্ঠ',
+            student: 'পরীক্ষার্থী',
+            roll: 1,
+            studentNumber: 'QA-1',
+            publishedAt: '2026-12-07T00:00:00Z',
+            evidenceHash: 'a'.repeat(64),
+            gpa: { status: 'calculated', gpa: 5 },
+            subjects: [
+              {
+                subjectId,
+                subject: 'বাংলা',
+                percent: 91,
+                label: 'A+',
+                gradePoint: 5,
+                passing: true,
+                components: [
+                  { code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' },
+                ],
+              },
+            ],
+          }),
+        );
       if (url.searchParams.get('view') === 'correction-source')
-        return Promise.resolve(Response.json({ ok:true,examId,subjectId,studentId,
-          code:'WRITTEN',releaseHash:'a'.repeat(64),expectedVersion:2,
-          state:'scored',score:65,maxMarks:70 }));
+        return Promise.resolve(
+          Response.json({
+            ok: true,
+            examId,
+            subjectId,
+            studentId,
+            code: 'WRITTEN',
+            releaseHash: 'a'.repeat(64),
+            expectedVersion: 2,
+            state: 'scored',
+            score: 65,
+            maxMarks: 70,
+          }),
+        );
       if (url.searchParams.has('studentId'))
         return Promise.resolve(
           Response.json({
@@ -285,31 +361,45 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(writes[0]).toMatchObject({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) });
     expect(host.textContent).toContain('চূড়ান্ত ফল প্রকাশ সফল');
     expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeUndefined();
-    const subjectSelect = [...host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === subjectId));
+    const subjectSelect = [...host.querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === subjectId),
+    );
     if (!subjectSelect) throw Error('subject selector missing');
     await select(subjectSelect, subjectId);
-    const studentSelect = host.querySelector<HTMLSelectElement>('select[aria-label="প্রকাশিত ফলাফলের শিক্ষার্থী"]');
+    const studentSelect = host.querySelector<HTMLSelectElement>(
+      'select[aria-label="প্রকাশিত ফলাফলের শিক্ষার্থী"]',
+    );
     if (!studentSelect) throw Error('published-result student selector missing');
     await select(studentSelect, studentId);
     expect(host.textContent).toContain('GPA: 5');
   });
   it('shows only a request-only correction for the assigned teacher after final release', async () => {
-    prepared=true; final=true; canApprove=false; canWrite=true;
+    prepared = true;
+    final = true;
+    canApprove = false;
+    canWrite = true;
     await render();
-    const subjectSelect=[...host.querySelectorAll('select')].find((s)=>[...s.options].some((o)=>o.value===subjectId));
+    const subjectSelect = [...host.querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === subjectId),
+    );
     if (!subjectSelect) throw Error('missing subject select');
-    await select(subjectSelect,subjectId);
+    await select(subjectSelect, subjectId);
     expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeUndefined();
     expect(findButton('Component নম্বর সংরক্ষণ')).toBeUndefined();
-    const studentSelect=host.querySelector<HTMLSelectElement>('fieldset[aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন"] select');
+    const studentSelect = host.querySelector<HTMLSelectElement>(
+      'fieldset[aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন"] select',
+    );
     if (!studentSelect) throw Error('correction student select missing');
-    await select(studentSelect,studentId);
+    await select(studentSelect, studentId);
     expect(host.textContent).toContain('মূল নম্বর: 65 / 70');
     expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
   });
   it('requires independent reason before approving or rejecting a correction', async () => {
-    prepared=true;final=true;canApprove=true;canWrite=false;
+    prepared = true;
+    final = true;
+    canApprove = true;
+    canWrite = false;
     await render();
     expect(findButton('অপেক্ষমাণ আবেদন দেখুন')).toBeDefined();
     await click('অপেক্ষমাণ আবেদন দেখুন');
@@ -319,12 +409,14 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(findButton('সংশোধন অনুমোদন')?.disabled).toBe(true);
     expect(findButton('আবেদন প্রত্যাখ্যান')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
-    const note=host.querySelector<HTMLTextAreaElement>('section[aria-label="সংশোধনের অপেক্ষমাণ আবেদন"] textarea');
+    const note = host.querySelector<HTMLTextAreaElement>(
+      'section[aria-label="সংশোধনের অপেক্ষমাণ আবেদন"] textarea',
+    );
     if (!note) throw Error('independent decision note missing');
     await act(async () => {
-      const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
-      if (descriptor?.set) descriptor.set.call(note,'Independently confirmed the score entry');
-      note.dispatchEvent(new Event('input',{bubbles:true}));
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      if (descriptor?.set) descriptor.set.call(note, 'Independently confirmed the score entry');
+      note.dispatchEvent(new Event('input', { bubbles: true }));
       await settle();
     });
     expect(findButton('সংশোধন অনুমোদন')?.disabled).toBe(false);
