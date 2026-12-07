@@ -35,6 +35,30 @@ const boundedJsEnv = {
   NODE_OPTIONS: '--v8-pool-size=1',
 };
 
+// Chromium native-thread demand scales with visible CPUs. A bounded affinity
+// for only the Playwright shard tree prevents host EAGAIN without changing tests.
+const browserCpuAffinity = (() => {
+  if (process.platform !== 'linux' || !existsSync('/usr/bin/taskset')) return undefined;
+  let list;
+  try {
+    list = readFileSync('/proc/self/status', 'utf8').match(/^Cpus_allowed_list:\s*(.+)$/m)?.[1];
+  } catch {
+    return undefined;
+  }
+  if (!list) return undefined;
+  const cpus = [];
+  for (const part of list.trim().split(',')) {
+    const match = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
+    if (!match) return undefined;
+    const from = Number(match[1]);
+    const to = Number(match[2] ?? match[1]);
+    if (from > to || !Number.isSafeInteger(to)) return undefined;
+    for (let cpu = from; cpu <= to && cpus.length < 2; cpu += 1) cpus.push(cpu);
+    if (cpus.length === 2) break;
+  }
+  return cpus.length > 0 ? cpus.join(',') : undefined;
+})();
+
 function webPlan(quick) {
   const common = [
     npm('format', 'format:check'),
@@ -88,12 +112,13 @@ function webPlan(quick) {
     ),
     // Keep the large platform suite bounded: three independently receipted
     // shards avoid a single long Playwright command exceeding the operator
-    // timeout. Rayon/V8 limits prevent preview startup from exhausting threads.
+    // timeout. Rayon/V8 and CPU affinity bound native thread pressure.
     ...[1, 2, 3].map((shard) =>
       step(
         'browser-platform-shard-' + shard,
-        'node',
+        browserCpuAffinity === undefined ? process.execPath : '/usr/bin/taskset',
         [
+          ...(browserCpuAffinity === undefined ? [] : ['-c', browserCpuAffinity, process.execPath]),
           'node_modules/@playwright/test/cli.js',
           'test',
           '-c',
