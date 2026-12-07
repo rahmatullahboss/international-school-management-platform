@@ -32,7 +32,7 @@ docker run --pull never --rm --detach --name "$container" --network none \
   --mount "type=bind,source=$root,target=$root,readonly" \
   --mount "type=bind,source=$sandbox,target=$sandbox" \
   "${http_socket_args[@]}" \
-  --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 >/dev/null
+  --env POSTGRES_HOST_AUTH_METHOD=trust "${SCHOOL_V1_PG_IMAGE:-postgres:18}" >/dev/null
 started=1
 
 for attempt in {1..60}; do
@@ -225,8 +225,12 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-accepted.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-decision.sql
                   fi
-                  # S06-01 must be applied *after* the complete S05 BASIC-29..35
-                  # chain, otherwise credential count/receipt admission fails closed.
+                  if [[ "${SCHOOL_S05_FAMILY_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070003_BASIC-36_family_published_exam_reports.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-family-published-reports.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-family-published-reports-positive.sql
+                  fi
+                  # S06-01 must be applied after the full S05 migration chain.
                   # Candidate-only fixture: never auto-apply to Production.
                   if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql

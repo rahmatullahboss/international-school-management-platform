@@ -110,6 +110,86 @@ function validateFamilyProfiles(value: unknown): Record<string, unknown> {
   return validated;
 }
 
+const PUBLISHED_EXAM_HASH = /^[0-9a-f]{64}$/u;
+
+function requireExamHash(value: unknown, operation: string): string {
+  if (typeof value !== 'string' || !PUBLISHED_EXAM_HASH.test(value)) {
+    throw invalidResponse(operation);
+  }
+  return value;
+}
+
+function requireExamNumber(value: unknown, operation: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) {
+    throw invalidResponse(operation);
+  }
+  return value;
+}
+
+function validatePublishedExamReports(
+  value: unknown,
+  timeZoneId: string,
+  operation: string,
+): readonly Record<string, unknown>[] {
+  const reports = requireArray(value ?? [], operation);
+  if (reports.length > 12) throw invalidResponse(operation);
+  return reports.map((entry) => {
+    const report = requireRecord(entry, operation);
+    const revision = requireInteger(report.revision, operation);
+    if (revision > 1000) throw invalidResponse(operation);
+    const revisionHash = report.revisionHash === null ? null
+      : requireExamHash(report.revisionHash, operation);
+    if ((revision === 0 && revisionHash !== null) ||
+        (revision > 0 && revisionHash === null)) {
+      throw invalidResponse(operation);
+    }
+    const originalGpa = requireRecord(report.gpa, operation);
+    const status = requireText(originalGpa.status, operation, 32);
+    if (!['calculated', 'failed', 'not-applicable'].includes(status)) {
+      throw invalidResponse(operation);
+    }
+    const score = originalGpa.gpa === null || originalGpa.gpa === undefined
+      ? null : requireExamNumber(originalGpa.gpa, operation);
+    const subjects = requireArray(report.subjects, operation).map((value) => {
+      const subject = requireRecord(value, operation);
+      if (typeof subject.passing !== 'boolean') throw invalidResponse(operation);
+      const components = requireArray(subject.components, operation).map((input) => {
+        const component = requireRecord(input, operation);
+        return {
+          code: requireText(component.code, operation, 20),
+          state: requireText(component.state, operation, 20),
+          score: component.score === null ? null : requireExamNumber(component.score, operation),
+          maxMarks: requireExamNumber(component.maxMarks, operation),
+        };
+      });
+      if (components.length === 0) throw invalidResponse(operation);
+      return {
+        subjectId: requireUuid(subject.subjectId, operation),
+        subject: requireText(subject.subject, operation),
+        percent: requireExamNumber(subject.percent, operation),
+        label: requireText(subject.label, operation, 100),
+        gradePoint: subject.gradePoint === null ? null
+          : requireExamNumber(subject.gradePoint, operation),
+        passing: subject.passing,
+        components,
+      };
+    });
+    if (subjects.length === 0) throw invalidResponse(operation);
+    return {
+      examId: requireUuid(report.examId, operation),
+      exam: requireText(report.exam, operation),
+      publishedAt: schoolLocalTimestamp(
+        requireTimestamp(report.publishedAt, operation), timeZoneId, operation,
+      ),
+      originalHash: requireExamHash(report.originalHash, operation),
+      revision,
+      revisionHash,
+      gpa: { status, gpa: score },
+      subjects,
+    };
+  });
+}
+
 function validateFamilyDashboard(value: unknown, timeZoneValue: unknown): Record<string, unknown> {
   const operation = 'Mobile family dashboard';
   const timeZoneId = requireSchoolTimeZone(timeZoneValue, operation);
@@ -163,6 +243,7 @@ function validateFamilyDashboard(value: unknown, timeZoneValue: unknown): Record
     timetable,
     attendance,
     publishedResults,
+    publishedExamReports: validatePublishedExamReports(payload.publishedExamReports, timeZoneId, operation),
     fees: null,
     messages: null,
     generatedAt: schoolLocalTimestamp(
