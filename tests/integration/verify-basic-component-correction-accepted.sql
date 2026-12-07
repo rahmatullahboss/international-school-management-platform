@@ -58,6 +58,23 @@ BEGIN
  res:=platform.basic_exam_component_marks(teacher,'correct-request',request_payload,'s05-final-e2e-correction-001');
  IF res->>'replayed'<>'true' OR (res->>'requestId')::uuid IS DISTINCT FROM request_value
  THEN RAISE EXCEPTION 'correction idempotency replay %',res; END IF;
+ -- The pending review is approver-only, read-only and anchored to the
+ -- exact immutable source score, not the mutable latest live mark.
+ res:=platform.basic_exam_component_marks(teacher,'correction-review',
+  jsonb_build_object('examId',exam_value),'');
+ IF res->>'reason' IS DISTINCT FROM 'permission-denied'
+ THEN RAISE EXCEPTION 'teacher accessed correction review queue %',res; END IF;
+ res:=platform.basic_exam_component_marks(
+  '97000000-0000-4000-8000-000000000099'::uuid,'correction-review',
+  jsonb_build_object('examId',exam_value),'');
+ IF res->>'ok' IS DISTINCT FROM 'true' OR res->>'reviewOnly' IS DISTINCT FROM 'true'
+  OR jsonb_array_length(res->'requests')<>1
+  OR (res->'requests'->0->>'requestId')::uuid IS DISTINCT FROM request_value
+  OR (res->'requests'->0->>'previousScore')::numeric IS DISTINCT FROM 65::numeric
+  OR (res->'requests'->0->>'requestedScore')::numeric IS DISTINCT FROM 66::numeric
+  OR res->'requests'->0 ? 'requested_by'
+  OR res->'requests'->0 ? 'actor_account_id'
+ THEN RAISE EXCEPTION 'independent review queue leaked or changed original evidence %',res; END IF;
  res:=platform.basic_exam_component_marks(teacher,'correct-request',request_payload,'s05-final-e2e-correction-002');
  IF res->>'reason'<>'pending-correction'
  THEN RAISE EXCEPTION 'second pending correction accepted %',res; END IF;

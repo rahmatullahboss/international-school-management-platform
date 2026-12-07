@@ -87,7 +87,7 @@ The same signed component command now returns `correction-source` readback for a
 
 The published component marks page now offers an assigned teacher a narrowly scoped correction-request form: choose a student, retrieve a frozen original score/version/release hash, supply a bounded new mark or explicit absence, add a reason and confirm. All requests use the existing signed mutation/idempotency retry. Submission creates only a pending request and explicitly tells the user that the published GPA/report remain unchanged; approver-only publication UI remains absent to teachers. Added mounted form-visibility/test mocks. Fresh browser/TypeScript and PostgreSQL tests remain unexecuted.
 
-The forged-bridge negative fixture now uses its independently created request ID, ensuring it tests the publication-source guard rather than accidentally exercising a duplicate primary-key constraint. App-level signed path is tested instead of invoking the internal private request function directly. Still source-only, not PG18 PASS.
+The approver-only pending review queue now has signed SQL E2E checks for teacher denial, immutable original score vs. proposed score, one pending request and requester-account redaction. The forged-bridge negative fixture now uses its independently created request ID, ensuring it tests the publication-source guard rather than accidentally exercising a duplicate primary-key constraint. App-level signed path is tested instead of invoking the internal private request function directly. Still source-only, not PG18 PASS.
 
 ## Independent approver: pending correction review (read-only)
 
