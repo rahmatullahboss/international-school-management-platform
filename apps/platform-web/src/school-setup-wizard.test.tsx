@@ -301,7 +301,10 @@ describe('guided school setup journey', () => {
     });
     expect(current()).toBe('শিক্ষাবর্ষ ও টার্ম');
     await click('+ নতুন শিক্ষাবর্ষ যোগ করুন');
-    const dates = host.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    const dates =
+      host
+        .querySelector('.wizard-panel .wizard-fields')
+        ?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [];
     expect(dates).toHaveLength(2);
     await act(async () => {
       for (const [input, value] of [
@@ -357,7 +360,10 @@ describe('guided school setup journey', () => {
       await settle();
     });
     await click('+ নতুন শিক্ষাবর্ষ যোগ করুন');
-    const dates = host.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    const dates =
+      host
+        .querySelector('.wizard-panel .wizard-fields')
+        ?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [];
     await act(async () => {
       for (const [input, value] of [
         [dates[0], '2027-01-01'],

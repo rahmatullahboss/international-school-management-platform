@@ -238,6 +238,55 @@
     outline: 2px solid var(--mg-primary);
     outline-offset: 3px;
   }
+  .wizard-calendar-preview {
+    min-width: 0;
+    padding: 12px;
+    margin: 12px 0;
+    border: 1px solid var(--mg-border);
+    border-radius: 10px;
+    background: #fafcff;
+  }
+  .wizard-calendar-preview > summary {
+    cursor: pointer;
+    font-weight: 700;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  .wizard-calendar-preview fieldset {
+    border: 0;
+    border-top: 1px solid var(--mg-border);
+    padding: 12px 0;
+    margin: 12px 0 0;
+    min-width: 0;
+  }
+  .wizard-calendar-preview legend {
+    font-weight: 700;
+    padding: 0 0 8px;
+  }
+  .wizard-calendar-preview button {
+    margin-top: 10px;
+  }
+  .wizard-calendar-preview .wizard-choices {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  }
+  .wizard-calendar-holidays {
+    margin: 12px 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+  }
+  .wizard-calendar-holidays li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow-wrap: anywhere;
+  }
+  .wizard-calendar-holidays button {
+    flex: none;
+  }
 }
 @media screen and (max-width: 767px) {
   .wizard-layout {
