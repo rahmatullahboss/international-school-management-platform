@@ -1,6 +1,21 @@
 # S05 → S06 exact-source migration controller
 
-**Date:** 2026-12-07. **State:** candidate source only; not applied to the real school database.
+**Date:** 2026-12-07. **State:** migration-controller source candidate, tested against **disposable PostgreSQL 17 and 18 only**; not applied to the real school database.
+
+**Actual isolated execution evidence:**
+
+| Test | Observed result |
+| --- | --- |
+| PostgreSQL 17, clean BASIC-28 state | **13/13 migrations PASS** |
+| PostgreSQL 18, clean BASIC-28 state | **13/13 migrations PASS**, intermediate catalog/security checks |
+| PostgreSQL 17, partial committed state | **3 previously applied + 10 resumed PASS**, no duplicate replay |
+| Schema migration ledger | **114 → 127** |
+| Signed runtime functions | **54 → 55 → 56 → 57 → 58**, exact step-by-step |
+| Existing AUTH-14–18 and monthly-finance fixture | PASS in both PostgreSQL versions |
+| Read-only admission at each intermediate and final stage | PASS, still `production_authorized=false` |
+| Real School Management Production migrations | **Not applied** |
+
+The opt-in executable rehearsal ran from clean commit `40e80e5b7eb3a908a8f33ff3a537242c337b95cf` using Docker `--network none`, not the Supabase production project.
 
 The canonical Basic manifest has eleven outstanding S05 migration steps, but it does not admit the S06-01/S06-02 migration candidates automatically. A generic chronological migration glob would put the timestamped S06-01 file before S05 BASIC-35, violating the SQL admission guard. The controller therefore carries one reviewed **13-step forward-only order**: BASIC-29 through BASIC-37C, then S06-01 and S06-02.
 
