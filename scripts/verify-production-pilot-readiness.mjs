@@ -8,6 +8,11 @@ const checks = [
   ['webLanding', PRODUCTION_WEB_ORIGIN + '/'],
   ['nativeAuth', PRODUCTION_WEB_ORIGIN + '/auth/v1/native/readiness'],
   ['projectionWorker', PRODUCTION_WEB_ORIGIN + '/auth/v1/runtime-projection-worker/readiness'],
+  ['anonymousWorkspace', PRODUCTION_WEB_ORIGIN + '/auth/v1/workspace'],
+  [
+    'anonymousFinanceRegister',
+    PRODUCTION_WEB_ORIGIN + '/auth/v1/operator/route-read?route=%2Ffinance%2Finvoices',
+  ],
 ];
 const knownStates = new Set(['ready', 'incomplete', 'disabled']);
 
@@ -58,8 +63,13 @@ export function evaluateReadiness(results) {
   const projection = stateReady(results.projectionWorker, 'ready');
   const nativeTransportReady = nativeReady(results.nativeAuth);
   const configurationReady = healthy && projection && nativeTransportReady;
+  // This negative probe is not an Access-policy readback or a signed owner session.
+  const anonymousAccessDenied =
+    results.anonymousWorkspace?.denied === true &&
+    results.anonymousFinanceRegister?.denied === true;
   return {
     configurationReady,
+    anonymousAccessDenied,
     authTransport: nativeTransportReady ? 'native' : 'unready',
     nativeTransportReady,
     // Transport and anonymous readiness cannot establish account login, MFA, or authorization.
@@ -88,6 +98,15 @@ export async function inspectProductionReadiness({
         headers: { 'cache-control': 'no-cache' },
         signal: AbortSignal.timeout(15000),
       });
+      // Never parse/echo a protected response body. Anonymous access must deny
+      // both the shell workspace and the finance read route, not merely the UI.
+      if (name === 'anonymousWorkspace' || name === 'anonymousFinanceRegister') {
+        results[name] = {
+          httpStatus: response.status,
+          denied: response.status === 401 || response.status === 403,
+        };
+        continue;
+      }
       if (!response.ok) {
         results[name] = { httpStatus: response.status, status: 'FAIL' };
         continue;
