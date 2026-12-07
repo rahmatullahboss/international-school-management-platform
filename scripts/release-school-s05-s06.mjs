@@ -139,27 +139,63 @@ function assertProductionWriteTarget(manifest) {
         readOnly: false,
       });
     }
-    const mounts = container.Mounts;
-    const allMountsMatched =
-      Array.isArray(mounts) &&
-      mounts.length === expectedMounts.length &&
-      mounts.every((mount) =>
-        expectedMounts.some(
-          (expected) =>
+    const configuredMounts = container.HostConfig?.Mounts;
+    const explicitMountsMatched =
+      Array.isArray(configuredMounts) &&
+      configuredMounts.length === expectedMounts.length &&
+      expectedMounts.every((expected) =>
+        configuredMounts.some(
+          (mount) =>
+            mount.Type === 'bind' &&
+            mount.Source === expected.source &&
+            mount.Target === expected.destination &&
+            Boolean(mount.ReadOnly) === expected.readOnly,
+        ),
+      );
+    // The official postgres:17 image declares /var/lib/postgresql/data as a
+    // VOLUME, creating a unique anonymous, auto-removed Docker volume even
+    // with --tmpfs /var/lib/postgresql. Never admit a named or host bind volume.
+    const observedMounts = container.Mounts;
+    const approvedBinds =
+      Array.isArray(observedMounts) &&
+      expectedMounts.every((expected) =>
+        observedMounts.some(
+          (mount) =>
             mount.Type === 'bind' &&
             mount.Source === expected.source &&
             mount.Destination === expected.destination &&
             mount.RW === !expected.readOnly,
         ),
       );
+    const anonymousPg17Volume =
+      Array.isArray(observedMounts) &&
+      observedMounts.filter((mount) => mount.Type !== 'bind').length === 1 &&
+      observedMounts.some(
+        (mount) =>
+          mount.Type === 'volume' &&
+          /^postgres:17(-alpine)?$/.test(container.Config?.Image ?? '') &&
+          mount.Destination === '/var/lib/postgresql/data' &&
+          mount.Driver === 'local' &&
+          /^[a-f0-9]{64}$/.test(mount.Name ?? '') &&
+          mount.RW === true,
+      );
+    const allMountsMatched =
+      explicitMountsMatched &&
+      approvedBinds &&
+      Array.isArray(observedMounts) &&
+      observedMounts.length === expectedMounts.length + (anonymousPg17Volume ? 1 : 0);
     const runtimeSafe =
       container.Name === '/' + fixture &&
       container.State?.Running === true &&
       /^postgres:(17|18)(-alpine)?$/.test(container.Config?.Image ?? '') &&
       container.HostConfig?.NetworkMode === 'none' &&
+      container.HostConfig?.AutoRemove === true &&
       container.HostConfig?.Privileged === false &&
       container.HostConfig?.PidMode !== 'host' &&
       container.HostConfig?.IpcMode !== 'host' &&
+      Object.hasOwn(container.HostConfig?.Tmpfs ?? {}, '/var/lib/postgresql') &&
+      (container.HostConfig?.Binds ?? []).length === 0 &&
+      (container.HostConfig?.VolumesFrom ?? []).length === 0 &&
       Object.keys(container.HostConfig?.PortBindings ?? {}).length === 0;
     if (!runtimeSafe || !allMountsMatched) {
       throw Error('PostgreSQL fixture is not a network-isolated, constrained Docker container.');

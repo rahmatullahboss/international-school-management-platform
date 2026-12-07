@@ -67,16 +67,20 @@ beforeAll(() => {
       "const variant=process.env.FAKE_DOCKER_VARIANT||'safe';",
       'const result={',
       "  Name:'/'+name, State:{Running:variant!=='stopped'},",
-      "  Config:{Image:'postgres:18'},",
+      "  Config:{Image:variant.startsWith('pg17')?'postgres:17':'postgres:18'},",
       "  HostConfig:{NetworkMode:variant==='bridge'?'bridge':'none',",
+      "    AutoRemove:variant!=='no-autoremove',Tmpfs:{'/var/lib/postgresql':''},",
       "    Privileged:variant==='privileged',PidMode:'',IpcMode:'',",
-      "    PortBindings:variant==='ports'?{'5432/tcp':[{}]}:{}},",
+      "    PortBindings:variant==='ports'?{'5432/tcp':[{}]}:{},",
+      "    Mounts:[{Type:'bind',Source:root,Target:root,ReadOnly:true},",
+      "      {Type:'bind',Source:sandbox,Target:sandbox,ReadOnly:false}]},",
       '  Mounts:[',
       "    {Type:'bind',Source:root,Destination:root,RW:false},",
       "    {Type:'bind',Source:sandbox,Destination:sandbox,RW:true},",
       '  ],',
       '};',
       "if(variant==='extra-mount')result.Mounts.push({Type:'bind',Source:'/host/postgres',Destination:'/var/run/postgresql',RW:true});",
+      "if(variant.startsWith('pg17'))result.Mounts.push({Type:'volume',Name:variant==='pg17-named'?'persistent-data':'a'.repeat(64),Driver:'local',Destination:'/var/lib/postgresql/data',RW:true});",
       "if(variant==='wrong-name')result.Name='/different-container';",
       'console.log(JSON.stringify(result));',
     ].join('\n') + '\n';
@@ -312,7 +316,17 @@ describe('S05-S06 source-pinned production release controller', () => {
       releaseAuthorized: false,
     });
     expect(accepted.calls).toEqual([]);
+    // Official PostgreSQL 17 allocates a unique anonymous /data volume and
+    // Docker --rm deletes it. That is not a named/persistent host volume.
+    const pg17 = run(['--verify-target'], 'healthy', {
+      ...target,
+      FAKE_DOCKER_VARIANT: 'pg17-anonymous',
+    });
+    expect(pg17.status).toBe(0);
+    expect(pg17.calls).toEqual([]);
     for (const variant of [
+      'pg17-named',
+      'no-autoremove',
       'bridge',
       'ports',
       'privileged',
