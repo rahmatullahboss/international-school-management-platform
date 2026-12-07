@@ -63,3 +63,45 @@ describe('BASIC-35 single canonical decision/revision migration', () => {
     expect(correctionDecisionSource).not.toContain('UPDATE gradebook.assessment_result');
   });
 });
+
+const repeatSource = readFileSync(
+  'infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql',
+  'utf8',
+);
+
+describe('BASIC-37C immutable repeat correction migration admission', () => {
+  it('is one complete, forward-only, canonical migration', () => {
+    for (const name of [
+      'academics.basic_exam_component_effective_source',
+      'academics.basic_exam_component_link_source_capture',
+      'academics.basic_exam_component_correction_once',
+      'academics.basic_exam_component_decision_source_capture',
+      'academics.basic_exam_component_correction_request',
+      'academics.basic_exam_component_correction_decide',
+      'academics.basic_exam_component_revision_readback',
+      'platform.basic_exam_component_marks',
+      'platform.resolve_mobile_family_dashboard',
+    ]) {
+      expect(repeatSource.split('CREATE OR REPLACE FUNCTION ' + name + '(')).toHaveLength(2);
+    }
+    expect(repeatSource.match(/CREATE OR REPLACE FUNCTION /g)).toHaveLength(9);
+    expect(repeatSource.match(/END \$capture\$;/g)).toHaveLength(2);
+    for (const tag of ['effective', 'once', 'request', 'decide', 'read', 'fn', 'function']) {
+      expect(repeatSource.split('END' + (tag === 'function' ? '\n' : ' ') + String.fromCharCode(36) + tag + String.fromCharCode(36) + ';')).toHaveLength(2);
+    }
+    expect(repeatSource.match(/INSERT INTO platform\.schema_migration/g)).toHaveLength(1);
+    expect(repeatSource.trim().endsWith('ON CONFLICT(migration_id) DO NOTHING;')).toBe(true);
+  });
+  it('replaces the one-time guard only together with source CAS and latest-per-subject readers', () => {
+    expect(repeatSource).toContain('DROP INDEX academics.basic_component_one_approved_subject;');
+    expect(repeatSource).toContain('CREATE UNIQUE INDEX basic_component_one_approved_per_source');
+    expect(repeatSource).toContain("source_revision_seq IS DISTINCT FROM (effective->>'sourceRevision')::integer");
+    expect(repeatSource).toContain("p_payload ? 'expectedSourceHash'");
+    expect(repeatSource).toContain("link.source_snapshot_id");
+    expect(repeatSource).toContain('ORDER BY revision.revision_seq DESC LIMIT 1');
+    expect(repeatSource).toContain("decision_value='approved' AND (");
+    expect(repeatSource).toContain("'priorSourceHash',link.source_hash");
+    expect(repeatSource).not.toContain('UPDATE gradebook.assessment_result');
+    expect(repeatSource).not.toContain('UPDATE gradebook.grade_calculation_snapshot');
+  });
+});
