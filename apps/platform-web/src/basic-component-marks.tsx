@@ -74,7 +74,7 @@ type CorrectionReview = {
   hasMore: boolean;
   requests: Array<{
     requestId: string; studentId: string; student: string; subjectId: string; subject: string;
-    code: string; previousState: string; previousScore: number | null;
+    code: string; releaseHash: string; previousState: string; previousScore: number | null;
     requestedState: string; requestedScore: number | null; reason: string;
     requestedAt: string; status: 'pending';
   }>;
@@ -134,10 +134,12 @@ export function BasicComponentMarks({
   const [correctionAbsent, setCorrectionAbsent] = useState(false);
   const [correctionReason, setCorrectionReason] = useState('');
   const [correctionReview, setCorrectionReview] = useState<CorrectionReview>();
+  const [correctionDecisionNotes, setCorrectionDecisionNotes] = useState<Record<string, string>>({});
   useEffect(() => {
     setReleasePlan(undefined);
     setPublished(undefined);
     setCorrectionReview(undefined);
+    setCorrectionDecisionNotes({});
   }, [examId, revision]);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const currentSubject = subjects.find((item) => item.id === subjectId);
@@ -239,7 +241,13 @@ export function BasicComponentMarks({
       retry.current = undefined;
       setRevision((v) => v + 1);
       setReleasePlan(undefined);
-      if ((JSON.parse(body) as { action?: string }).action === 'correct-request') {
+      if ((JSON.parse(body) as { action?: string }).action === 'correct-decide') {
+        setCorrectionReview(undefined);
+        setCorrectionDecisionNotes({});
+        setMessage((JSON.parse(body) as { decision?: string }).decision === 'approved'
+          ? 'সংশোধিত ফল নতুন immutable snapshot-এ প্রকাশ করা হয়েছে। মূল ফল অপরিবর্তিত আছে।'
+          : 'সংশোধনের আবেদন প্রত্যাখ্যান করা হয়েছে। প্রকাশিত ফল অপরিবর্তিত আছে।');
+      } else if ((JSON.parse(body) as { action?: string }).action === 'correct-request') {
         setCorrectionSource(undefined);
         setCorrectionStudent('');
         setCorrectionReason('');
@@ -297,6 +305,26 @@ export function BasicComponentMarks({
     } finally {
       setBusy(false);
     }
+  }
+  function decideCorrection(
+    request: CorrectionReview['requests'][number],
+    decision: 'approved' | 'rejected',
+  ) {
+    if (!mode.final || !mode.canApprove || busy || retry.current) return;
+    const note = (correctionDecisionNotes[request.requestId] ?? '').trim();
+    if (note.length < 8 || note.length > 500 ||
+        !/^[0-9a-f]{64}$/u.test(request.releaseHash)) {
+      setMessage('সিদ্ধান্তের কারণ কমপক্ষে আট অক্ষরে লিখুন।');
+      return;
+    }
+    const prompt = decision === 'approved'
+      ? 'স্বাধীনভাবে নম্বর যাচাই করেছেন? নতুন সংশোধিত GPA প্রকাশ করা হবে; মূল ফল অপরিবর্তিত থাকবে।'
+      : 'সংশোধনের আবেদন প্রত্যাখ্যান করবেন?';
+    if (!window.confirm(prompt)) return;
+    void send(JSON.stringify({
+      action: 'correct-decide', examId, requestId: request.requestId,
+      decision, note, expectedReleaseHash: request.releaseHash,
+    }));
   }
   function finalize() {
     if (!releasePlan || !mode.canApprove || mode.final || busy || retry.current) return;
@@ -489,7 +517,7 @@ export function BasicComponentMarks({
       {mode.prepared && mode.final && mode.canApprove ? (
         <section className="wizard-info" aria-label="সংশোধনের অপেক্ষমাণ আবেদন">
           <h4>সংশোধনের আবেদন — পর্যালোচনা</h4>
-          <p>এটি শুধু তথ্য যাচাইয়ের তালিকা। Correction approval ও GPA পুনঃপ্রকাশ এখনো চালু হয়নি।</p>
+          <p>সিদ্ধান্তের আগে মূল ও প্রস্তাবিত নম্বর যাচাই করুন। অনুমোদন হলে নতুন immutable snapshot ও GPA প্রকাশ হবে; পুরোনো ফল অপরিবর্তিত থাকবে।</p>
           <button type="button" disabled={busy || !!retry.current}
             onClick={() => void loadCorrectionReview()}>
             অপেক্ষমাণ আবেদন দেখুন
@@ -499,13 +527,37 @@ export function BasicComponentMarks({
             correctionReview.requests.length ? (
               <div className="operator-register__table">
                 <table>
-                  <thead><tr><th>শিক্ষার্থী ও বিষয়</th><th>মূল নম্বর</th><th>আবেদিত নম্বর</th><th>কারণ</th></tr></thead>
+                  <thead><tr><th>শিক্ষার্থী ও বিষয়</th><th>মূল নম্বর</th><th>আবেদিত নম্বর</th><th>আবেদনের কারণ</th><th>স্বাধীন সিদ্ধান্ত</th></tr></thead>
                   <tbody>{correctionReview.requests.map((request) => (
                     <tr key={request.requestId}>
                       <td>{request.student} · {request.subject} · {request.code}</td>
                       <td>{request.previousState==='missing'?'অনুপস্থিত':(request.previousScore ?? '—')}</td>
                       <td>{request.requestedState==='missing'?'অনুপস্থিত':(request.requestedScore ?? '—')}</td>
                       <td>{request.reason}</td>
+                      <td>
+                        <label>
+                          সিদ্ধান্তের কারণ
+                          <textarea aria-label={request.student + ' · সিদ্ধান্তের কারণ'}
+                            maxLength={500} rows={2}
+                            disabled={busy || !!retry.current}
+                            value={correctionDecisionNotes[request.requestId] ?? ''}
+                            onChange={(e) => setCorrectionDecisionNotes((notes) => ({
+                              ...notes, [request.requestId]: e.target.value,
+                            }))} />
+                        </label>
+                        <button type="button" disabled={busy || !!retry.current ||
+                            (correctionDecisionNotes[request.requestId] ?? '').trim().length < 8 ||
+                            !/^[0-9a-f]{64}$/u.test(request.releaseHash)}
+                          onClick={() => decideCorrection(request, 'approved')}>
+                          সংশোধন অনুমোদন ও নতুন ফল প্রকাশ
+                        </button>
+                        <button type="button" disabled={busy || !!retry.current ||
+                            (correctionDecisionNotes[request.requestId] ?? '').trim().length < 8 ||
+                            !/^[0-9a-f]{64}$/u.test(request.releaseHash)}
+                          onClick={() => decideCorrection(request, 'rejected')}>
+                          আবেদন প্রত্যাখ্যান
+                        </button>
+                      </td>
                     </tr>
                   ))}</tbody>
                 </table>

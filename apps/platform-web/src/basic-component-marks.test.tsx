@@ -116,6 +116,9 @@ beforeEach(() => {
           prepared = true;
           return Promise.resolve(Response.json({ ok: true, prepared: true }));
         }
+        if (data.action === 'correct-decide')
+          return Promise.resolve(Response.json({ok:true,decision:data.decision,
+            snapshotPublished:data.decision==='approved',revision:data.decision==='approved'?1:null}));
         if (data.action === 'correct-request')
           return Promise.resolve(Response.json({ ok:true, status:'pending', snapshotPublished:false }));
         if (data.action === 'finalize') {
@@ -157,7 +160,7 @@ beforeEach(() => {
       if (url.searchParams.get('view') === 'corrections')
         return Promise.resolve(Response.json({ok:true,examId,reviewOnly:true,totalCount:1,hasMore:false,
           requests:[{requestId:'97000000-0000-4000-8000-000000000040',studentId,
-            student:'পরীক্ষার্থী',subjectId,subject:'বাংলা',code:'WRITTEN',
+            student:'পরীক্ষার্থী',subjectId,subject:'বাংলা',code:'WRITTEN',releaseHash:'a'.repeat(64),
             previousState:'scored',previousScore:65,requestedState:'scored',
             requestedScore:66,reason:'ভুল নম্বর পুনরায় যাচাই',requestedAt:'2026-12-07T00:00:00Z',
             status:'pending'}]}));
@@ -305,7 +308,7 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
   });
-  it('shows approver an immutable pending correction review without a decision button', async () => {
+  it('requires independent reason before approving or rejecting a correction', async () => {
     prepared=true;final=true;canApprove=true;canWrite=false;
     await render();
     expect(findButton('অপেক্ষমাণ আবেদন দেখুন')).toBeDefined();
@@ -313,7 +316,8 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(host.textContent).toContain('ভুল নম্বর পুনরায় যাচাই');
     expect(host.textContent).toContain('65');
     expect(host.textContent).toContain('66');
-    expect(findButton('সংশোধন অনুমোদন')).toBeUndefined();
+    expect(findButton('সংশোধন অনুমোদন')?.disabled).toBe(true);
+    expect(findButton('আবেদন প্রত্যাখ্যান')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
   });
   it('never offers prepare/save to role without permission or after final lock', async () => {

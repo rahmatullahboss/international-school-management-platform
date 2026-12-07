@@ -115,6 +115,10 @@ The signed published-result action now calls a private readback that performs th
 
 The existing signed `platform.basic_exam_component_marks` dispatcher now exposes `correct-decide` only under AAL2 + `academics.marks.approve`; it validates exact exam/request identity, decision (approved or rejected), bounded decision note and source publication hash. The private atomic worker separately resolves tenant/campus, demands a different approver than the requester/original marks writer, locks the exam and request, checks source CAS and idempotency, and then either records rejection without changing grade or creates a new immutable revised subject snapshot and frozen GPA. The HTTP parser now denies extra caller-provided tenant fields and bogus decision parameters. Test definitions are not yet run.
 
+## Independent correction decision UI candidate
+
+The approver review table now requires a per-request decision note (8–500 characters) before showing enabled "approve & publish revised result" or "reject" buttons. A separate confirmation explains that approval appends a new immutable Gradebook snapshot/GPA while original results remain unchanged. The signed POST carries exact request identity, decision, note and reviewed publication hash; server rechecks AAL2, campus and independent actor. On success the screen refreshes. No teacher-side decision controls. Updated fixture expects disabled decision controls until a reason is present; full interactive browser and native PG18 tests have NOT been executed.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
