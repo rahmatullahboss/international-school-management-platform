@@ -6,6 +6,7 @@ import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
 import { SchoolGradingPolicySettings } from './school-grading-policy-settings';
 import { SchoolCalendarPreview } from './school-calendar-preview';
 import { SchoolHifzMilestonePreview } from './school-hifz-milestone-preview';
+import { SchoolBoardingCapacityPreview } from './school-boarding-capacity-preview';
 import { SchoolYearSectionRollover } from './school-year-section-rollover-panel';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
@@ -999,6 +1000,7 @@ function WizardBody({
           <p>হিসাব সেটআপের পৃথক অনুমতিসম্পন্ন ব্যবহারকারী এটি করতে পারবেন।</p>
         )}
         <p className="wizard-note">শ্রেণিভিত্তিক প্রকৃত ফি পরে ফি ব্যবস্থাপনা থেকে দিন।</p>
+        <SchoolBoardingCapacityPreview />
       </>
     );
   else if (step === 6)
