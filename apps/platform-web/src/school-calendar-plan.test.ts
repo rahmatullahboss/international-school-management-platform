@@ -1,8 +1,56 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildAcademicCalendarPreview } from './school-calendar-plan';
+import {
+  buildAcademicCalendarPreview,
+  summarizeAcademicCalendarTerms,
+} from './school-calendar-plan';
 
 describe('S06 academic calendar policy preview — no data writes', () => {
+  it('provides complete per-term instructional counts for a leap year without double-counting holidays', () => {
+    const terms = [
+      { sequence: 1, startsOn: '2024-01-01', endsOn: '2024-06-30' },
+      { sequence: 2, startsOn: '2024-07-01', endsOn: '2024-12-31' },
+    ];
+    const snapshot = buildAcademicCalendarPreview(
+      '2024-01-01',
+      '2024-12-31',
+      [5, 6],
+      [
+        { date: '2024-02-23', label: 'সাপ্তাহিক ও বিশেষ ছুটি' },
+        { date: '2024-02-26', label: 'বিশেষ বন্ধ' },
+      ],
+    );
+    const before = structuredClone(terms);
+    const result = summarizeAcademicCalendarTerms(snapshot, terms);
+    expect(result).toHaveLength(2);
+    expect(result.reduce((sum, term) => sum + term.totalDays, 0)).toBe(366);
+    expect(result.reduce((sum, term) => sum + term.instructionalDays, 0)).toBe(261);
+    expect(result.reduce((sum, term) => sum + term.closedDays, 0)).toBe(105);
+    expect(terms).toEqual(before);
+  });
+
+  it('rejects incomplete, duplicate, overlapped and out-of-year term plans', () => {
+    const snapshot = buildAcademicCalendarPreview('2026-01-01', '2026-12-31', [], []);
+    const good = [
+      { sequence: 1, startsOn: '2026-01-01', endsOn: '2026-06-30' },
+      { sequence: 2, startsOn: '2026-07-01', endsOn: '2026-12-31' },
+    ];
+    expect(summarizeAcademicCalendarTerms(snapshot, good)).toHaveLength(2);
+    for (const terms of [
+      [good[0]!],
+      [{ ...good[0]!, endsOn: '2026-06-29' }, good[1]!],
+      [{ ...good[0]!, endsOn: '2026-07-01' }, good[1]!],
+      [good[0]!, { ...good[1]!, sequence: 1 }],
+      [good[0]!, { ...good[1]!, endsOn: '2027-01-01' }],
+      Array.from({ length: 13 }, (_, i) => ({
+        sequence: i + 1,
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+      })),
+    ]) {
+      expect(() => summarizeAcademicCalendarTerms(snapshot, terms)).toThrow();
+    }
+  });
   it('generates inclusive leap-day entries independent of local time zone', () => {
     const plan = buildAcademicCalendarPreview('2024-02-28', '2024-03-01', [], []);
     expect(plan.days.map((day) => day.date)).toEqual(['2024-02-28', '2024-02-29', '2024-03-01']);

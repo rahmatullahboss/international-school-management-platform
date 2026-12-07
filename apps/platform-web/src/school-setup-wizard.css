@@ -270,6 +270,13 @@
   .wizard-calendar-preview .wizard-choices {
     grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
   }
+  .wizard-calendar-terms {
+    display: grid;
+    gap: 4px;
+    margin: 10px 0;
+    padding-inline-start: 20px;
+    overflow-wrap: anywhere;
+  }
   .wizard-calendar-holidays {
     margin: 12px 0;
     padding: 0;

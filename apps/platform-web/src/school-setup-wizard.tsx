@@ -570,6 +570,7 @@ function WizardBody({
           <SchoolCalendarPreview
             startsOn={chosenYear?.startsOn ?? start}
             endsOn={chosenYear?.endsOn ?? end}
+            terms={proposedTerms}
           />
           <p className="wizard-note">
             টার্মের তারিখ শিক্ষাবর্ষ অনুযায়ী সমানভাবে ভাগ হবে। বিদ্যমান টার্মের তারিখ পরিবর্তন হবে

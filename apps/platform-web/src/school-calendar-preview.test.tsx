@@ -49,6 +49,27 @@ describe('S06 weekend and holiday draft screen', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('shows accurate per-term instructional and closure counts from the same unsaved preview', () => {
+    const terms = [
+      { sequence: 1, startsOn: '2026-12-01', endsOn: '2026-12-15' },
+      { sequence: 2, startsOn: '2026-12-16', endsOn: '2026-12-31' },
+    ];
+    act(() => {
+      root.render(
+        <SchoolCalendarPreview startsOn="2026-12-01" endsOn="2026-12-31" terms={terms} />,
+      );
+    });
+    const list = host.querySelector('[aria-label="টার্মভিত্তিক পাঠদানের দিন"]');
+    expect(list?.querySelectorAll('li')).toHaveLength(2);
+    expect(list?.textContent).toContain('পাঠদান ১৫ দিন');
+    expect(list?.textContent).toContain('পাঠদান ১৬ দিন');
+    act(() => host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[5]?.click());
+    expect(list?.textContent).toContain('পাঠদান ১৩ দিন');
+    expect(list?.textContent).toContain('পাঠদান ১৪ দিন');
+    expect(list?.textContent).toContain('বন্ধ ২ দিন');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('previews explicitly selected Friday/Saturday closures without persisting a policy', () => {
     const checkboxes = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     act(() => {
