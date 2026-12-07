@@ -254,7 +254,7 @@ BEGIN
      'componentFailures',m.component_failures) ORDER BY b.exam_date,b.starts_at,b.subject_id)
     FROM academics.basic_exam_result_subject m
     JOIN academics.basic_exam_subject b ON b.tenant_id=m.tenant_id AND b.subject_id=m.subject_id AND b.exam_id=m.exam_id
-    JOIN academics.course_version cv USING(tenant_id,course_version_id)
+    JOIN academics.course_version cv ON cv.tenant_id=b.tenant_id AND cv.course_version_id=b.course_version_id
     JOIN gradebook.grade_calculation_snapshot z ON z.tenant_id=m.tenant_id AND z.snapshot_id=m.snapshot_id
      AND z.student_profile_id=m.student_profile_id AND z.policy_version_id=rel.policy_version_id
      AND z.section_id=e.section_id AND z.reporting_period_id=e.reporting_period_id
