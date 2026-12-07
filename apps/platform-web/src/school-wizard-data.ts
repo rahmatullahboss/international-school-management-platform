@@ -97,29 +97,56 @@ export function firstWizardStep(s: Setup): number {
 export function onlyId<T extends { id: string }>(items: readonly T[]): string {
   return items.length === 1 ? (items[0]?.id ?? '') : '';
 }
+const dayMs = 86_400_000;
+const isoDay = (timestamp: number): string => new Date(timestamp).toISOString().slice(0, 10);
+
+export const maxWizardTerms = 12; // Existing signed setup command validates sequence 1..12.
+
 export function termRanges(start: string, end: string, count: number) {
   const from = Date.parse(start + 'T00:00:00Z');
   const to = Date.parse(end + 'T00:00:00Z');
-  const day = 86_400_000;
-  const total = (to - from) / day + 1;
+  const total = (to - from) / dayMs + 1;
+  // Date.parse normalizes non-existent days (e.g. February 30); do not save them.
   if (
+    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u.test(start) ||
+    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u.test(end) ||
+    !Number.isFinite(from) ||
+    !Number.isFinite(to) ||
+    isoDay(from) !== start ||
+    isoDay(to) !== end ||
     !Number.isInteger(total) ||
     total < count ||
     total > 731 ||
     !Number.isInteger(count) ||
     count < 1 ||
-    count > 3
+    count > maxWizardTerms
   )
     throw new Error('শিক্ষাবর্ষের তারিখ ও টার্ম সংখ্যা যাচাই করুন।');
-  const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
   return Array.from({ length: count }, (_, i) => ({
     code: 'T' + (i + 1),
     name:
-      count === 1 ? 'পূর্ণ শিক্ষাবর্ষ' : (['প্রথম টার্ম', 'দ্বিতীয় টার্ম', 'তৃতীয় টার্ম'][i] ?? ''),
+      count === 1
+        ? 'পূর্ণ শিক্ষাবর্ষ'
+        : (['প্রথম টার্ম', 'দ্বিতীয় টার্ম', 'তৃতীয় টার্ম'][i] ??
+          `টার্ম ${(i + 1).toLocaleString('bn-BD')}`),
     sequence: i + 1,
-    startsOn: iso(from + Math.floor((i * total) / count) * day),
-    endsOn: iso(from + (Math.floor(((i + 1) * total) / count) - 1) * day),
+    startsOn: isoDay(from + Math.floor((i * total) / count) * dayMs),
+    endsOn: isoDay(from + (Math.floor(((i + 1) * total) / count) - 1) * dayMs),
   }));
+}
+
+export function termPlanMatches(
+  existing: readonly { sequence: number; startsOn: string; endsOn: string }[],
+  proposed: readonly { sequence: number; startsOn: string; endsOn: string }[],
+): boolean {
+  return existing.every((item) =>
+    proposed.some(
+      (next) =>
+        next.sequence === item.sequence &&
+        next.startsOn === item.startsOn &&
+        next.endsOn === item.endsOn,
+    ),
+  );
 }
 
 export type WizardCommand = (action: Action, payload: Record<string, unknown>) => Promise<Setup>;

@@ -64,7 +64,7 @@ beforeEach(() => {
       switch (b.action) {
         case 'year':
           state.years.push({
-            id: 'year',
+            id: state.years.length === 0 ? 'year' : 'year-' + (state.years.length + 1),
             name: String(b.name),
             code: String(b.code),
             startsOn: String(b.startsOn),
@@ -253,6 +253,178 @@ describe('guided school setup journey', () => {
     ]);
     expect(host.textContent).toContain('আরও সেটআপ প্রয়োজন');
   });
+  it('previews and saves twelve non-overlapping terms through the canonical setup action', async () => {
+    await render();
+    await next();
+    expect(current()).toBe('শিক্ষাবর্ষ ও টার্ম');
+    const select = Array.from(host.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('কয়টি টার্ম প্রয়োজন?'))
+      ?.querySelector('select');
+    expect(select).toBeDefined();
+    await act(async () => {
+      if (select) {
+        select.value = '12';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await settle();
+    });
+    expect(host.querySelectorAll('[aria-label="টার্ম পরিকল্পনার প্রিভিউ"] p')).toHaveLength(12);
+    await next();
+    expect(current()).toBe('শ্রেণি');
+    expect(state.terms).toHaveLength(12);
+    expect(state.terms[0]?.startsOn).toBe('2026-01-01');
+    expect(state.terms[11]?.endsOn).toBe('2026-12-31');
+    expect(writes.filter((action) => action === 'term')).toHaveLength(12);
+  });
+
+  it('adds a new academic year without rewriting published prior-year dates', async () => {
+    state.years = [
+      { id: 'year', code: 'AY-2026', name: '2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Full year',
+        yearId: 'year',
+        sequence: 1,
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+      },
+    ];
+    await render();
+    const yearStep = Array.from(host.querySelectorAll('.wizard-steps button')).find((button) =>
+      button.textContent?.includes('শিক্ষাবর্ষ'),
+    );
+    await act(async () => {
+      yearStep?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+    });
+    expect(current()).toBe('শিক্ষাবর্ষ ও টার্ম');
+    await click('+ নতুন শিক্ষাবর্ষ যোগ করুন');
+    const dates = host.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    expect(dates).toHaveLength(2);
+    await act(async () => {
+      for (const [input, value] of [
+        [dates[0], '2027-01-01'],
+        [dates[1], '2027-12-31'],
+      ] as const) {
+        if (!input) throw Error('Missing year date');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await settle();
+    });
+    await next();
+    expect(current()).toBe('শ্রেণি');
+    expect(state.years).toHaveLength(2);
+    expect(state.terms).toHaveLength(2);
+    expect(state.years[0]).toEqual({
+      id: 'year',
+      code: 'AY-2026',
+      name: '2026',
+      startsOn: '2026-01-01',
+      endsOn: '2026-12-31',
+    });
+    expect(state.terms[0]?.endsOn).toBe('2026-12-31');
+    expect(state.years[1]?.startsOn).toBe('2027-01-01');
+    expect(writes).toEqual(['year', 'term']);
+  });
+
+  it('safely resumes a partially created next year without duplicate year writes', async () => {
+    state.years = [
+      { id: 'year', code: 'AY-2026', name: '2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+      { id: 'year-2', code: 'AY-2027', name: '2027', startsOn: '2027-01-01', endsOn: '2027-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Full year',
+        yearId: 'year',
+        sequence: 1,
+        startsOn: '2026-01-01',
+        endsOn: '2026-12-31',
+      },
+    ];
+    await render();
+    const yearStep = Array.from(host.querySelectorAll('.wizard-steps button')).find((button) =>
+      button.textContent?.includes('শিক্ষাবর্ষ'),
+    );
+    await act(async () => {
+      yearStep?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+    });
+    await click('+ নতুন শিক্ষাবর্ষ যোগ করুন');
+    const dates = host.querySelectorAll<HTMLInputElement>('input[type="date"]');
+    await act(async () => {
+      for (const [input, value] of [
+        [dates[0], '2027-01-01'],
+        [dates[1], '2027-12-31'],
+      ] as const) {
+        if (!input) throw Error('Missing year date');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          input,
+          value,
+        );
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await settle();
+    });
+    await next();
+    expect(current()).toBe('শ্রেণি');
+    expect(writes).toEqual(['term']);
+    expect(state.years).toHaveLength(2);
+    expect(state.terms.find((term) => term.yearId === 'year-2')).toMatchObject({
+      startsOn: '2027-01-01',
+      endsOn: '2027-12-31',
+    });
+  });
+
+  it('refuses to silently skip a conflicting saved term plan', async () => {
+    state.years = [
+      { id: 'year', code: 'AY-2026', name: '2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
+    ];
+    state.terms = [
+      {
+        id: 'term',
+        name: 'Custom first term',
+        yearId: 'year',
+        sequence: 1,
+        startsOn: '2026-01-01',
+        endsOn: '2026-06-30',
+      },
+    ];
+    await render();
+    const yearStep = Array.from(host.querySelectorAll('.wizard-steps button')).find((button) =>
+      button.textContent?.includes('শিক্ষাবর্ষ'),
+    );
+    await act(async () => {
+      yearStep?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+    });
+    expect(current()).toBe('শিক্ষাবর্ষ ও টার্ম');
+    const select = Array.from(host.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('কয়টি টার্ম প্রয়োজন?'))
+      ?.querySelector('select');
+    await act(async () => {
+      if (select) {
+        select.value = '2';
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await settle();
+    });
+    expect(host.textContent).toContain(
+      'আগে সংরক্ষিত টার্মের তারিখের সঙ্গে নতুন পরিকল্পনা মিলছে না',
+    );
+    await next();
+    expect(current()).toBe('শিক্ষাবর্ষ ও টার্ম');
+    expect(writes).toEqual([]);
+    expect(state.terms).toHaveLength(1);
+    expect(state.terms[0]?.endsOn).toBe('2026-06-30');
+  });
+
   it('adds preschool and custom grades from the section step without replacing existing grade identities', async () => {
     state.years = [
       { id: 'year', name: '2026', code: 'AY-2026', startsOn: '2026-01-01', endsOn: '2026-12-31' },
@@ -385,7 +557,7 @@ describe('guided school setup journey', () => {
       await settle();
     });
     await click('+ শিক্ষাধারা যোগ করুন');
-    expect(state.curricula).toHaveLength(2);
+    expect(state.curricula, host.textContent ?? '').toHaveLength(2);
     expect(state.curricula[0]).toEqual({ id: 'curriculum', name: 'সাধারণ স্কুল' });
     expect(host.textContent).toContain('নূরানী প্রথম');
     await click('+ শিক্ষাধারা যোগ করুন');
