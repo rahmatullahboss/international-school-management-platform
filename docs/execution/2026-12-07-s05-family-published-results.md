@@ -20,6 +20,10 @@ The legacy `publishedResults`, timetable, attendance, student and other Family d
 - Backend family result parser focused **3/3 PASS**; migration/recovery manifest focused **4/4 PASS**.
 - TypeScript, lint, architecture check, API/Web builds **PASS**.
 
+## Signed positive family identity acceptance
+
+Added a real PostgreSQL signed synthetic test `tests/integration/verify-basic-family-published-reports-positive.sql` to the clean BASIC-36 migration runner. This constructs a synthetic student and verified guardian, two OIDC bindings and exact tenant/campus memberships, then verifies original/revised receipt identity, latest revised Written 66, GPA 5, and release hashes; another student and campus are denied, and guardian access immediately disappears when `portal_access` is revoked. **PASS** in network-isolated PostgreSQL 17 and PostgreSQL 18, each including independent double-cold-restore, role credential, ACL and RLS integrity. This is synthetic signed database acceptance; it does **not** replace live authenticated Student/Guardian browser/mobile UAT or production admission.
+
 ## Explicit release boundaries
 
 The production project `school-management` was inspected read-only; it currently has PostgreSQL 17.12 and migration receipts only through BASIC-28. BASIC-29 through BASIC-36 have **not** been admitted live, and no actual application or database deployment was performed here. A previous owner waiver of optional data recovery does not replace verified release authorization or least-privilege/real-user security checks. Live authorized Student/Guardian browser/mobile UAT and a protected audience still require operator receipts.

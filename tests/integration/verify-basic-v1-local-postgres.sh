@@ -233,6 +233,7 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_FAMILY_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070003_BASIC-36_family_published_exam_reports.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-family-published-reports.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-family-published-reports-positive.sql
                   fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
