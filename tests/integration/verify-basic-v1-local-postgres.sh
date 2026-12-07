@@ -96,6 +96,9 @@ case "${1:-all}" in
         psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020003_BASIC-03_fee_demands.sql
         bash tests/integration/verify-production-runtime-credential.sh
         psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-fee-demands.sql
+        if [[ "${SCHOOL_S07_SERVICE_RANGE_QA:-0}" == 1 ]]; then
+          psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-fee-service-range-candidate.sql
+        fi
         if [[ "${1:-}" == attendance || "${1:-}" == cards || "${1:-}" == exams || "${1:-}" == setup ]]; then
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020004_BASIC-04_daily_attendance.sql
           bash tests/integration/verify-production-runtime-credential.sh
