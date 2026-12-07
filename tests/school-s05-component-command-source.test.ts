@@ -46,12 +46,12 @@ const correctionDecisionSource = readFileSync(
 
 describe('BASIC-35 single canonical decision/revision migration', () => {
   it('never duplicates functions, triggers or schema migration receipts', () => {
-    expect(correctionDecisionSource.match(/CREATE TABLE academics\\.basic_exam_component_correction_decision\\s*\\(/g)).toHaveLength(1);
-    expect(correctionDecisionSource.match(/CREATE FUNCTION academics\\.basic_exam_component_correction_decide\\(/g)).toHaveLength(1);
-    expect(correctionDecisionSource.match(/CREATE FUNCTION academics\\.basic_exam_component_revision_readback\\(/g)).toHaveLength(1);
-    expect(correctionDecisionSource.match(/END \\$decide\\$;/g)).toHaveLength(1);
-    expect(correctionDecisionSource.match(/END \\$read\\$;/g)).toHaveLength(1);
-    expect(correctionDecisionSource.match(/INSERT INTO platform\\.schema_migration\\(migration_id,stream_id,description\\)/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/CREATE TABLE academics\.basic_exam_component_correction_decision\s*\(/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/CREATE FUNCTION academics\.basic_exam_component_correction_decide\(/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/CREATE FUNCTION academics\.basic_exam_component_revision_readback\(/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/END \$decide\$;/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/END \$read\$;/g)).toHaveLength(1);
+    expect(correctionDecisionSource.match(/INSERT INTO platform\.schema_migration\(migration_id,stream_id,description\)/g)).toHaveLength(1);
     expect(correctionDecisionSource.trim().endsWith('ON CONFLICT(migration_id) DO NOTHING;')).toBe(true);
   });
   it('requires complete immutable evidence for an approved revision', () => {
