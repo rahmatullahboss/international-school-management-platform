@@ -37,11 +37,12 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(rows.some((m) => m.stream === 'BASIC-35')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-36')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-37A')).toBe(true);
+    expect(rows.some((m) => m.stream === 'BASIC-37B')).toBe(true);
   });
 
   it('matches both legacy and native-receipt counts in the canonical manifest', () => {
     const rows = manifest.migrations.filter((m) => m.stream.startsWith('BASIC-'));
-    const legacyCount = rows.filter((m) => !['BASIC-25', 'BASIC-27', 'BASIC-28', 'BASIC-29', 'BASIC-30', 'BASIC-31', 'BASIC-32', 'BASIC-33', 'BASIC-34', 'BASIC-35', 'BASIC-36', 'BASIC-37A'].includes(m.stream)).length;
+    const legacyCount = rows.filter((m) => !['BASIC-25', 'BASIC-27', 'BASIC-28', 'BASIC-29', 'BASIC-30', 'BASIC-31', 'BASIC-32', 'BASIC-33', 'BASIC-34', 'BASIC-35', 'BASIC-36', 'BASIC-37A', 'BASIC-37B'].includes(m.stream)).length;
     expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
     expect(recovery).toContain(`expected_basic_receipts=${rows.length}`);
     expect(recovery).toContain('SCHOOL_NATIVE_AUTH');
@@ -57,6 +58,7 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(recovery).toContain('BASIC-35 correction decision receipt missing');
     expect(recovery).toContain('BASIC-36 family published reports receipt missing');
     expect(recovery).toContain('BASIC-37A effective correction source receipt missing');
+    expect(recovery).toContain('BASIC-37B correction source provenance receipt missing');
     expect(recovery).toContain('SCHOOL_S05_FAMILY_CANDIDATE');
     expect(recovery).toContain("current_setting('school.expected_basic_receipts')::int");
   });
