@@ -510,13 +510,15 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
       ...revisedResult,
       revision: 2,
       revisionHash: 'c'.repeat(64),
-      subjects: [{
-        ...revisedResult.subjects[0]!,
-        components: [
-          { ...revisedResult.subjects[0]!.components[0]!, score: 67 },
-          revisedResult.subjects[0]!.components[1]!,
-        ],
-      }],
+      subjects: [
+        {
+          ...revisedResult.subjects[0]!,
+          components: [
+            { ...revisedResult.subjects[0]!.components[0]!, score: 67 },
+            revisedResult.subjects[0]!.components[1]!,
+          ],
+        },
+      ],
     };
     const revisionPage = await render(
       renderToStaticMarkup(<ComponentReportCard result={secondRevision} brand={brand} />),

@@ -20,13 +20,23 @@ describe('S05 BASIC-37C atomic repeated correction migration integrity', () => {
       'platform.resolve_mobile_family_dashboard',
     ];
     for (const name of names) {
-      const matches = [...sql.matchAll(/CREATE OR REPLACE FUNCTION\s+([\w.]+)\s*\(/gu)]
-        .filter((x) => x[1] === name);
+      const matches = [...sql.matchAll(/CREATE OR REPLACE FUNCTION\s+([\w.]+)\s*\(/gu)].filter(
+        (x) => x[1] === name,
+      );
       expect(matches, name).toHaveLength(1);
     }
     expect(sql.match(/INSERT INTO platform\.schema_migration\(/gu)).toHaveLength(1);
     expect(sql.trim().endsWith('ON CONFLICT(migration_id) DO NOTHING;')).toBe(true);
-    for (const tag of ['capture', 'once', 'effective', 'request', 'decide', 'read', 'fn', 'function']) {
+    for (const tag of [
+      'capture',
+      'once',
+      'effective',
+      'request',
+      'decide',
+      'read',
+      'fn',
+      'function',
+    ]) {
       const marks = sql.match(new RegExp('\\$' + tag + '\\$', 'gu')) ?? [];
       expect(marks.length, tag).toBeGreaterThan(0);
       expect(marks.length % 2, tag).toBe(0);
