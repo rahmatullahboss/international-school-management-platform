@@ -252,6 +252,10 @@ BEGIN
   THEN RETURN jsonb_build_object('ok',false,'reason','conflict'); END IF;
   RETURN previous.response_body||jsonb_build_object('replayed',true);
  END IF;
+ IF EXISTS(SELECT 1 FROM academics.basic_exam_component_correction_decision d
+  WHERE d.tenant_id=ctx.tenant_id AND d.exam_id=eid
+   AND d.subject_id=sid AND d.student_profile_id=stud AND d.decision='approved')
+ THEN RETURN jsonb_build_object('ok',false,'reason','already-revised'); END IF;
  IF EXISTS(SELECT 1 FROM academics.basic_exam_component_correction_link link
  JOIN gradebook.grade_change_request g ON g.tenant_id=link.tenant_id AND g.request_id=link.request_id
  WHERE link.tenant_id=ctx.tenant_id AND link.exam_id=eid AND link.assessment_id=assessor

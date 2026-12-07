@@ -312,6 +312,11 @@ BEGIN
   THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
   student_value:=(p_payload->>'studentId')::uuid;
   code_value:=p_payload->>'code';
+  IF EXISTS(SELECT 1 FROM academics.basic_exam_component_correction_decision d
+    WHERE d.tenant_id=ctx.tenant_id AND d.exam_id=exam_value
+      AND d.student_profile_id=student_value AND d.subject_id=subject_value
+      AND d.decision='approved')
+  THEN RETURN jsonb_build_object('ok',false,'reason','already-revised'); END IF;
   SELECT jsonb_build_object('ok',true,'examId',exam_value,'subjectId',subject_value,
     'studentId',student_value,'code',code_value,'releaseHash',released.evidence_hash,
     'expectedVersion',score.version,'state',score.result_state,

@@ -127,6 +127,10 @@ Added a separate signed disposable PG18 scenario after BASE publication and pend
 
 The mounted approver test now asserts that Approve and Reject are disabled without a decision reason, uses an actual textarea change to unlock independent approval, submits the signed `correct-decide` action and verifies the request ID, approved decision and exact reviewed release hash. The PG18 test fixture no longer contains an unused sentinel lookup. Tests still require actual execution.
 
+## First-revision source CAS limit
+
+Once a subject correction has been independently approved, the teacher-facing correction-source read and the signed request writer return an explicit `already-revised` outcome rather than attempting to reuse the frozen original version. This V1 deliberately fails closed on repeat corrections rather than silently writing against stale original marks. An immutable next-source-version protocol is required before multi-revision corrections can be enabled. Native negative assertion authored, not executed.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

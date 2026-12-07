@@ -94,6 +94,7 @@ const errors: Record<string, string> = {
   'not-released': 'ফলাফল এখনো প্রকাশ হয়নি।',
   'pending-correction': 'এই নম্বরের সংশোধনের আবেদন ইতোমধ্যে জমা আছে।',
   'no-change': 'মূল নম্বর এবং সংশোধিত নম্বর একই।',
+  'already-revised': 'এই বিষয়ের সংশোধিত ফল ইতিমধ্যে প্রকাশিত। নতুন সংশোধনের জন্য পরবর্তী source-version প্রক্রিয়া প্রয়োজন।',
   'permission-denied': 'এই কাজ করার অনুমতি নেই।',
   'revision-conflict': 'এদিকে তথ্য বদলে গেছে বা ফল চূড়ান্ত হয়েছে। রিফ্রেশ করুন।',
   'scope-not-found': 'এই বিষয়ে বা পরীক্ষার্থীর তথ্য পাওয়া যায়নি।',
@@ -377,7 +378,7 @@ export function BasicComponentMarks({
       setCorrectionScore(source.score === null ? '' : String(source.score));
       setCorrectionAbsent(source.state === 'missing');
     } catch {
-      setMessage('প্রকাশিত নম্বরের মূল রেকর্ড যাচাই করা যায়নি।');
+      setMessage('প্রকাশিত নম্বরের মূল রেকর্ড পাওয়া যায়নি, অথবা ফল ইতিমধ্যে সংশোধিত।');
     } finally {
       setBusy(false);
     }

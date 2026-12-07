@@ -68,6 +68,10 @@ BEGIN
   's05-independent-approval-001');
  IF res->>'reason' IS DISTINCT FROM 'conflict'
  THEN RAISE EXCEPTION 'changed-key replay accepted %',res; END IF;
+ res:=platform.basic_exam_component_marks(teacher,'correction-source',
+   jsonb_build_object('examId',exam_value,'subjectId',sub,'studentId',student,'code','WRITTEN'),'');
+ IF res->>'reason' IS DISTINCT FROM 'already-revised'
+ THEN RAISE EXCEPTION 'revised original source was available for second edit %',res; END IF;
  IF NOT EXISTS(SELECT 1 FROM gradebook.grade_change_request req
   JOIN gradebook.grade_change_decision decision USING(tenant_id,request_id)
   JOIN academics.basic_exam_component_correction_decision receipt USING(tenant_id,request_id)
