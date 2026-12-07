@@ -390,6 +390,9 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
     try {
       expect(await page.locator('.basic-marksheet').textContent()).toContain('155.50 / 200');
       expect(await page.locator('.basic-marksheet').textContent()).toContain('77.75%');
+      expect(await page.locator('.basic-marksheet').textContent()).toContain(
+        'পরীক্ষার রেকর্ড সংস্করণ: 5',
+      );
       expect(await page.locator('.basic-marksheet').textContent()).not.toContain(
         'OTHER-PRIVATE-STUDENT',
       );
@@ -519,7 +522,13 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
           <div>PRIVATE-TIMETABLE-EDITOR</div>
           <TimetableDocument
             rows={rows}
-            version={{ id, name: 'সাপ্তাহিক রুটিন', startsOn: '2026-12-02', endsOn: '2026-12-31' }}
+            version={{
+              id,
+              name: 'সাপ্তাহিক রুটিন',
+              startsOn: '2026-12-02',
+              endsOn: '2026-12-31',
+              version: 3,
+            }}
             brand={brand}
           />
         </>,
@@ -528,6 +537,9 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
     try {
       expect(await page.getByText('PRIVATE-TIMETABLE-EDITOR').isVisible()).toBe(false);
       expect(await page.locator('.basic-timetable-print tbody tr').count()).toBe(20);
+      expect(await page.locator('.basic-timetable-print').textContent()).toContain(
+        'প্রকাশিত রুটিন সংস্করণ: 3',
+      );
       expect(await page.getByRole('button', { name: 'রুটিন প্রিন্ট' }).isVisible()).toBe(false);
       expect(await page.locator('.basic-timetable-print').textContent()).toContain(
         'সাপ্তাহিক রুটিন',
