@@ -204,6 +204,10 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_PUBLICATION_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-publication.sql
                   fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_BASIC-34_component_correction_request.sql
+                  if [[ "${SCHOOL_S05_CORRECTION_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-request.sql
+                  fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then

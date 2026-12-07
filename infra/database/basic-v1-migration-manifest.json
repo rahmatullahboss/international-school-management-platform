@@ -261,6 +261,12 @@
       "id": "202612060008_BASIC-33_atomic_component_publication",
       "stream": "BASIC-33",
       "path": "infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql"
+    },
+    {
+      "order": 44,
+      "id": "202612070001_BASIC-34_component_correction_request",
+      "stream": "BASIC-34",
+      "path": "infra/database/post-integration-migrations/202612070001_BASIC-34_component_correction_request.sql"
     }
   ]
 }
