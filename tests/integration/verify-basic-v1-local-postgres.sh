@@ -195,9 +195,9 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-grading-policy.sql
                   fi
-                  # S06 BASIC-29 is an isolated candidate only. Never auto-admit to Production.
+                  # S06-01 is an isolated candidate only. Never auto-admit to Production.
                   if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
-                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_BASIC-29_school_instructional_calendar.sql
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
                   fi
                 fi
