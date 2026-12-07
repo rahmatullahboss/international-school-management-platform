@@ -6,6 +6,8 @@ DECLARE res jsonb; eid uuid; sid uuid; tid uuid:='95000000-0000-4000-8000-000000
  student uuid; before_count bigint;
 BEGIN
  IF has_function_privilege('app_production_runtime',
+ 'academics.basic_exam_component_correction_hold()','EXECUTE')
+ OR has_function_privilege('app_production_runtime',
   'academics.basic_exam_component_correction_request(uuid,jsonb,text)','EXECUTE')
  OR has_table_privilege('app_production_runtime','academics.basic_exam_component_correction_link','SELECT')
  THEN RAISE EXCEPTION 'private correction request boundary exposed'; END IF;

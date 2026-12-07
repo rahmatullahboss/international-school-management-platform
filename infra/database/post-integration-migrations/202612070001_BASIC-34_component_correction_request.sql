@@ -34,7 +34,7 @@ CREATE TRIGGER component_correction_link_immutable BEFORE UPDATE OR DELETE
 -- The legacy correction command must not modify a component correction request.
 -- A later atomic revision publisher must use an explicitly reviewed transition.
 CREATE FUNCTION academics.basic_exam_component_correction_hold()
-RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,academics,pg_temp AS $hold$
 BEGIN
  IF EXISTS(SELECT 1 FROM academics.basic_exam_component_correction_link l
@@ -80,6 +80,9 @@ BEGIN
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
  OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>9
  OR NOT (p_payload ?& ARRAY['examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash'])
+ OR jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
+ OR jsonb_typeof(p_payload->'subjectId') IS DISTINCT FROM 'string'
+ OR jsonb_typeof(p_payload->'studentId') IS DISTINCT FROM 'string'
  OR (p_payload->>'examId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
  OR (p_payload->>'subjectId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
  OR (p_payload->>'studentId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
