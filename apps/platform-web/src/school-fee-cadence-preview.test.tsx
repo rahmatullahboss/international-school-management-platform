@@ -79,6 +79,20 @@ describe('S07 draft-only fee schedule calculator UI', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it('distinguishes blank due days from an intentional zero-day deadline', () => {
+    selectValue(host.querySelectorAll<HTMLSelectElement>('select')[0]!, 'tuition');
+    const due = host.querySelector<HTMLInputElement>('input[type="number"]')!;
+    dateValue(due, '');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('০–৩৬৫');
+    expect(host.querySelector('[aria-label="ফি পরিকল্পনার খসড়া সারাংশ"]')).toBeNull();
+    dateValue(due, '0');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[aria-label="ফি পরিকল্পনার খসড়া সারাংশ"]')?.textContent).toContain(
+      '2026-12-01 · শেষ সময় 2026-12-01',
+    );
+    expect(network).not.toHaveBeenCalled();
+  });
+
   it('keeps huge minor-unit display exact without JS Number conversion', () => {
     const selects = host.querySelectorAll<HTMLSelectElement>('select');
     selectValue(selects[0]!, 'large');
