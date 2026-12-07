@@ -139,6 +139,10 @@ Updated the existing HTTP reason mapping to return a bounded 409 conflict for no
 
 Native PostgreSQL populated cold-restore verification now expects exactly **35 BASIC stream receipts**, including the newly declared BASIC-35 immutable correction decision. The same canonical manifest test now checks BASIC-35 presence, legacy/native partition counts and the explicit missing-receipt guard. This fixes source-level recovery test alignment only; cold restores have not been executed with this candidate.
 
+## BASIC-35 approved evidence is non-null by construction
+
+Hardened the correction-decision table CHECK against PostgreSQL three-valued NULL semantics. All approved revisions now explicitly require a non-null revised snapshot, component failures, GPA object, hash and revision sequence. A missing hash/GPA cannot satisfy a CHECK through UNKNOWN. Added PG constraint inspection fixture (not yet executed).
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

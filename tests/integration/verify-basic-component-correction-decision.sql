@@ -1,4 +1,18 @@
 \set ON_ERROR_STOP on
+-- An approved receipt with missing revision hash/GPA must never be accepted by
+-- PostgreSQL CHECK's three-valued NULL logic. Confirm the table contract.
+DO $receipt_constraints$
+DECLARE ddl text;
+BEGIN
+ SELECT pg_get_constraintdef(oid) INTO ddl FROM pg_constraint
+ WHERE conrelid='academics.basic_exam_component_correction_decision'::regclass
+ AND contype='c' AND pg_get_constraintdef(oid) LIKE '%revised_snapshot_id%';
+ IF ddl IS NULL OR ddl NOT LIKE '%revision_hash IS NOT NULL%'
+ OR ddl NOT LIKE '%revision_seq IS NOT NULL%'
+ OR ddl NOT LIKE '%revised_gpa IS NOT NULL%'
+ OR ddl NOT LIKE '%revised_component_failures IS NOT NULL%'
+ THEN RAISE EXCEPTION 'approved revision receipt must reject NULL evidence'; END IF;
+END $receipt_constraints$;
 -- Requires the isolated BASIC-33 publication and BASIC-34 signed request
 -- fixtures in the same disposable PG18 database; no production data.
 SET ROLE app_production_runtime;
