@@ -940,6 +940,23 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     expect(await page.locator('.wizard-steps button[aria-current="step"]').innerText()).toContain(
       'শিক্ষক ও হাজিরা',
     );
+    await page.locator('.wizard-steps button').filter({ hasText: 'শিক্ষাবর্ষ ও টার্ম' }).click();
+    const calendarPreview = page.locator('details.wizard-calendar-preview');
+    await calendarPreview.locator('summary').click();
+    await page.setViewportSize({ width: 320, height: 844 });
+    const fridayPreview = calendarPreview.getByRole('checkbox', { name: 'শুক্রবার' });
+    expect(await fridayPreview.isChecked()).toBe(false);
+    await fridayPreview.click();
+    expect(await fridayPreview.isChecked()).toBe(true);
+    expect(
+      await calendarPreview.getByText('বন্ধের দিনগুলো এখনো সার্ভারে সংরক্ষিত হবে না।').isVisible(),
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      ),
+    ).toBe(false);
+    await page.screenshot({ path: 'test-results/school-calendar-preview-320.png' });
     await page.getByRole('button', { name: 'শ্রেণি-শাখা', exact: false }).first().click();
     expect(await page.getByRole('heading', { name: 'শ্রেণি-শাখা', exact: true }).isVisible()).toBe(
       true,

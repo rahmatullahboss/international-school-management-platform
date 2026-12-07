@@ -4,6 +4,7 @@ import { BasicSchoolBranding } from './basic-school-branding';
 import { BasicFinanceSetup } from './basic-finance-setup';
 import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
 import { SchoolGradingPolicySettings } from './school-grading-policy-settings';
+import { SchoolCalendarPreview } from './school-calendar-preview';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
 import {
@@ -566,6 +567,10 @@ function WizardBody({
               করা হবে না; বিস্তারিত সেটিংসে তারিখ যাচাই করুন।
             </p>
           ) : null}
+          <SchoolCalendarPreview
+            startsOn={chosenYear?.startsOn ?? start}
+            endsOn={chosenYear?.endsOn ?? end}
+          />
           <p className="wizard-note">
             টার্মের তারিখ শিক্ষাবর্ষ অনুযায়ী সমানভাবে ভাগ হবে। বিদ্যমান টার্মের তারিখ পরিবর্তন হবে
             না; মিলে গেলে শুধু অসম্পূর্ণ টার্ম যোগ হবে। বিশেষ তারিখ, সাপ্তাহিক ছুটি ও বন্ধের দিনের
