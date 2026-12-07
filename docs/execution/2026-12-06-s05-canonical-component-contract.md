@@ -75,6 +75,10 @@ A follow-on PG18 fixture uses the signed synthetic released student to submit a 
 
 The draft-to-published allocation trigger now verifies that every existing section placement with a mapped S04 allocation resolves to exactly the same policy. A mixture of two policies or mapped/unmapped placements raises an explicit error instead of selecting an arbitrary policy; frozen revision existence is verified and locked before binding. Fully unconfigured sections remain fail-closed at GPA preview without fabricating historical policy data. Added PostgreSQL function-contract assertion; a multi-program fixture and full E2E native run remain unverified.
 
+## BASIC-31 signed migration canonical repair
+
+The previous unmerged candidate SQL had **three** function endings/receipts and an unterminated evidence-hash regular expression. This is a migration-blocking syntax fault; earlier BASIC-31 QA cannot be applied to it. Rebuilt the file from the last valid approval-preflight revision (`d7c884b1`) with exactly one canonical function and one migration receipt. Restored strict BASIC-33 release-plan/finalize/readback and BASIC-34 teacher correction-request dispatch, maintaining legacy/component separation. Added automated source-level integrity assertions. No PostgreSQL run has passed on this repaired candidate yet.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
