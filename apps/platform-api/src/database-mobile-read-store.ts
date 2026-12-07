@@ -137,10 +137,9 @@ function validatePublishedExamReports(
     const report = requireRecord(entry, operation);
     const revision = requireInteger(report.revision, operation);
     if (revision > 1000) throw invalidResponse(operation);
-    const revisionHash = report.revisionHash === null ? null
-      : requireExamHash(report.revisionHash, operation);
-    if ((revision === 0 && revisionHash !== null) ||
-        (revision > 0 && revisionHash === null)) {
+    const revisionHash =
+      report.revisionHash === null ? null : requireExamHash(report.revisionHash, operation);
+    if ((revision === 0 && revisionHash !== null) || (revision > 0 && revisionHash === null)) {
       throw invalidResponse(operation);
     }
     const originalGpa = requireRecord(report.gpa, operation);
@@ -148,8 +147,10 @@ function validatePublishedExamReports(
     if (!['calculated', 'failed', 'not-applicable'].includes(status)) {
       throw invalidResponse(operation);
     }
-    const score = originalGpa.gpa === null || originalGpa.gpa === undefined
-      ? null : requireExamNumber(originalGpa.gpa, operation);
+    const score =
+      originalGpa.gpa === null || originalGpa.gpa === undefined
+        ? null
+        : requireExamNumber(originalGpa.gpa, operation);
     const subjects = requireArray(report.subjects, operation).map((value) => {
       const subject = requireRecord(value, operation);
       if (typeof subject.passing !== 'boolean') throw invalidResponse(operation);
@@ -168,8 +169,8 @@ function validatePublishedExamReports(
         subject: requireText(subject.subject, operation),
         percent: requireExamNumber(subject.percent, operation),
         label: requireText(subject.label, operation, 100),
-        gradePoint: subject.gradePoint === null ? null
-          : requireExamNumber(subject.gradePoint, operation),
+        gradePoint:
+          subject.gradePoint === null ? null : requireExamNumber(subject.gradePoint, operation),
         passing: subject.passing,
         components,
       };
@@ -179,7 +180,9 @@ function validatePublishedExamReports(
       examId: requireUuid(report.examId, operation),
       exam: requireText(report.exam, operation),
       publishedAt: schoolLocalTimestamp(
-        requireTimestamp(report.publishedAt, operation), timeZoneId, operation,
+        requireTimestamp(report.publishedAt, operation),
+        timeZoneId,
+        operation,
       ),
       originalHash: requireExamHash(report.originalHash, operation),
       revision,
@@ -243,7 +246,11 @@ function validateFamilyDashboard(value: unknown, timeZoneValue: unknown): Record
     timetable,
     attendance,
     publishedResults,
-    publishedExamReports: validatePublishedExamReports(payload.publishedExamReports, timeZoneId, operation),
+    publishedExamReports: validatePublishedExamReports(
+      payload.publishedExamReports,
+      timeZoneId,
+      operation,
+    ),
     fees: null,
     messages: null,
     generatedAt: schoolLocalTimestamp(

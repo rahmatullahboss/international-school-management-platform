@@ -45,23 +45,63 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
       payload: { examId, expectedVersion: 3 },
     });
     expect(parseComponentMarksMutation(save)?.action).toBe('save');
-    const correction = { action:'correct-request',examId,subjectId,studentId,code:'WRITTEN',
-      state:'scored',score:66,reason:'Verified score correction',expectedVersion:2,releaseHash:'a'.repeat(64) };
+    const correction = {
+      action: 'correct-request',
+      examId,
+      subjectId,
+      studentId,
+      code: 'WRITTEN',
+      state: 'scored',
+      score: 66,
+      reason: 'Verified score correction',
+      expectedVersion: 2,
+      releaseHash: 'a'.repeat(64),
+    };
     expect(parseComponentMarksMutation(correction)?.action).toBe('correct-request');
-    const decision = {action:'correct-decide',examId,requestId:'97000000-0000-4000-8000-000000000041',
-      decision:'approved',note:'Correction independently verified',expectedReleaseHash:'a'.repeat(64)};
+    const decision = {
+      action: 'correct-decide',
+      examId,
+      requestId: '97000000-0000-4000-8000-000000000041',
+      decision: 'approved',
+      note: 'Correction independently verified',
+      expectedReleaseHash: 'a'.repeat(64),
+    };
     expect(parseComponentMarksMutation(decision)?.action).toBe('correct-decide');
-    expect(parseComponentMarksMutation({...decision,decision:'rejected'})?.action).toBe('correct-decide');
-    for (const badDecision of [{...decision,decision:'pending'},{...decision,note:'short'},
-      {...decision,requestId:'invalid'},{...decision,tenantId:examId},
-      {...decision,expectedReleaseHash:'x'.repeat(64)}])
+    expect(parseComponentMarksMutation({ ...decision, decision: 'rejected' })?.action).toBe(
+      'correct-decide',
+    );
+    for (const badDecision of [
+      { ...decision, decision: 'pending' },
+      { ...decision, note: 'short' },
+      { ...decision, requestId: 'invalid' },
+      { ...decision, tenantId: examId },
+      { ...decision, expectedReleaseHash: 'x'.repeat(64) },
+    ])
       expect(parseComponentMarksMutation(badDecision)).toBeUndefined();
-    for (const bad of [{...correction, score:101.235},{...correction,reason:'short'},{...correction,expectedVersion:0},
-      {...correction,tenantId:examId},{...correction,releaseHash:'0'.repeat(63)},
-      {...correction,state:'absent',score:0}]) expect(parseComponentMarksMutation(bad)).toBeUndefined();
-    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) })?.action).toBe('finalize');
-    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'x'.repeat(64) })).toBeUndefined();
-    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64), tenantId: examId })).toBeUndefined();
+    for (const bad of [
+      { ...correction, score: 101.235 },
+      { ...correction, reason: 'short' },
+      { ...correction, expectedVersion: 0 },
+      { ...correction, tenantId: examId },
+      { ...correction, releaseHash: '0'.repeat(63) },
+      { ...correction, state: 'absent', score: 0 },
+    ])
+      expect(parseComponentMarksMutation(bad)).toBeUndefined();
+    expect(
+      parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) })
+        ?.action,
+    ).toBe('finalize');
+    expect(
+      parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'x'.repeat(64) }),
+    ).toBeUndefined();
+    expect(
+      parseComponentMarksMutation({
+        action: 'finalize',
+        examId,
+        evidenceHash: 'a'.repeat(64),
+        tenantId: examId,
+      }),
+    ).toBeUndefined();
   });
   it('rejects forged tenant, duplicate students, fabricated scores and malformed CAS versions', () => {
     const invalid: unknown[] = [
@@ -93,19 +133,99 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
   it('requires authenticated signed session for prepare/save/detail/preview', async () => {
     expect((await handleBasicCashCounter(post(prepare), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post(save), env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(post({action:'correct-decide',examId,
-      requestId:'97000000-0000-4000-8000-000000000041',
-      decision:'approved',note:'Correction independently verified',expectedReleaseHash:'a'.repeat(64)}),env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(post({ action:'correct-request',examId,subjectId,studentId,
-      code:'WRITTEN',state:'scored',score:66,reason:'Verified score correction',
-      expectedVersion:2,releaseHash:'a'.repeat(64) }), env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(new Request(endpoint+'?'+new URLSearchParams({
-      examId,view:'corrections'}).toString()),env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(new Request(endpoint + '?' + new URLSearchParams({
-      examId,subjectId,studentId,code:'WRITTEN',view:'correction-source'}).toString()), env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(post({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) }), env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=release-plan'), env))?.status).toBe(401);
-    expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=published-result&studentId=' + studentId), env))?.status).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          post({
+            action: 'correct-decide',
+            examId,
+            requestId: '97000000-0000-4000-8000-000000000041',
+            decision: 'approved',
+            note: 'Correction independently verified',
+            expectedReleaseHash: 'a'.repeat(64),
+          }),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          post({
+            action: 'correct-request',
+            examId,
+            subjectId,
+            studentId,
+            code: 'WRITTEN',
+            state: 'scored',
+            score: 66,
+            reason: 'Verified score correction',
+            expectedVersion: 2,
+            releaseHash: 'a'.repeat(64),
+          }),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(
+            endpoint +
+              '?' +
+              new URLSearchParams({
+                examId,
+                view: 'corrections',
+              }).toString(),
+          ),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(
+            endpoint +
+              '?' +
+              new URLSearchParams({
+                examId,
+                subjectId,
+                studentId,
+                code: 'WRITTEN',
+                view: 'correction-source',
+              }).toString(),
+          ),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          post({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) }),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(endpoint + '?examId=' + examId + '&view=release-plan'),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
+    expect(
+      (
+        await handleBasicCashCounter(
+          new Request(
+            endpoint + '?examId=' + examId + '&view=published-result&studentId=' + studentId,
+          ),
+          env,
+        )
+      )?.status,
+    ).toBe(401);
     expect(
       (
         await handleBasicCashCounter(
@@ -132,8 +252,12 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
   });
   it('requires a signed session for read-only approval preflight', async () => {
     expect(
-      (await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=approval'), env))
-        ?.status,
+      (
+        await handleBasicCashCounter(
+          new Request(endpoint + '?examId=' + examId + '&view=approval'),
+          env,
+        )
+      )?.status,
     ).toBe(401);
   });
   it('rejects query injection, cross-origin mutation and wrong request limits', async () => {
