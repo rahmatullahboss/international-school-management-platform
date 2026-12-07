@@ -70,6 +70,8 @@ type CorrectionReview = {
   ok: true;
   examId: string;
   reviewOnly: true;
+  totalCount: number;
+  hasMore: boolean;
   requests: Array<{
     requestId: string; studentId: string; student: string; subjectId: string; subject: string;
     code: string; previousState: string; previousScore: number | null;
@@ -285,7 +287,9 @@ export function BasicComponentMarks({
       }), {credentials:'include',cache:'no-store'});
       const body = await readBasicJson<CorrectionReview>(response);
       if (!response.ok || !body.ok || body.examId!==examId || body.reviewOnly!==true ||
-        !Array.isArray(body.requests) || !body.requests.every((entry)=>entry.status==='pending'))
+        !Array.isArray(body.requests) || !Number.isSafeInteger(body.totalCount) ||
+        body.totalCount < body.requests.length || typeof body.hasMore !== 'boolean' ||
+        !body.requests.every((entry)=>entry.status==='pending'))
         throw Error('সংশোধনের আবেদন তালিকা যাচাই করা যায়নি।');
       setCorrectionReview(body);
     } catch {
@@ -490,6 +494,7 @@ export function BasicComponentMarks({
             onClick={() => void loadCorrectionReview()}>
             অপেক্ষমাণ আবেদন দেখুন
           </button>
+          {correctionReview?.hasMore ? <p role="status">মোট {correctionReview.totalCount} আবেদন আছে; সাম্প্রতিক ৫০টি দেখানো হচ্ছে। সম্পূর্ণ তালিকার জন্য পরবর্তী রিভিউ প্রয়োজন।</p> : null}
           {correctionReview ? (
             correctionReview.requests.length ? (
               <div className="operator-register__table">

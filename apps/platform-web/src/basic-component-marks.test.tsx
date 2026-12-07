@@ -155,7 +155,7 @@ beforeEach(() => {
         throw Error('Unexpected action');
       }
       if (url.searchParams.get('view') === 'corrections')
-        return Promise.resolve(Response.json({ok:true,examId,reviewOnly:true,
+        return Promise.resolve(Response.json({ok:true,examId,reviewOnly:true,totalCount:1,hasMore:false,
           requests:[{requestId:'97000000-0000-4000-8000-000000000040',studentId,
             student:'পরীক্ষার্থী',subjectId,subject:'বাংলা',code:'WRITTEN',
             previousState:'scored',previousScore:65,requestedState:'scored',

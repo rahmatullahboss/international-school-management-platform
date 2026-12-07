@@ -127,6 +127,14 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM academics.basic_exam_result_release release
      WHERE release.tenant_id=ctx.tenant_id AND release.exam_id=exam_value)
   THEN RETURN jsonb_build_object('ok',false,'reason','not-released'); END IF;
+  SELECT count(*) INTO approval_total
+  FROM academics.basic_exam_component_correction_link link
+  JOIN gradebook.grade_change_request req ON req.tenant_id=link.tenant_id
+    AND req.request_id=link.request_id
+  JOIN academics.basic_exam_result_release released ON released.tenant_id=link.tenant_id
+    AND released.exam_id=link.exam_id AND released.evidence_hash=link.release_hash
+  WHERE link.tenant_id=ctx.tenant_id AND link.exam_id=exam_value
+    AND req.request_status='pending';
   SELECT COALESCE(jsonb_agg(item.data ORDER BY item.requested_at DESC,item.request_id DESC),'[]'::jsonb)
    INTO result
   FROM (
@@ -161,7 +169,7 @@ BEGIN
    LIMIT 50
   ) item;
   RETURN jsonb_build_object('ok',true,'examId',exam_value,
-    'reviewOnly',true,'requests',result);
+    'reviewOnly',true,'totalCount',approval_total,'hasMore',approval_total>50,'requests',result);
  END IF;
 
  -- Correction requests reuse the existing signed teacher command. Approval,

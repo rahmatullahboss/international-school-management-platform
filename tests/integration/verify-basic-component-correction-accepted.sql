@@ -68,6 +68,7 @@ BEGIN
   '97000000-0000-4000-8000-000000000099'::uuid,'correction-review',
   jsonb_build_object('examId',exam_value),'');
  IF res->>'ok' IS DISTINCT FROM 'true' OR res->>'reviewOnly' IS DISTINCT FROM 'true'
+  OR (res->>'totalCount')::integer<>1 OR res->>'hasMore' IS DISTINCT FROM 'false'
   OR jsonb_array_length(res->'requests')<>1
   OR (res->'requests'->0->>'requestId')::uuid IS DISTINCT FROM request_value
   OR (res->'requests'->0->>'previousScore')::numeric IS DISTINCT FROM 65::numeric
