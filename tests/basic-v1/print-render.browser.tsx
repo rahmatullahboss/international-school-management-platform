@@ -1,7 +1,10 @@
 import { Buffer } from 'node:buffer';
 import { TimetableDocument } from '../../apps/platform-web/src/basic-timetable';
 import { ExamMarksheet } from '../../apps/platform-web/src/basic-exam-marks';
-import { ComponentReportCard, type PublishedResult } from '../../apps/platform-web/src/basic-component-report-card';
+import {
+  ComponentReportCard,
+  type PublishedResult,
+} from '../../apps/platform-web/src/basic-component-report-card';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { chromium, type Browser, type Page } from '@playwright/test';
@@ -259,8 +262,8 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
         present: 10,
         absent: 1,
         excused: 1,
-        late: 0,
-        remote: 0,
+        late: i % 3 === 0 ? 1 : 0,
+        remote: i % 5 === 0 ? 1 : 0,
         days: 12,
       })),
     };
@@ -285,6 +288,19 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
       expect(await page.getByText('PRIVATE-DRAFT-CONTROLS').isVisible()).toBe(false);
       expect(await page.locator('.daily-attendance-monthly input').isVisible()).toBe(false);
       expect(await page.locator('.daily-attendance-print-table tbody tr').count()).toBe(100);
+      expect(await page.locator('.daily-attendance-print-table th').count()).toBe(7);
+      expect(
+        await page
+          .locator('.daily-attendance-print-table')
+          .getByText('বিলম্বে উপস্থিত')
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .locator('.daily-attendance-print-table')
+          .getByText('দূরবর্তী উপস্থিতি')
+          .isVisible(),
+      ).toBe(true);
       expect(
         await page
           .locator('.daily-attendance-print-table')
@@ -395,38 +411,86 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
   });
   it('prints one published component report card with school branding and no private draft controls', async () => {
     const result: PublishedResult = {
-      ok: true, snapshotPublished: true, examId: id, studentId: '1',
-      exam: 'বার্ষিক পরীক্ষা', section: 'ষষ্ঠ শ্রেণি', student: name, roll: 1,
-      studentNumber: 'QA-001', publishedAt: '2026-12-07T00:00:00Z', evidenceHash: 'a'.repeat(64),
+      ok: true,
+      snapshotPublished: true,
+      examId: id,
+      studentId: '1',
+      exam: 'বার্ষিক পরীক্ষা',
+      section: 'ষষ্ঠ শ্রেণি',
+      student: name,
+      roll: 1,
+      studentNumber: 'QA-001',
+      publishedAt: '2026-12-07T00:00:00Z',
+      evidenceHash: 'a'.repeat(64),
       gpa: { status: 'calculated', gpa: 5 },
       subjects: [
-        { subjectId: '1', subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true,
-          components: [{ code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' },
-            { code: 'MCQ', label: 'MCQ', score: 26, maxMarks: 30, state: 'scored' }] },
+        {
+          subjectId: '1',
+          subject: 'বাংলা',
+          percent: 91,
+          label: 'A+',
+          gradePoint: 5,
+          passing: true,
+          components: [
+            { code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' },
+            { code: 'MCQ', label: 'MCQ', score: 26, maxMarks: 30, state: 'scored' },
+          ],
+        },
       ],
     };
-    const page = await render(renderToStaticMarkup(<><div>PRIVATE-DRAFT-MARKS</div><ComponentReportCard result={result} brand={brand} /></>));
+    const page = await render(
+      renderToStaticMarkup(
+        <>
+          <div>PRIVATE-DRAFT-MARKS</div>
+          <ComponentReportCard result={result} brand={brand} />
+        </>,
+      ),
+    );
     try {
       expect(await page.getByText('PRIVATE-DRAFT-MARKS').isVisible()).toBe(false);
       expect(await page.locator('.component-report-card').textContent()).toContain('GPA: 5.00');
       expect(await page.locator('.component-report-card').textContent()).toContain('65 / 70');
-      expect(await page.getByRole('button', { name: 'রিপোর্ট কার্ড প্রিন্ট' }).isVisible()).toBe(false);
+      expect(await page.getByRole('button', { name: 'রিপোর্ট কার্ড প্রিন্ট' }).isVisible()).toBe(
+        false,
+      );
       expect(await pages(page)).toBe(1);
-    } finally { await page.close(); }
+    } finally {
+      await page.close();
+    }
     const noBrand = renderToStaticMarkup(<ComponentReportCard result={result} />);
     expect(noBrand).not.toContain('data-ready="yes"');
     expect(noBrand).not.toContain('রিপোর্ট কার্ড প্রিন্ট');
-    const qualitative = renderToStaticMarkup(<ComponentReportCard result={{ ...result, gpa: { status: 'not-applicable' } }} brand={brand} />);
+    const qualitative = renderToStaticMarkup(
+      <ComponentReportCard
+        result={{ ...result, gpa: { status: 'not-applicable' } }}
+        brand={brand}
+      />,
+    );
     expect(qualitative).toContain('GPA প্রযোজ্য নয়');
     const revisedResult: PublishedResult = {
-      ...result, revised: true, revision: 1, revisionHash: 'b'.repeat(64),
-      subjects: [{ ...result.subjects[0]!, percent: 92,
-        components: [{ ...result.subjects[0]!.components[0]!, score: 66 },
-          result.subjects[0]!.components[1]!] }],
+      ...result,
+      revised: true,
+      revision: 1,
+      revisionHash: 'b'.repeat(64),
+      subjects: [
+        {
+          ...result.subjects[0]!,
+          percent: 92,
+          components: [
+            { ...result.subjects[0]!.components[0]!, score: 66 },
+            result.subjects[0]!.components[1]!,
+          ],
+        },
+      ],
     };
-    const revisedPage = await render(renderToStaticMarkup(
-      <><div>PRIVATE-ORIGINAL-SCORE</div><ComponentReportCard result={revisedResult} brand={brand} /></>,
-    ));
+    const revisedPage = await render(
+      renderToStaticMarkup(
+        <>
+          <div>PRIVATE-ORIGINAL-SCORE</div>
+          <ComponentReportCard result={revisedResult} brand={brand} />
+        </>,
+      ),
+    );
     try {
       const content = await revisedPage.locator('.component-report-card').textContent();
       expect(content).toContain('সংশোধিত প্রকাশিত ফলাফল');
@@ -436,7 +500,9 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
       expect(content).toContain('সংশোধিত ফল রেফারেন্স: ' + 'b'.repeat(64));
       expect(await revisedPage.getByText('PRIVATE-ORIGINAL-SCORE').isVisible()).toBe(false);
       expect(await pages(revisedPage)).toBe(1);
-    } finally { await revisedPage.close(); }
+    } finally {
+      await revisedPage.close();
+    }
   });
   it('prints the weekly timetable without editing controls', async () => {
     const rows = Array.from({ length: 20 }, (_, i) => ({

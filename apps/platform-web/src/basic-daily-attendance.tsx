@@ -81,8 +81,15 @@ async function get<T>(params: Record<string, string>, signal: AbortSignal): Prom
   return value;
 }
 export function MonthlyAttendanceTable({ monthly }: { monthly: Monthly }): ReactElement {
+  // These values already come from canonical monthly readback and CSV. Only add
+  // columns when used; the standard three-status register stays unchanged.
+  const showLate = monthly.rows.some((row) => row.late > 0);
+  const showRemote = monthly.rows.some((row) => row.remote > 0);
   return (
-    <div className="operator-register__table daily-attendance-print-table">
+    <div
+      className="operator-register__table daily-attendance-print-table"
+      data-extended={showLate || showRemote ? 'yes' : 'no'}
+    >
       <table>
         <thead>
           <tr>
@@ -90,6 +97,8 @@ export function MonthlyAttendanceTable({ monthly }: { monthly: Monthly }): React
             <th>উপস্থিত</th>
             <th>অনুপস্থিত</th>
             <th>ছুটি</th>
+            {showLate ? <th>বিলম্বে উপস্থিত</th> : null}
+            {showRemote ? <th>দূরবর্তী উপস্থিতি</th> : null}
             <th>মোট দিন</th>
           </tr>
         </thead>
@@ -100,6 +109,8 @@ export function MonthlyAttendanceTable({ monthly }: { monthly: Monthly }): React
               <td>{r.present}</td>
               <td>{r.absent}</td>
               <td>{r.excused}</td>
+              {showLate ? <td>{r.late}</td> : null}
+              {showRemote ? <td>{r.remote}</td> : null}
               <td>{r.days}</td>
             </tr>
           ))}
