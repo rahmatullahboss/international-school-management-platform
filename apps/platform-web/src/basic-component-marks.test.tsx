@@ -23,6 +23,8 @@ let rows: Array<{
   resultVersion: number | null;
 }>;
 let version = 1;
+let sourceScore = 65;
+let sourceRevision = 0;
 const settle = () => new Promise((done) => setTimeout(done, 30));
 const mode = (): ComponentExamMode => ({
   ok: true,
@@ -78,6 +80,8 @@ beforeEach(() => {
   canWrite = true;
   final = false;
   version = 1;
+  sourceScore = 65;
+  sourceRevision = 0;
   writes = [];
   rows = [
     {
@@ -243,9 +247,11 @@ beforeEach(() => {
             studentId,
             code: 'WRITTEN',
             releaseHash: 'a'.repeat(64),
+            expectedSourceHash: (sourceRevision > 0 ? 'b' : 'a').repeat(64),
+            sourceRevision,
             expectedVersion: 2,
             state: 'scored',
-            score: 65,
+            score: sourceScore,
             maxMarks: 70,
           }),
         );
@@ -391,9 +397,49 @@ describe('BASIC-31 component marks browser editor', () => {
     );
     if (!studentSelect) throw Error('correction student select missing');
     await select(studentSelect, studentId);
-    expect(host.textContent).toContain('মূল নম্বর: 65 / 70');
+    expect(host.textContent).toContain('বর্তমান প্রকাশিত নম্বর: 65 / 70');
     expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
+  });
+  it('submits a second correction only against the latest approved source SHA', async () => {
+    prepared = true;
+    final = true;
+    canApprove = false;
+    canWrite = true;
+    sourceScore = 66;
+    sourceRevision = 1;
+    await render();
+    const subjectSelect = [...host.querySelectorAll('select')].find((s) =>
+      [...s.options].some((o) => o.value === subjectId),
+    );
+    if (!subjectSelect) throw Error('missing subject select');
+    await select(subjectSelect, subjectId);
+    const studentSelect = host.querySelector<HTMLSelectElement>(
+      'fieldset[aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন"] select',
+    );
+    if (!studentSelect) throw Error('correction student select missing');
+    await select(studentSelect, studentId);
+    expect(host.textContent).toContain('বর্তমান প্রকাশিত নম্বর: 66 / 70');
+    expect(host.textContent).toContain('সংশোধন সংস্করণ 1');
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="সংশোধিত নম্বর"]');
+    const reason = host.querySelector<HTMLTextAreaElement>(
+      'fieldset[aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন"] textarea',
+    );
+    if (!input || !reason) throw Error('correction fields missing');
+    await score(input, '67');
+    await act(async () => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      if (descriptor?.set) descriptor.set.call(reason, 'Second review confirmed revised source');
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+    });
+    expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(false);
+    await click('সংশোধনের আবেদন জমা দিন');
+    expect(writes[0]).toMatchObject({
+      action: 'correct-request', examId, subjectId, studentId, code: 'WRITTEN',
+      state: 'scored', score: 67, expectedVersion: 2,
+      releaseHash: 'a'.repeat(64), expectedSourceHash: 'b'.repeat(64),
+    });
   });
   it('requires independent reason before approving or rejecting a correction', async () => {
     prepared = true;
