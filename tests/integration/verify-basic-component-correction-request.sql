@@ -28,6 +28,11 @@ BEGIN
  'score',55,'expectedVersion',1,'reason','short',
  'releaseHash',repeat('a',64)),'s05-component-correction-invalid-001');
  IF res->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'short reason %',res; END IF;
+ res:=academics.basic_exam_component_correction_request(teacher,jsonb_build_object(
+ 'examId',eid,'subjectId',sid,'studentId',student,'code','WRITTEN','state',NULL,
+ 'score',55,'expectedVersion',1,'reason','Reason is sufficiently long',
+ 'releaseHash',repeat('a',64)),'s05-component-correction-state-001');
+ IF res->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'null correction state %',res; END IF;
  IF (SELECT count(*) FROM gradebook.grade_change_request)<>before_count
  OR EXISTS(SELECT 1 FROM academics.basic_exam_component_correction_link)
  THEN RAISE EXCEPTION 'rejected request changed canonical evidence'; END IF;

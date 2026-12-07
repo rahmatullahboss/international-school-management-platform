@@ -83,6 +83,7 @@ BEGIN
  OR (p_payload->>'examId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
  OR (p_payload->>'subjectId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
  OR (p_payload->>'studentId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+ OR jsonb_typeof(p_payload->'state') IS DISTINCT FROM 'string'
  OR jsonb_typeof(p_payload->'code') IS DISTINCT FROM 'string'
  OR (p_payload->>'code') !~ '^[A-Z][A-Z0-9_-]{1,19}$'
  OR jsonb_typeof(p_payload->'expectedVersion') IS DISTINCT FROM 'number'
@@ -140,7 +141,7 @@ BEGIN
  WHERE l.tenant_id=ctx.tenant_id AND l.section_id=e.section_id
  AND l.reporting_period_id=e.reporting_period_id AND l.lock_state='locked')
  THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
- SELECT a.assessment_id,r.* INTO assessor,ar FROM academics.basic_exam_component_assessment m
+ SELECT r.* INTO ar FROM academics.basic_exam_component_assessment m
  JOIN gradebook.assessment a ON a.tenant_id=m.tenant_id AND a.assessment_id=m.assessment_id
  JOIN gradebook.assessment_category ca ON ca.tenant_id=m.tenant_id AND ca.category_id=m.category_id
  JOIN gradebook.assessment_result r ON r.tenant_id=a.tenant_id
@@ -148,6 +149,7 @@ BEGIN
  WHERE m.tenant_id=ctx.tenant_id AND m.subject_id=sid AND ca.category_code=component
  AND a.section_id=e.section_id AND a.reporting_period_id=e.reporting_period_id;
  IF ar.assessment_result_id IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+ assessor:=ar.assessment_id;
  IF ar.version IS DISTINCT FROM expect_version
  THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
  SELECT m.input_versions->component INTO original
@@ -156,7 +158,8 @@ BEGIN
  AND gi.assessment_id=assessor
  WHERE m.tenant_id=ctx.tenant_id AND m.exam_id=eid AND m.subject_id=sid
  AND m.student_profile_id=stud;
- IF original IS NULL OR (original->>'resultVersion')::bigint IS DISTINCT FROM ar.version
+ IF original IS NULL OR jsonb_typeof(original->'maximumPoints') IS DISTINCT FROM 'number'
+ OR (original->>'resultVersion')::bigint IS DISTINCT FROM ar.version
  OR (original->>'assessmentId')::uuid IS DISTINCT FROM assessor
  THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;
  IF new_state='scored' AND (amount<0 OR amount>(original->>'maximumPoints')::numeric)
