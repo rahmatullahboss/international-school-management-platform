@@ -415,7 +415,7 @@ REVOKE ALL ON FUNCTION academics.basic_exam_component_correction_decide(uuid,jso
 -- result/history rows. Rejected requests never change the published report.
 CREATE FUNCTION academics.basic_exam_component_revision_readback(
  p_session uuid,p_exam uuid,p_student uuid
-) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER
 SET search_path=pg_catalog,platform,iam,academics,gradebook,pg_temp AS $read$
 DECLARE
  base jsonb; ctx record; new_subjects jsonb; newest record; source_count integer;

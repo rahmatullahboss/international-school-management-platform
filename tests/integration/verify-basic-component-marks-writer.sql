@@ -163,7 +163,7 @@ BEGIN
  res:=platform.basic_exam_component_marks(teacher,'preview',scope||
   jsonb_build_object('subjectId',subject_value,'studentId',student_one),'');
  IF res->>'ok'<>'true' OR res->'preview'->>'passing'<>'false'
- OR res->'preview'->>'gradePoint' IS NOT NULL
+ OR (res->'preview'->>'gradePoint')::numeric<>0 OR res->'preview'->>'label'<>'F'
  THEN RAISE EXCEPTION 'absent component pass bypass %',res; END IF;
  res:=platform.basic_exam_component_marks(teacher,'preview',scope||
   jsonb_build_object('subjectId',subject_value,'studentId',student_three),'');

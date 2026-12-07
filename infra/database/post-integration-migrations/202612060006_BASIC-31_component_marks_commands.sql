@@ -323,8 +323,8 @@ BEGIN
     'score',score.raw_score,'maxMarks',assessment.maximum_points)
    INTO result
    FROM academics.basic_exam_component_assessment mapping
-   JOIN gradebook.assessment_category category ON category.tenant_id=mapping.tenant_id
-     AND category.category_id=mapping.category_id
+   JOIN gradebook.assessment_category component_cat ON component_cat.tenant_id=mapping.tenant_id
+     AND component_cat.category_id=mapping.category_id
    JOIN gradebook.assessment assessment ON assessment.tenant_id=mapping.tenant_id
      AND assessment.assessment_id=mapping.assessment_id
    JOIN gradebook.assessment_result score ON score.tenant_id=assessment.tenant_id
@@ -337,7 +337,7 @@ BEGIN
    JOIN gradebook.grade_calculation_input evidence ON evidence.tenant_id=original.tenant_id
      AND evidence.snapshot_id=original.snapshot_id AND evidence.assessment_id=assessment.assessment_id
    WHERE mapping.tenant_id=ctx.tenant_id AND mapping.subject_id=subject_value
-     AND category.category_code=code_value AND score.student_profile_id=student_value
+     AND component_cat.category_code=code_value AND score.student_profile_id=student_value
      AND assessment.section_id=e.section_id AND assessment.reporting_period_id=e.reporting_period_id
      AND (original.input_versions->code_value->>'resultVersion')::bigint=score.version
      AND (original.input_versions->code_value->>'assessmentId')::uuid=assessment.assessment_id;

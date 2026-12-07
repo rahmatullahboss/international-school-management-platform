@@ -274,7 +274,7 @@ export function BasicComponentMarks({
     setReleasePlan(undefined);
     setMessage('');
     try {
-      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, view: 'release-plan' }), {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, view: 'release-plan' }).toString(), {
         credentials: 'include', cache: 'no-store',
       });
       const body = await readBasicJson<ReleasePlan & { reason?: string }>(response);
@@ -296,7 +296,7 @@ export function BasicComponentMarks({
     try {
       const response = await fetch(endpoint + '?' + new URLSearchParams({
         examId, view:'corrections',
-      }), {credentials:'include',cache:'no-store'});
+      }).toString(), {credentials:'include',cache:'no-store'});
       const body = await readBasicJson<CorrectionReview>(response);
       if (!response.ok || !body.ok || body.examId!==examId || body.reviewOnly!==true ||
         !Array.isArray(body.requests) || !Number.isSafeInteger(body.totalCount) ||
@@ -342,7 +342,7 @@ export function BasicComponentMarks({
     if (!studentId || !mode.canApprove || !mode.final) return;
     setBusy(true);
     try {
-      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, studentId, view: 'published-result' }), {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, studentId, view: 'published-result' }).toString(), {
         credentials: 'include', cache: 'no-store',
       });
       const body = await readBasicJson<PublishedResult>(response);
@@ -369,7 +369,7 @@ export function BasicComponentMarks({
     try {
       const response = await fetch(endpoint + '?' + new URLSearchParams({
         examId, subjectId, studentId, code: component.code, view: 'correction-source',
-      }), { credentials: 'include', cache: 'no-store' });
+      }).toString(), { credentials: 'include', cache: 'no-store' });
       const source = await readBasicJson<CorrectionSource>(response);
       if (!response.ok || !source.ok || source.examId !== examId || source.subjectId !== subjectId
         || source.studentId !== studentId || source.code !== component.code
@@ -740,6 +740,7 @@ export function BasicComponentMarks({
                   <label>
                     {mode.final && mode.canApprove ? 'প্রকাশিত ফলাফল দেখুন' : 'খসড়া ফলাফল পরীক্ষা করুন'}
                     <select
+                      aria-label={mode.final && mode.canApprove ? 'প্রকাশিত ফলাফলের শিক্ষার্থী' : 'খসড়া ফলাফলের শিক্ষার্থী'}
                       value={previewStudent}
                       disabled={busy}
                       onChange={(e) => void (mode.final && mode.canApprove ? readPublished(e.target.value) : readPreview(e.target.value))}

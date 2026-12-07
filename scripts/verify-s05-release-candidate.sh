@@ -27,6 +27,7 @@ npm run lint
 # Fresh PostgreSQL 18 with network disabled. Covers BASIC-29 through BASIC-35,
 # signed release/revision E2E, role/ACL checks and two cold restores.
 SCHOOL_NATIVE_AUTH=1 \
+SCHOOL_S04_CANDIDATE=1 \
 SCHOOL_S05_CANDIDATE=1 \
 SCHOOL_S05_BINDING_CANDIDATE=1 \
 SCHOOL_S05_COMPONENT_CANDIDATE=1 \
@@ -36,7 +37,7 @@ SCHOOL_S05_PUBLICATION_CANDIDATE=1 \
 SCHOOL_S05_CORRECTION_CANDIDATE=1 \
 SCHOOL_S05_RELEASE_E2E_CANDIDATE=1 \
 SCHOOL_BASIC_V1_RECOVERY=1 \
-  bash tests/integration/verify-basic-v1-local-postgres.sh exams
+  bash tests/integration/verify-basic-v1-local-postgres.sh setup
 
 npm run build
 printf '%s\n' 'S05 automated local candidate verification PASS.'

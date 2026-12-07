@@ -38,7 +38,7 @@ BEGIN
   -- One section can have many student placements. Never select an arbitrary
   -- policy row when they belong to different programs/grade levels.
   SELECT count(*),count(DISTINCT p.policy_id),count(*) FILTER(WHERE p.policy_id IS NULL),
-   min(p.policy_id)
+   min(p.policy_id::text)::uuid
   INTO placement_count,policy_count,unassigned_count,policy_id_value
   FROM student_lifecycle.basic_section_placement m
   LEFT JOIN academics.basic_grade_course_policy p ON p.tenant_id=m.tenant_id

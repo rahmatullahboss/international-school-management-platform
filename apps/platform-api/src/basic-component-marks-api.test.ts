@@ -100,9 +100,9 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
       code:'WRITTEN',state:'scored',score:66,reason:'Verified score correction',
       expectedVersion:2,releaseHash:'a'.repeat(64) }), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(new Request(endpoint+'?'+new URLSearchParams({
-      examId,view:'corrections'})),env))?.status).toBe(401);
+      examId,view:'corrections'}).toString()),env))?.status).toBe(401);
     expect((await handleBasicCashCounter(new Request(endpoint + '?' + new URLSearchParams({
-      examId,subjectId,studentId,code:'WRITTEN',view:'correction-source'})), env))?.status).toBe(401);
+      examId,subjectId,studentId,code:'WRITTEN',view:'correction-source'}).toString()), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) }), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=release-plan'), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=published-result&studentId=' + studentId), env))?.status).toBe(401);

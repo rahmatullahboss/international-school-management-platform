@@ -233,9 +233,9 @@ REVOKE ALL ON FUNCTION academics.basic_exam_component_finalize(uuid,uuid,text,te
 -- Approver scope only in this slice; student/guardian disclosure requires a
 -- separately reviewed identity-linked authorization and publication policy.
 CREATE FUNCTION academics.basic_exam_published_result_read(p_session uuid,p_exam uuid,p_student uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER
 SET search_path=pg_catalog,platform,iam,academics,gradebook,pg_temp AS $read$
-DECLARE ctx record; result jsonb;
+DECLARE ctx record; result jsonb; read_at timestamptz:=clock_timestamp();
 BEGIN
  SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
@@ -266,8 +266,8 @@ BEGIN
      AND z.section_id=e.section_id AND z.reporting_period_id=e.reporting_period_id
     JOIN gradebook.grade_publication pub ON pub.tenant_id=z.tenant_id AND pub.snapshot_id=z.snapshot_id
     WHERE m.tenant_id=st.tenant_id AND m.exam_id=st.exam_id AND m.student_profile_id=st.student_profile_id
-     AND pub.available_from<=statement_timestamp()
-     AND (pub.available_to IS NULL OR pub.available_to>=statement_timestamp())
+     AND pub.available_from<=read_at
+     AND (pub.available_to IS NULL OR pub.available_to>=read_at)
   ),'[]'::jsonb))
  INTO result
  FROM academics.basic_exam_result_student st

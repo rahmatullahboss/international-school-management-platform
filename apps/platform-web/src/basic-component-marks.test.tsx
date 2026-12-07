@@ -288,8 +288,8 @@ describe('BASIC-31 component marks browser editor', () => {
     const subjectSelect = [...host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === subjectId));
     if (!subjectSelect) throw Error('subject selector missing');
     await select(subjectSelect, subjectId);
-    const studentSelect = [...host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === studentId));
-    if (!studentSelect) throw Error('student selector missing');
+    const studentSelect = host.querySelector<HTMLSelectElement>('select[aria-label="প্রকাশিত ফলাফলের শিক্ষার্থী"]');
+    if (!studentSelect) throw Error('published-result student selector missing');
     await select(studentSelect, studentId);
     expect(host.textContent).toContain('GPA: 5');
   });
@@ -322,8 +322,8 @@ describe('BASIC-31 component marks browser editor', () => {
     const note=host.querySelector<HTMLTextAreaElement>('section[aria-label="সংশোধনের অপেক্ষমাণ আবেদন"] textarea');
     if (!note) throw Error('independent decision note missing');
     await act(async () => {
-      const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')?.set;
-      if (setter) setter.call(note,'Independently confirmed the score entry');
+      const descriptor=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value');
+      if (descriptor?.set) descriptor.set.call(note,'Independently confirmed the score entry');
       note.dispatchEvent(new Event('input',{bubbles:true}));
       await settle();
     });
