@@ -268,6 +268,11 @@ case "${1:-all}" in
                   # Keep signed HTTP assertions inside the host's bounded native-thread budget.
                   npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
                 fi
+                # S12 only adds fixture records AFTER existing canonical QA; no
+                # new migration, role or production writer. Never run against live DB.
+                if [[ "${SCHOOL_S12_PG_CANDIDATE:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s12-school-tracks-postgresql.sql
+                fi
               fi
             fi
           fi
