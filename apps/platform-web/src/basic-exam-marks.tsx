@@ -334,6 +334,7 @@ export function BasicExamMarks(): ReactElement {
           key={exam}
           examId={exam}
           initial={componentMode}
+          brand={brand}
           subjects={detail.subjects.map(({ id, name, canWrite }) => ({ id, name, canWrite }))}
         />
       ) : null}

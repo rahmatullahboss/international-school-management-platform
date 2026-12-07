@@ -246,12 +246,20 @@ BEGIN
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  SELECT jsonb_build_object('ok',true,'snapshotPublished',true,'examId',p_exam,'studentId',p_student,
   'exam',e.title,'section',sec.section_title,'student',x.student_name,'roll',x.roll,'studentNumber',x.student_number,
-  'policyId',rel.policy_version_id,'publishedAt',rel.approved_at,'gpa',st.gpa_evidence,
+  'policyId',rel.policy_version_id,'publishedAt',rel.approved_at,'evidenceHash',rel.evidence_hash,'gpa',st.gpa_evidence-'subjectEvidence',
   'subjects',COALESCE((
     SELECT jsonb_agg(jsonb_build_object('subjectId',b.subject_id,'subject',cv.course_title,
      'percent',z.calculated_percent,'label',z.displayed_grade,'gradePoint',z.grade_point,
      'passing',m.passing,'componentPercentages',z.category_percentages,
-     'componentFailures',m.component_failures) ORDER BY b.exam_date,b.starts_at,b.subject_id)
+     'componentFailures',m.component_failures,
+     'components',COALESCE((
+       SELECT jsonb_agg(jsonb_build_object('code',ca.category_code,'label',ca.category_label,
+         'score',i.raw_score,'maxMarks',i.maximum_points,'state',i.result_state)
+         ORDER BY ca.category_code)
+       FROM gradebook.grade_calculation_input i
+       JOIN gradebook.assessment_category ca ON ca.tenant_id=i.tenant_id AND ca.category_id=i.category_id
+       WHERE i.tenant_id=z.tenant_id AND i.snapshot_id=z.snapshot_id
+     ),'[]'::jsonb)) ORDER BY b.exam_date,b.starts_at,b.subject_id)
     FROM academics.basic_exam_result_subject m
     JOIN academics.basic_exam_subject b ON b.tenant_id=m.tenant_id AND b.subject_id=m.subject_id AND b.exam_id=m.exam_id
     JOIN academics.course_version cv ON cv.tenant_id=b.tenant_id AND cv.course_version_id=b.course_version_id
@@ -271,6 +279,10 @@ BEGIN
  JOIN academics.basic_exam_candidate x USING(tenant_id,exam_id,student_profile_id)
  WHERE st.tenant_id=ctx.tenant_id AND sec.campus_id=ctx.campus_id AND st.exam_id=p_exam AND st.student_profile_id=p_student;
  IF result IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(result->'subjects') s(v)
+  WHERE jsonb_array_length(v->'components')=0 OR jsonb_array_length(v->'components')<>(
+   SELECT count(*) FROM jsonb_object_keys(v->'componentPercentages')))
+ THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;
  IF jsonb_array_length(result->'subjects')=0 OR jsonb_array_length(result->'subjects')<>(
   SELECT count(*) FROM academics.basic_exam_subject b WHERE b.tenant_id=ctx.tenant_id AND b.exam_id=p_exam)
  THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;

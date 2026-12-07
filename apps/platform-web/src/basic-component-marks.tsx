@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { readBasicJson } from './basic-json';
+import { ComponentReportCard, type PublishedResult } from './basic-component-report-card';
+import type { PrintBrand } from './basic-school-branding';
 
 const endpoint = '/auth/v1/academics/component-marks';
 export type ComponentExamMode = {
@@ -67,13 +69,6 @@ type ReleasePlan = {
     students: Array<{ studentId: string; gpa: { status: string; gpa?: number } }>;
   };
 };
-type PublishedResult = {
-  ok: true;
-  snapshotPublished: true;
-  student: string;
-  gpa: { status: string; gpa?: number | null };
-  subjects: Array<{ subjectId: string; subject: string; percent: number; label: string; gradePoint: number | null; passing: boolean }>;
-};
 const errors: Record<string, string> = {
   incomplete: 'সব নম্বর বা GPA নীতির তথ্য সম্পূর্ণ হয়নি।',
   'independent-approval-required': 'নিজের এন্ট্রি করা নম্বর নিজে অনুমোদন করা যাবে না।',
@@ -92,10 +87,12 @@ export function BasicComponentMarks({
   examId,
   initial,
   subjects,
+  brand,
 }: {
   examId: string;
   initial: ComponentExamMode;
   subjects: SubjectOption[];
+  brand?: PrintBrand | undefined;
 }): ReactElement {
   const [mode, setMode] = useState(initial);
   const [subjectId, setSubjectId] = useState('');
@@ -257,7 +254,10 @@ export function BasicComponentMarks({
         credentials: 'include', cache: 'no-store',
       });
       const body = await readBasicJson<PublishedResult>(response);
-      if (!response.ok || !body.ok || body.snapshotPublished !== true || !Array.isArray(body.subjects))
+      if (!response.ok || !body.ok || body.snapshotPublished !== true ||
+        body.examId !== examId || body.studentId !== studentId ||
+        !Array.isArray(body.subjects) || !body.subjects.length ||
+        !body.subjects.every((s) => Array.isArray(s.components) && s.components.length > 0))
         throw Error('প্রকাশিত ফলাফল পাওয়া যায়নি।');
       setPublished(body);
     } catch {
@@ -514,18 +514,7 @@ export function BasicComponentMarks({
                       ))}
                     </select>
                   </label>
-                  {published ? (
-                    <div className="wizard-info">
-                      <h4>{published.student} — প্রকাশিত ফলাফল</h4>
-                      <p>{published.gpa.status === 'calculated' ? 'GPA: ' + published.gpa.gpa : published.gpa.status === 'failed' ? 'অনুত্তীর্ণ' : 'GPA প্রযোজ্য নয়'}</p>
-                      <table>
-                        <thead><tr><th>বিষয়</th><th>শতাংশ</th><th>গ্রেড</th><th>পয়েন্ট</th></tr></thead>
-                        <tbody>{published.subjects.map((s) => (
-                          <tr key={s.subjectId}><td>{s.subject}</td><td>{s.percent}%</td><td>{s.label}</td><td>{s.gradePoint ?? '—'}</td></tr>
-                        ))}</tbody>
-                      </table>
-                    </div>
-                  ) : null}
+                  {published && mode.canApprove && mode.final ? <ComponentReportCard result={published} brand={brand} /> : null}
                   {preview ? (
                     <p role="status" className="wizard-info">
                       {preview.status === 'graded'

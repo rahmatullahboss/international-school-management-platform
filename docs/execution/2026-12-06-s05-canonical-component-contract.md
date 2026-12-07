@@ -55,6 +55,10 @@ Private signed-session release plan reuses independent approval preflight, rejec
 
 The existing signed component-marks command now dispatches release-plan, finalize and published-result to BASIC-33 private helpers (migration stack required). Approver-only AAL2 and independent writer checks stay server-side. The HTTP mutation accepts only examId and exact evidenceHash, never caller grades or tenant. Bengali UI explicitly verifies readiness then confirms publishing, retains idempotent retry, and reads only immutable subject snapshots/publications with frozen student GPA evidence. No student/guardian access or print layout is enabled. The earlier private-only status is superseded for this unmerged candidate; no production activation. Fresh native successful publication, stale/concurrent checks, API/UI regression, recovery, and report consumer audit are mandatory before release.
 
+## Published report card source candidate
+
+Reuses the existing SchoolPrintHeader and A4 marksheet isolation stylesheet. Only signed approver-scoped published-result readback supplies report data; subject component scores come from immutable grade_calculation_input, percentages and points from canonical snapshots, and GPA from frozen release evidence. The UI checks returned exam/student identity and requires loaded tenant branding for printing. Legacy raw marksheet remains separate. Added browser print, qualitative and missing-brand assertions, plus unpublished-read denial. Fresh QA is pending; bulk print, correction/supersession and student/guardian access are not yet implemented.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

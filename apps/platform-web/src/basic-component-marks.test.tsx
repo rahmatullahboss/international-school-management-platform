@@ -156,7 +156,7 @@ beforeEach(() => {
         return Promise.resolve(Response.json({ ok: true, evidenceHash: 'a'.repeat(64),
           evidence: { students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }], subjects: [{ studentId, subjectId, grade: { passing: true } }] } }));
       if (url.searchParams.get('view') === 'published-result')
-        return Promise.resolve(Response.json({ ok: true, snapshotPublished: true, student: 'পরীক্ষার্থী', gpa: { status: 'calculated', gpa: 5 }, subjects: [{ subjectId, subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true }] }));
+        return Promise.resolve(Response.json({ ok: true, snapshotPublished: true, examId, studentId, exam: 'বার্ষিক পরীক্ষা', section: 'ষষ্ঠ', student: 'পরীক্ষার্থী', roll: 1, studentNumber: 'QA-1', publishedAt: '2026-12-07T00:00:00Z', evidenceHash: 'a'.repeat(64), gpa: { status: 'calculated', gpa: 5 }, subjects: [{ subjectId, subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true, components: [{ code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' }] }] }));
       if (url.searchParams.has('studentId'))
         return Promise.resolve(
           Response.json({

@@ -21,6 +21,8 @@ BEGIN
  IF res->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'invalid hash %',res; END IF;
  res:=academics.basic_exam_component_finalize(approver,eid,repeat('0',64),'s05-finalize-locked-001');
  IF res->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'locked/incomplete release accepted %',res; END IF;
+ res:=academics.basic_exam_published_result_read(approver,eid,'95000000-0000-4000-8000-000000000099');
+ IF res->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'unpublished readback accepted %',res; END IF;
  IF EXISTS(SELECT 1 FROM academics.basic_exam_result_release WHERE tenant_id=tenant AND exam_id=eid)
  THEN RAISE EXCEPTION 'rejected finalization wrote release'; END IF;
  IF EXISTS(SELECT 1 FROM gradebook.grade_calculation_snapshot z JOIN academics.basic_exam e
