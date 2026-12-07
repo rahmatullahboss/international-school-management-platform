@@ -319,6 +319,21 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(findButton('সংশোধন অনুমোদন')?.disabled).toBe(true);
     expect(findButton('আবেদন প্রত্যাখ্যান')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
+    const note=host.querySelector<HTMLTextAreaElement>('section[aria-label="সংশোধনের অপেক্ষমাণ আবেদন"] textarea');
+    if (!note) throw Error('independent decision note missing');
+    await act(async () => {
+      const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')?.set;
+      if (setter) setter.call(note,'Independently confirmed the score entry');
+      note.dispatchEvent(new Event('input',{bubbles:true}));
+      await settle();
+    });
+    expect(findButton('সংশোধন অনুমোদন')?.disabled).toBe(false);
+    await click('সংশোধন অনুমোদন');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.action).toBe('correct-decide');
+    expect(writes[0]?.decision).toBe('approved');
+    expect(writes[0]?.expectedReleaseHash).toBe('a'.repeat(64));
+    expect(writes[0]?.requestId).toBe('97000000-0000-4000-8000-000000000040');
   });
   it('never offers prepare/save to role without permission or after final lock', async () => {
     prepared = true;

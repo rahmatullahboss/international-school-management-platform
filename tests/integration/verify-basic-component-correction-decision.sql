@@ -10,7 +10,7 @@ DECLARE
  exam_value uuid; req_value uuid; student uuid; sub uuid; release_hash text;
  original_snapshot uuid; original_percent numeric; original_count integer;
  original_input numeric; old_gpa jsonb; plan jsonb; res jsonb; decide jsonb; rejected uuid;
- data jsonb; new_input numeric; new_count integer; actor_id uuid;
+ data jsonb; new_input numeric; new_count integer;
 BEGIN
  SELECT e.exam_id,release.evidence_hash INTO exam_value,release_hash
  FROM academics.basic_exam e JOIN academics.basic_exam_result_release release USING(tenant_id,exam_id)
@@ -104,8 +104,6 @@ BEGIN
  -- A rejected request cannot create a new snapshot or alter published GPA.
  SELECT x.student_profile_id INTO student FROM academics.basic_exam_candidate x
  WHERE x.tenant_id=tid AND x.exam_id=exam_value AND x.roll=3;
- SELECT req.assessment_result_id INTO actor_id FROM gradebook.grade_change_request req
- WHERE false; -- documented sentinel, overwritten by signed source lookup below
  res:=platform.basic_exam_component_marks(teacher,'correction-source',
    jsonb_build_object('examId',exam_value,'subjectId',sub,'studentId',student,'code','WRITTEN'),'');
  IF res->>'ok' IS DISTINCT FROM 'true' THEN
