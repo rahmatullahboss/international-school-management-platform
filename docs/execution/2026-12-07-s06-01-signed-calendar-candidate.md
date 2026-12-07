@@ -1,6 +1,6 @@
 # S06 S06-01 — Signed instructional calendar publication candidate
 
-**Checked:** 2026-12-07. **Baseline Main:** `95f5ba6` (includes the S06 signed publication PR #298). **State:** development candidate, *not* an admitted Production migration or release.
+**Checked:** 2026-12-07. **Baseline Main:** `ff880aa4` (includes S05 PR #300 and S06 rollover PR #302). **State:** development candidate, *not* an admitted Production migration or release.
 
 **Migration identity correction:** The calendar uses its own `S06-01` stream because the separate S05 assessment-policy PR #281 already reserves `BASIC-29` for exam policy binding. Only the unadmitted candidate filename, migration receipt ID and stream ID changed; SQL calendar behavior, signed API and Web UI remain identical. The old S06 `BASIC-29` candidate was never admitted to Production. Keep S05 and S06 receipt streams independent and verify migration dependencies again before any Production admission.
 
@@ -54,15 +54,15 @@ The harness mounts a disposable PostgreSQL container with no network, no publish
 
 ## Before any Production application
 
-1. Independent migration source/hash/catalog and backward compatibility review, including current production rows in both canonical calendar tables, triggers, `weekend_days` column, cross-system admission scheduling dependency and signed function count **54 → 55**. Forward-only migration and version receipt only after Owner release admission.
+1. Independent migration source/hash/catalog and backward compatibility review, including current production rows in both canonical calendar tables, triggers, `weekend_days` column, cross-system admission scheduling dependency and signed function count **S05 56 → S05+S06 57**. The candidate now fails closed without S05 BASIC-35 receipt and exactly 56 pre-existing reviewed runtime functions. Forward-only migration and version receipt only after Owner release admission.
 2. Owner acceptance of the **publish-once** restriction: after publication the calendar is immutable and there is currently **no amendment/version-correction mechanism**. A controlled replacement/correction design may be necessary before real schools use it.
-3. Full source-pinned 35-gate local CI, exact migration rehearsal and two independent cold restores; reconcile credential and function allowlists (Production Runtime count 55) and deploy order API before Web.
+3. Full source-pinned 35-gate local CI, exact migration rehearsal and two independent cold restores; reconcile credential and function allowlists (Production Runtime count 57 when coactivated with S05) and deploy order API before Web. Isolated S05→S06 PostgreSQL 18 replay and signed HTTP/credential security now pass; restore/catalog and real Production admission remain separate gates.
 4. Protected Owner-only session/MFA/AAL2 and least-privilege/tenant negative UAT in a real pilot account, then release receipt, monitoring/rollback. The previously reported `productionAdmission=NOT_VERIFIED` still applies to this new API/database feature.
 
 ## Still unfinished in S06 and wider platform
 
 - Explicit future attendance/timetable eligibility based on *published* non-instructional dates, safe opt-in and published-history preservation.
-- Academic-year section, roster and enrollment rollover preview and separately approved application (never silent promotion).
+- Section-only academic year structure rollover merged in PR #302, **not deployed**; real student enrollment promotion and roster movement remain separate, never silent.
 - Multicampus and cross-country institution metadata/policy, and all other unfinished S01/S02/S05/S07–S12 roadmap work.
 
 **No Production migration, deployment, live financial or school data write, or Access-policy relaxation occurred in this workstream.**

@@ -2,6 +2,29 @@
 -- No migration is authorized for Production by the presence of this source file.
 -- Reuse academics.academic_year, instructional_calendar, calendar_day and the existing
 -- setup permission. Published calendars/day rows cannot be mutated in place.
+-- This candidate must follow S05 BASIC-29..35. S05 BASIC-31 adds the 56th
+-- reviewed SECURITY DEFINER entrypoint; S06 adds precisely one more.
+DO $s06_admission$
+DECLARE current_count bigint;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM platform.schema_migration
+    WHERE migration_id = '202612070002_BASIC-35_component_correction_decision'
+  ) THEN
+    RAISE EXCEPTION 'S06-01 blocked: complete S05 BASIC-29 through BASIC-35 first';
+  END IF;
+  IF to_regprocedure('platform.basic_school_instructional_calendar(uuid,text,jsonb,text)') IS NOT NULL THEN
+    RAISE EXCEPTION 'S06-01 blocked: signed calendar function already exists';
+  END IF;
+  SELECT count(*) INTO current_count
+  FROM pg_proc callable JOIN pg_namespace ns ON ns.oid=callable.pronamespace
+  WHERE callable.prosecdef
+    AND ns.nspname NOT IN ('pg_catalog','information_schema','pg_toast','public')
+    AND has_function_privilege('app_production_runtime',callable.oid,'EXECUTE');
+  IF current_count <> 56 THEN
+    RAISE EXCEPTION 'S06-01 blocked: expected 56 reviewed S05 runtime functions before admission, got %', current_count;
+  END IF;
+END $s06_admission$;
 
 ALTER TABLE academics.instructional_calendar
   ADD COLUMN weekend_days smallint[] NOT NULL DEFAULT ARRAY[]::smallint[];
@@ -219,7 +242,7 @@ REVOKE ALL ON FUNCTION platform.basic_school_instructional_calendar(uuid,text,js
 GRANT EXECUTE ON FUNCTION platform.basic_school_instructional_calendar(uuid,text,jsonb,text)
   TO app_production_runtime;
 
--- Add exactly one reviewed signed runtime entrypoint; no direct table grants.
+-- Add exactly one reviewed signed runtime entrypoint after S05 (56 -> 57); no direct table grants.
 CREATE OR REPLACE FUNCTION platform.production_runtime_credential_ready()
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,platform AS $function$
 DECLARE login_role_name text:=session_user; login_role pg_roles%ROWTYPE; num bigint;
@@ -254,7 +277,7 @@ BEGIN
     WHERE fn.prosecdef
       AND ns.nspname NOT IN('pg_catalog','information_schema','pg_toast','public')
       AND has_function_privilege(login_role_name,fn.oid,'EXECUTE');
-  IF num<>55 THEN RETURN false; END IF;
+  IF num<>57 THEN RETURN false; END IF;
   IF has_function_privilege(login_role_name,'billing.allocate_document_number(uuid,text,text)','EXECUTE')
      OR has_function_privilege(login_role_name,'ledger.close_period(uuid,text)','EXECUTE')
      OR has_function_privilege(login_role_name,'ledger.post_journal_entry(uuid,text)','EXECUTE')

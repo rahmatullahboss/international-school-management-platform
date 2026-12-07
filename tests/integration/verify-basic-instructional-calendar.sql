@@ -77,7 +77,23 @@ DO $immutable$
 DECLARE
   tenant uuid:='99300000-0000-4000-8000-000000000001';
   published uuid; wrong_state text; year_start date; days_total int;
+  reviewed_runtime_count int;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM platform.schema_migration
+    WHERE migration_id='202612070002_BASIC-35_component_correction_decision'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM platform.schema_migration
+    WHERE migration_id='202612070001_S06-01_school_instructional_calendar'
+  ) THEN RAISE EXCEPTION 'S05 or S06-01 receipt missing'; END IF;
+  SELECT count(*) INTO reviewed_runtime_count
+  FROM pg_proc callable JOIN pg_namespace ns ON ns.oid=callable.pronamespace
+  WHERE callable.prosecdef
+    AND ns.nspname NOT IN ('pg_catalog','information_schema','pg_toast','public')
+    AND has_function_privilege('app_production_runtime',callable.oid,'EXECUTE');
+  IF reviewed_runtime_count<>57 THEN
+    RAISE EXCEPTION 'S05 + S06 reviewed signed function count expected 57, got %',reviewed_runtime_count;
+  END IF;
   SELECT calendar_id INTO published FROM academics.instructional_calendar
   WHERE tenant_id=tenant AND publication_state='published';
   IF published IS NULL THEN RAISE EXCEPTION 'calendar missing'; END IF;

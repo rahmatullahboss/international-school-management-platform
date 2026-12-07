@@ -20,6 +20,14 @@ describe('S06 instructional-calendar migration stream is distinct from S05 gradi
     const harness = read('tests/integration/verify-basic-v1-local-postgres.sh');
     expect(harness).toContain('SCHOOL_S06_CANDIDATE');
     expect(harness).toContain(s06File);
+    // Calendar is admitted only after S05's last schema/credential revision.
+    expect(harness.indexOf('202612070002_BASIC-35_component_correction_decision.sql')).toBeLessThan(
+      harness.indexOf(s06File),
+    );
+    const sql = read(s06File);
+    expect(sql).toContain('202612070002_BASIC-35_component_correction_decision');
+    expect(sql).toContain('current_count <> 56');
+    expect(sql).toContain('num<>57');
     const manifest = JSON.parse(read('infra/database/basic-v1-migration-manifest.json')) as {
       migrations: { id: string; stream: string }[];
     };
