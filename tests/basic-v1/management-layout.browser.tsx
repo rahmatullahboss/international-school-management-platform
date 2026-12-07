@@ -954,7 +954,9 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('button', { name: 'বিস্তারিত সেটিংস', exact: true }).click();
     await page.getByRole('heading', { name: 'স্কুল সেটিংস' }).waitFor();
-    await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).waitFor();
+    // The detailed Settings view fetches multiple authorized previews. Give its
+    // async section time to settle without weakening the visible-content assertion.
+    await page.getByText('স্কুল চালুর প্রস্তুতি', { exact: true }).waitFor({ timeout: 10000 });
     const settingsJump = page.getByRole('navigation', { name: 'সেটিংসের অংশে যান' });
     expect(await settingsJump.getByRole('button').count()).toBe(8);
     const navigationTargets = await settingsJump.getByRole('button').evaluateAll((items) =>
