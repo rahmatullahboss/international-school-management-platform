@@ -1,11 +1,13 @@
-# S06 BASIC-29 — Signed instructional calendar publication candidate
+# S06 S06-01 — Signed instructional calendar publication candidate
 
-**Checked:** 2026-12-07. **Baseline Main:** `2f3f07e` (includes S06 per-term preview). **State:** development candidate, *not* an admitted Production migration or release.
+**Checked:** 2026-12-07. **Baseline Main:** `95f5ba6` (includes the S06 signed publication PR #298). **State:** development candidate, *not* an admitted Production migration or release.
+
+**Migration identity correction:** The calendar uses its own `S06-01` stream because the separate S05 assessment-policy PR #281 already reserves `BASIC-29` for exam policy binding. Only the unadmitted candidate filename, migration receipt ID and stream ID changed; SQL calendar behavior, signed API and Web UI remain identical. The old S06 `BASIC-29` candidate was never admitted to Production. Keep S05 and S06 receipt streams independent and verify migration dependencies again before any Production admission.
 
 ## Reuse and engineering contract
 
 New forward-only migration:
-`infra/database/post-integration-migrations/202612070001_BASIC-29_school_instructional_calendar.sql`.
+`infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql`.
 
 This extends canonical `academics.instructional_calendar` by an exact `weekend_days` smallint-array field, **without creating a new year/calendar master**, and populates existing `academics.calendar_day` one row per Gregorian date in the published year. Canonical `academics.academic_year` must already be published via existing signed Basic Setup.
 
@@ -29,7 +31,7 @@ Existing Bengali School Setup Wizard's draft Weekend/Holiday preview now optiona
 
 | Gate | Result |
 | --- | --- |
-| Disposable PostgreSQL 18 `SCHOOL_NATIVE_AUTH=1 SCHOOL_S06_CANDIDATE=1` | **PASS** — full setup chain, BASIC-29, scoped auth, tenant denial, duplicate/invalid holidays, full day snapshot, published parent/day mutation + reparent denial, receipt and audit |
+| Disposable PostgreSQL 18 `SCHOOL_NATIVE_AUTH=1 SCHOOL_S06_CANDIDATE=1` | **PASS** — full setup chain, S06-01, scoped auth, tenant denial, duplicate/invalid holidays, full day snapshot, published parent/day mutation + reparent denial, receipt and audit |
 | Same isolated PostgreSQL 18 with `SCHOOL_BASIC_V1_HTTP=1` | **3/3 PASS** — real Worker/browser signed HTTP; includes new calendar publish, replay, rejection and list readback |
 | Focused UI/API tests | **22/22 PASS** (8 calendar preview, 11 Wizard, 3 HTTP boundary) |
 | Full repository Vitest | **1,803 PASS, 0 FAIL**, one pre-existing external Neon skip (318 passed files) |

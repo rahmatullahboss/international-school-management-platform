@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
--- BASIC-29: isolated PostgreSQL 18 security, published snapshot and replay test.
--- Runs only after the synthetic BASIC-07 fixture and BASIC-29 migration.
+-- S06-01: isolated PostgreSQL 18 security, published snapshot and replay test.
+-- Runs only after the synthetic BASIC-07 fixture and S06-01 migration.
 SET ROLE app_production_runtime;
 DO $checks$
 DECLARE
@@ -139,4 +139,4 @@ BEGIN
     WHERE tenant_id=tenant AND action='academics.calendar.publish')<>1
   THEN RAISE EXCEPTION 'audit event count changed'; END IF;
 END $immutable$;
-SELECT 'S06 BASIC-29 isolated: permissions, tenant, strict inputs, durable days, replay, published immutability and audit PASS' AS result;
+SELECT 'S06-01 isolated: permissions, tenant, strict inputs, durable days, replay, published immutability and audit PASS' AS result;

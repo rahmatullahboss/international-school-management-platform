@@ -1,4 +1,4 @@
--- BASIC-29 / S06: publish-once, tenant/campus/year scoped instructional calendar.
+-- S06-01 / S06: publish-once, tenant/campus/year scoped instructional calendar.
 -- No migration is authorized for Production by the presence of this source file.
 -- Reuse academics.academic_year, instructional_calendar, calendar_day and the existing
 -- setup permission. Published calendars/day rows cannot be mutated in place.
@@ -266,6 +266,6 @@ REVOKE ALL ON FUNCTION platform.production_runtime_credential_ready() FROM PUBLI
 GRANT EXECUTE ON FUNCTION platform.production_runtime_credential_ready() TO app_production_runtime;
 
 INSERT INTO platform.schema_migration(migration_id,stream_id,description)
-VALUES('202612070001_BASIC-29_school_instructional_calendar','BASIC-29',
+VALUES('202612070001_S06-01_school_instructional_calendar','S06-01',
   'One-time signed school instructional calendar publication with immutable day snapshot')
 ON CONFLICT(migration_id) DO NOTHING;
