@@ -406,6 +406,11 @@ case "${1:-all}" in
                   # Keep signed HTTP assertions inside the host's bounded native-thread budget.
                   npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
                 fi
+                # Optional destructive synthetic race runs only after canonical recovery checks.
+                if [[ "${SCHOOL_S05_REPEAT_CONCURRENCY_QA:-0}" == 1 ]]; then
+                  [[ "${SCHOOL_S05_REPEAT_CANDIDATE:-0}" == 1 ]] || { echo 'Race requires BASIC-37C fixtures' >&2; exit 2; }
+                  python3 tests/integration/verify-basic-repeat-correction-concurrency.py
+                fi
                 # S12 only adds fixture records AFTER existing canonical QA; no
                 # new migration, role or production writer. Never run against live DB.
                 if [[ "${SCHOOL_S12_PG_CANDIDATE:-0}" == 1 ]]; then
