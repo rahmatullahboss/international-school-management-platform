@@ -9,6 +9,7 @@ export type ComponentExamMode = {
   prepared: boolean;
   examVersion: number;
   canApprove: boolean;
+  final?: boolean;
 };
 type SubjectOption = { id: string; name: string; canWrite: boolean };
 type StudentRow = {
@@ -58,7 +59,25 @@ type PreviewRead = {
   };
   snapshotPublished: false;
 };
+type ReleasePlan = {
+  ok: true;
+  evidenceHash: string;
+  evidence: {
+    subjects: Array<{ subjectId: string; studentId: string; grade: { passing: boolean } }>;
+    students: Array<{ studentId: string; gpa: { status: string; gpa?: number } }>;
+  };
+};
+type PublishedResult = {
+  ok: true;
+  snapshotPublished: true;
+  student: string;
+  gpa: { status: string; gpa?: number | null };
+  subjects: Array<{ subjectId: string; subject: string; percent: number; label: string; gradePoint: number | null; passing: boolean }>;
+};
 const errors: Record<string, string> = {
+  incomplete: 'সব নম্বর বা GPA নীতির তথ্য সম্পূর্ণ হয়নি।',
+  'independent-approval-required': 'নিজের এন্ট্রি করা নম্বর নিজে অনুমোদন করা যাবে না।',
+  'not-ready': 'পরীক্ষা এখনো ফল প্রকাশের জন্য প্রস্তুত নয়।',
   'permission-denied': 'এই কাজ করার অনুমতি নেই।',
   'revision-conflict': 'এদিকে তথ্য বদলে গেছে বা ফল চূড়ান্ত হয়েছে। রিফ্রেশ করুন।',
   'scope-not-found': 'এই বিষয়ে বা পরীক্ষার্থীর তথ্য পাওয়া যায়নি।',
@@ -89,6 +108,12 @@ export function BasicComponentMarks({
   const [previewStudent, setPreviewStudent] = useState('');
   const [preview, setPreview] = useState<PreviewRead['preview']>();
   const [loadError, setLoadError] = useState('');
+  const [releasePlan, setReleasePlan] = useState<ReleasePlan>();
+  const [published, setPublished] = useState<PublishedResult>();
+  useEffect(() => {
+    setReleasePlan(undefined);
+    setPublished(undefined);
+  }, [examId, revision]);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const currentSubject = subjects.find((item) => item.id === subjectId);
   const component = detail?.components.find((item) => item.code === componentCode);
@@ -154,6 +179,7 @@ export function BasicComponentMarks({
       ),
     );
     setPreview(undefined);
+    setPublished(undefined);
     setPreviewStudent('');
   }, [component]);
 
@@ -175,16 +201,67 @@ export function BasicComponentMarks({
         headers: { 'content-type': 'application/json', 'idempotency-key': key },
         body,
       });
-      const result = await readBasicJson<{ ok: boolean; reason?: string }>(response);
+      const result = await readBasicJson<{ ok: boolean; reason?: string; snapshotPublished?: boolean }>(response);
       if (!response.ok || !result.ok) {
         if (response.status >= 400 && response.status < 500) retry.current = undefined;
         throw Error(errors[result.reason ?? ''] ?? 'অনুরোধ সম্পন্ন হয়নি।');
       }
       retry.current = undefined;
       setRevision((v) => v + 1);
-      setMessage('সংরক্ষণ সফল। চূড়ান্ত ফল বা GPA এখনো প্রকাশ হয়নি।');
+      setReleasePlan(undefined);
+      if (result.snapshotPublished === true) {
+        setMode((v) => ({ ...v, final: true }));
+        setMessage('চূড়ান্ত ফল প্রকাশ সফল।');
+      } else {
+        setMessage('সংরক্ষণ সফল। চূড়ান্ত ফল বা GPA এখনো প্রকাশ হয়নি।');
+      }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'অনুরোধ যাচাই করা যায়নি।');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function readReleasePlan() {
+    if (!mode.canApprove || !mode.prepared || mode.final || busy || retry.current) return;
+    setBusy(true);
+    setReleasePlan(undefined);
+    setMessage('');
+    try {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, view: 'release-plan' }), {
+        credentials: 'include', cache: 'no-store',
+      });
+      const body = await readBasicJson<ReleasePlan & { reason?: string }>(response);
+      if (!response.ok || !body.ok || !/^[0-9a-f]{64}$/u.test(body.evidenceHash) ||
+        !Array.isArray(body.evidence?.students) || !Array.isArray(body.evidence?.subjects))
+        throw Error(errors[body.reason ?? ''] ?? 'ফল প্রকাশের প্রস্তুতি যাচাই করা যায়নি।');
+      setReleasePlan(body);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'প্রস্তুতি যাচাই ব্যর্থ।');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function finalize() {
+    if (!releasePlan || !mode.canApprove || mode.final || busy || retry.current) return;
+    if (!window.confirm('যাচাই করা ফল চূড়ান্তভাবে প্রকাশ করবেন? এরপর সাধারণ নম্বর এন্ট্রি বন্ধ থাকবে।')) return;
+    void send(JSON.stringify({ action: 'finalize', examId, evidenceHash: releasePlan.evidenceHash }));
+  }
+  async function readPublished(studentId: string) {
+    setPublished(undefined);
+    setPreview(undefined);
+    setPreviewStudent(studentId);
+    if (!studentId || !mode.canApprove || !mode.final) return;
+    setBusy(true);
+    try {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({ examId, studentId, view: 'published-result' }), {
+        credentials: 'include', cache: 'no-store',
+      });
+      const body = await readBasicJson<PublishedResult>(response);
+      if (!response.ok || !body.ok || body.snapshotPublished !== true || !Array.isArray(body.subjects))
+        throw Error('প্রকাশিত ফলাফল পাওয়া যায়নি।');
+      setPublished(body);
+    } catch {
+      setMessage('প্রকাশিত ফলাফল যাচাই করা যায়নি।');
     } finally {
       setBusy(false);
     }
@@ -200,7 +277,7 @@ export function BasicComponentMarks({
     void send(JSON.stringify({ action: 'prepare', examId, expectedVersion: mode.examVersion }));
   }
   function save() {
-    if (!component || !currentSubject?.canWrite || detail?.final || busy || loadError) return;
+    if (!component || !currentSubject?.canWrite || mode.final || detail?.final || busy || loadError) return;
     const lines = component.rows.flatMap((row) => {
       const score = (values[row.studentId] ?? '').trim();
       return score === ''
@@ -272,7 +349,7 @@ export function BasicComponentMarks({
       <h3>গ্রেডিং নীতি অনুযায়ী নম্বর এন্ট্রি</h3>
       <p className="wizard-info">
         লিখিত, MCQ, ব্যবহারিক বা মৌখিক অংশের নম্বর আলাদাভাবে সংরক্ষণ হবে।
-        <strong> নিচের ফল শুধুই খসড়া preview—চূড়ান্ত GPA বা মার্কশিট নয়।</strong>
+        <strong> {mode.final ? 'পরীক্ষার নম্বর চূড়ান্ত করা হয়েছে।' : 'নিচের ফল শুধুই খসড়া preview—চূড়ান্ত GPA বা মার্কশিট নয়।'}</strong>
       </p>
       <p>প্রস্তুতি: {mode.prepared ? 'Component খাতা প্রস্তুত' : 'এখনো খাতা তৈরি হয়নি'}</p>
       <button
@@ -286,6 +363,21 @@ export function BasicComponentMarks({
         <button type="button" disabled={busy || !!retry.current || !!loadError} onClick={prepare}>
           Component নম্বর এন্ট্রি প্রস্তুত করুন
         </button>
+      ) : null}
+      {mode.prepared && mode.canApprove && !mode.final ? (
+        <div className="wizard-info">
+          <button type="button" disabled={busy || !!retry.current} onClick={() => void readReleasePlan()}>
+            ফল প্রকাশের প্রস্তুতি যাচাই
+          </button>
+          {releasePlan ? (
+            <>
+              <p>পরীক্ষার্থী {releasePlan.evidence.students.length} · বিষয়ভিত্তিক ফল {releasePlan.evidence.subjects.length} · অনুত্তীর্ণ বিষয়ফল {releasePlan.evidence.subjects.filter((s) => !s.grade.passing).length}</p>
+              <button type="button" disabled={busy || !!retry.current} onClick={finalize}>
+                চূড়ান্ত ফল প্রকাশ
+              </button>
+            </>
+          ) : null}
+        </div>
       ) : null}
       {mode.prepared ? (
         <>
@@ -346,7 +438,7 @@ export function BasicComponentMarks({
                             <td data-field="রোল">{row.roll}</td>
                             <td data-field="শিক্ষার্থী">{row.name}</td>
                             <td data-field="নম্বর">
-                              {currentSubject?.canWrite && !detail.final ? (
+                              {currentSubject?.canWrite && !mode.final && !detail.final ? (
                                 <>
                                   <input
                                     aria-label={row.name + ' · ' + component.label}
@@ -391,7 +483,7 @@ export function BasicComponentMarks({
                       </tbody>
                     </table>
                   </div>
-                  {currentSubject?.canWrite && !detail.final ? (
+                  {currentSubject?.canWrite && !mode.final && !detail.final ? (
                     <button
                       className="marks-save-action"
                       type="button"
@@ -408,11 +500,11 @@ export function BasicComponentMarks({
                     </button>
                   ) : null}
                   <label>
-                    খসড়া ফলাফল পরীক্ষা করুন
+                    {mode.final && mode.canApprove ? 'প্রকাশিত ফলাফল দেখুন' : 'খসড়া ফলাফল পরীক্ষা করুন'}
                     <select
                       value={previewStudent}
                       disabled={busy}
-                      onChange={(e) => void readPreview(e.target.value)}
+                      onChange={(e) => void (mode.final && mode.canApprove ? readPublished(e.target.value) : readPreview(e.target.value))}
                     >
                       <option value="">শিক্ষার্থী নির্বাচন করুন</option>
                       {component.rows.map((row) => (
@@ -422,6 +514,18 @@ export function BasicComponentMarks({
                       ))}
                     </select>
                   </label>
+                  {published ? (
+                    <div className="wizard-info">
+                      <h4>{published.student} — প্রকাশিত ফলাফল</h4>
+                      <p>{published.gpa.status === 'calculated' ? 'GPA: ' + published.gpa.gpa : published.gpa.status === 'failed' ? 'অনুত্তীর্ণ' : 'GPA প্রযোজ্য নয়'}</p>
+                      <table>
+                        <thead><tr><th>বিষয়</th><th>শতাংশ</th><th>গ্রেড</th><th>পয়েন্ট</th></tr></thead>
+                        <tbody>{published.subjects.map((s) => (
+                          <tr key={s.subjectId}><td>{s.subject}</td><td>{s.percent}%</td><td>{s.label}</td><td>{s.gradePoint ?? '—'}</td></tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                  ) : null}
                   {preview ? (
                     <p role="status" className="wizard-info">
                       {preview.status === 'graded'

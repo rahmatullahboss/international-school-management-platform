@@ -105,6 +105,13 @@ BEGIN
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(students) q(v)
   WHERE COALESCE(v->'gpa'->>'status','') NOT IN('calculated','failed','not-applicable'))
  THEN RETURN jsonb_build_object('ok',false,'reason','incomplete'); END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(subjects) q(v)
+  JOIN gradebook.grade_scale_level g ON g.tenant_id=ctx.tenant_id AND g.policy_version_id=selected
+   AND g.level_label=v->'grade'->>'label'
+  WHERE (v->'grade'->>'passing')::boolean=false AND g.passing)
+  AND NOT EXISTS(SELECT 1 FROM gradebook.grade_scale_level
+   WHERE tenant_id=ctx.tenant_id AND policy_version_id=selected AND NOT passing)
+ THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
  evidence:=jsonb_build_object('examId',p_exam,'examVersion',e.version,
   'policyId',selected,'sectionId',e.section_id,'periodId',e.reporting_period_id,
   'mode',mode_value,'subjects',subjects,'students',students);
@@ -222,6 +229,54 @@ BEGIN
  EXCEPTION WHEN unique_violation THEN RETURN jsonb_build_object('ok',false,'reason','conflict');
 END $publish$;
 REVOKE ALL ON FUNCTION academics.basic_exam_component_finalize(uuid,uuid,text,text)
+ FROM PUBLIC,app_runtime,app_production_runtime;
+
+-- Read only immutable released evidence, never recalculate from editable live marks.
+-- Approver scope only in this slice; student/guardian disclosure requires a
+-- separately reviewed identity-linked authorization and publication policy.
+CREATE FUNCTION academics.basic_exam_published_result_read(p_session uuid,p_exam uuid,p_student uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,platform,iam,academics,gradebook,pg_temp AS $read$
+DECLARE ctx record; result jsonb;
+BEGIN
+ SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
+ IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
+ IF ctx.assurance_level IS DISTINCT FROM 'aal2' OR NOT COALESCE(
+  (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
+ SELECT jsonb_build_object('ok',true,'snapshotPublished',true,'examId',p_exam,'studentId',p_student,
+  'exam',e.title,'section',sec.section_title,'student',x.student_name,'roll',x.roll,'studentNumber',x.student_number,
+  'policyId',rel.policy_version_id,'publishedAt',rel.approved_at,'gpa',st.gpa_evidence,
+  'subjects',COALESCE((
+    SELECT jsonb_agg(jsonb_build_object('subjectId',b.subject_id,'subject',cv.course_title,
+     'percent',z.calculated_percent,'label',z.displayed_grade,'gradePoint',z.grade_point,
+     'passing',m.passing,'componentPercentages',z.category_percentages,
+     'componentFailures',m.component_failures) ORDER BY b.exam_date,b.starts_at,b.subject_id)
+    FROM academics.basic_exam_result_subject m
+    JOIN academics.basic_exam_subject b ON b.tenant_id=m.tenant_id AND b.subject_id=m.subject_id AND b.exam_id=m.exam_id
+    JOIN academics.course_version cv USING(tenant_id,course_version_id)
+    JOIN gradebook.grade_calculation_snapshot z ON z.tenant_id=m.tenant_id AND z.snapshot_id=m.snapshot_id
+     AND z.student_profile_id=m.student_profile_id AND z.policy_version_id=rel.policy_version_id
+     AND z.section_id=e.section_id AND z.reporting_period_id=e.reporting_period_id
+    JOIN gradebook.grade_publication pub ON pub.tenant_id=z.tenant_id AND pub.snapshot_id=z.snapshot_id
+    WHERE m.tenant_id=st.tenant_id AND m.exam_id=st.exam_id AND m.student_profile_id=st.student_profile_id
+     AND pub.available_from<=statement_timestamp()
+     AND (pub.available_to IS NULL OR pub.available_to>=statement_timestamp())
+  ),'[]'::jsonb))
+ INTO result
+ FROM academics.basic_exam_result_student st
+ JOIN academics.basic_exam_result_release rel USING(tenant_id,exam_id)
+ JOIN academics.basic_exam e USING(tenant_id,exam_id)
+ JOIN academics.class_section sec USING(tenant_id,section_id)
+ JOIN academics.basic_exam_candidate x USING(tenant_id,exam_id,student_profile_id)
+ WHERE st.tenant_id=ctx.tenant_id AND sec.campus_id=ctx.campus_id AND st.exam_id=p_exam AND st.student_profile_id=p_student;
+ IF result IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+ IF jsonb_array_length(result->'subjects')=0 OR jsonb_array_length(result->'subjects')<>(
+  SELECT count(*) FROM academics.basic_exam_subject b WHERE b.tenant_id=ctx.tenant_id AND b.exam_id=p_exam)
+ THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;
+ RETURN result;
+END $read$;
+REVOKE ALL ON FUNCTION academics.basic_exam_published_result_read(uuid,uuid,uuid)
  FROM PUBLIC,app_runtime,app_production_runtime;
 
 INSERT INTO platform.schema_migration(migration_id,stream_id,description)

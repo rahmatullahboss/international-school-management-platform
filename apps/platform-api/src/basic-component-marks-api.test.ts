@@ -45,6 +45,9 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
       payload: { examId, expectedVersion: 3 },
     });
     expect(parseComponentMarksMutation(save)?.action).toBe('save');
+    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) })?.action).toBe('finalize');
+    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'x'.repeat(64) })).toBeUndefined();
+    expect(parseComponentMarksMutation({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64), tenantId: examId })).toBeUndefined();
   });
   it('rejects forged tenant, duplicate students, fabricated scores and malformed CAS versions', () => {
     const invalid: unknown[] = [
@@ -76,6 +79,9 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
   it('requires authenticated signed session for prepare/save/detail/preview', async () => {
     expect((await handleBasicCashCounter(post(prepare), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post(save), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(post({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) }), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=release-plan'), env))?.status).toBe(401);
+    expect((await handleBasicCashCounter(new Request(endpoint + '?examId=' + examId + '&view=published-result&studentId=' + studentId), env))?.status).toBe(401);
     expect(
       (
         await handleBasicCashCounter(

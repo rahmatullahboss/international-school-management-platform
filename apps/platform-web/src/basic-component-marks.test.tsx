@@ -31,6 +31,7 @@ const mode = (): ComponentExamMode => ({
   prepared,
   examVersion: 3,
   canApprove,
+  final,
 });
 function findButton(text: string) {
   return [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
@@ -115,6 +116,10 @@ beforeEach(() => {
           prepared = true;
           return Promise.resolve(Response.json({ ok: true, prepared: true }));
         }
+        if (data.action === 'finalize') {
+          final = true;
+          return Promise.resolve(Response.json({ ok: true, snapshotPublished: true }));
+        }
         if (data.action === 'save') {
           if (data.version !== version)
             return Promise.resolve(
@@ -147,6 +152,11 @@ beforeEach(() => {
         }
         throw Error('Unexpected action');
       }
+      if (url.searchParams.get('view') === 'release-plan')
+        return Promise.resolve(Response.json({ ok: true, evidenceHash: 'a'.repeat(64),
+          evidence: { students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }], subjects: [{ studentId, subjectId, grade: { passing: true } }] } }));
+      if (url.searchParams.get('view') === 'published-result')
+        return Promise.resolve(Response.json({ ok: true, snapshotPublished: true, student: 'পরীক্ষার্থী', gpa: { status: 'calculated', gpa: 5 }, subjects: [{ subjectId, subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true }] }));
       if (url.searchParams.has('studentId'))
         return Promise.resolve(
           Response.json({
@@ -245,6 +255,27 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(findButton('Component নম্বর সংরক্ষণ')?.disabled).toBe(true);
     expect(writes).toHaveLength(0);
+  });
+  it('requires checked evidence and explicit confirmation before publishing', async () => {
+    prepared = true;
+    await render();
+    expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeUndefined();
+    await click('ফল প্রকাশের প্রস্তুতি যাচাই');
+    expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeDefined();
+    vi.mocked(confirm).mockReturnValueOnce(false);
+    await click('চূড়ান্ত ফল প্রকাশ');
+    expect(writes).toHaveLength(0);
+    await click('চূড়ান্ত ফল প্রকাশ');
+    expect(writes[0]).toMatchObject({ action: 'finalize', examId, evidenceHash: 'a'.repeat(64) });
+    expect(host.textContent).toContain('চূড়ান্ত ফল প্রকাশ সফল');
+    expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeUndefined();
+    const subjectSelect = [...host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === subjectId));
+    if (!subjectSelect) throw Error('subject selector missing');
+    await select(subjectSelect, subjectId);
+    const studentSelect = [...host.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === studentId));
+    if (!studentSelect) throw Error('student selector missing');
+    await select(studentSelect, studentId);
+    expect(host.textContent).toContain('GPA: 5');
   });
   it('never offers prepare/save to role without permission or after final lock', async () => {
     prepared = true;

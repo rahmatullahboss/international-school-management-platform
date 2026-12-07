@@ -746,7 +746,7 @@ export function parseBasicStaffMutation(
 }
 export function parseComponentMarksMutation(
   value: unknown,
-): { action: 'prepare' | 'save'; payload: Record<string, unknown> } | undefined {
+): { action: 'prepare' | 'save' | 'finalize'; payload: Record<string, unknown> } | undefined {
   if (!record(value)) return undefined;
   const { action, ...payload } = value;
   const exact = (...keys: string[]) =>
@@ -755,6 +755,11 @@ export function parseComponentMarksMutation(
   if (!uuid(payload.examId)) return undefined;
   if (action === 'prepare') {
     if (!exact('examId', 'expectedVersion') || !version(payload.expectedVersion)) return undefined;
+    return { action, payload };
+  }
+  if (action === 'finalize') {
+    if (!exact('examId', 'evidenceHash') || typeof payload.evidenceHash !== 'string' ||
+      !/^[0-9a-f]{64}$/u.test(payload.evidenceHash)) return undefined;
     return { action, payload };
   }
   if (
@@ -1217,7 +1222,13 @@ export async function handleBasicCashCounter(
     const examId = url.searchParams.get('examId');
     const subjectId = url.searchParams.get('subjectId');
     const studentId = url.searchParams.get('studentId');
-    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'approval') {
+    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'release-plan') {
+      action = 'release-plan';
+      payload = { examId };
+    } else if (url.searchParams.size === 3 && uuid(examId) && uuid(studentId) && url.searchParams.get('view') === 'published-result') {
+      action = 'published-result';
+      payload = { examId, studentId };
+    } else if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'approval') {
       action = 'approval-preview';
       payload = { examId };
     } else if (url.searchParams.size === 1 && uuid(examId)) {
