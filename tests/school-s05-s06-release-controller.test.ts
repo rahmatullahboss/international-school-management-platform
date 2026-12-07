@@ -54,6 +54,38 @@ beforeAll(() => {
     ].join('\n') + '\n';
   writeFileSync(executable, mock, 'utf8');
   chmodSync(executable, 0o700);
+  const dockerMock = path.join(fakeBin, 'docker');
+  const dockerProgram =
+    [
+      '#!/usr/bin/env node',
+      "const fs=require('node:fs');",
+      'const args=process.argv.slice(2);',
+      "if(args[0]!=='inspect' || args[1]!=='--format')process.exit(8);",
+      'const name=args.at(-1);',
+      'const root=process.env.SCHOOL_V1_PG_ROOT;',
+      'const sandbox=process.env.TMPDIR;',
+      "const variant=process.env.FAKE_DOCKER_VARIANT||'safe';",
+      'const result={',
+      "  Name:'/'+name, State:{Running:variant!=='stopped'},",
+      "  Config:{Image:variant.startsWith('pg17')?'postgres:17':'postgres:18'},",
+      "  HostConfig:{NetworkMode:variant==='bridge'?'bridge':'none',",
+      "    AutoRemove:variant!=='no-autoremove',Tmpfs:{'/var/lib/postgresql':''},",
+      "    Privileged:variant==='privileged',PidMode:'',IpcMode:'',",
+      "    PortBindings:variant==='ports'?{'5432/tcp':[{}]}:{},",
+      "    Mounts:[{Type:'bind',Source:root,Target:root,ReadOnly:true},",
+      "      {Type:'bind',Source:sandbox,Target:sandbox,ReadOnly:false}]},",
+      '  Mounts:[',
+      "    {Type:'bind',Source:root,Destination:root,RW:false},",
+      "    {Type:'bind',Source:sandbox,Destination:sandbox,RW:true},",
+      '  ],',
+      '};',
+      "if(variant==='extra-mount')result.Mounts.push({Type:'bind',Source:'/host/postgres',Destination:'/var/run/postgresql',RW:true});",
+      "if(variant.startsWith('pg17'))result.Mounts.push({Type:'volume',Name:variant==='pg17-named'?'persistent-data':'a'.repeat(64),Driver:'local',Destination:'/var/lib/postgresql/data',RW:true});",
+      "if(variant==='wrong-name')result.Name='/different-container';",
+      'console.log(JSON.stringify(result));',
+    ].join('\n') + '\n';
+  writeFileSync(dockerMock, dockerProgram, 'utf8');
+  chmodSync(dockerMock, 0o700);
 });
 afterAll(() => rmSync(fakeBin, { recursive: true, force: true }));
 
@@ -261,6 +293,75 @@ describe('S05-S06 source-pinned production release controller', () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain('pinned School project');
     expect(result.calls).toHaveLength(0);
+  });
+
+  it('accepts only an actually constrained Docker fixture for offline target verification', () => {
+    const target = {
+      SCHOOL_PRODUCTION_DATABASE_URL: 'postgres',
+      SCHOOL_REVIEWED_RELEASE_RUNNER_QA: '1',
+      SCHOOL_V1_PG_CONTAINER: 'school-v1-pg18-testfixture123',
+      SCHOOL_V1_PG_ROOT: path.resolve(root),
+      TMPDIR: fakeBin,
+    };
+    const accepted = run(['--verify-target'], 'healthy', target);
+    expect(accepted.status).toBe(0);
+    const parsed = JSON.parse(accepted.stdout) as {
+      targetType: string;
+      tls: string;
+      releaseAuthorized: boolean;
+    };
+    expect(parsed).toMatchObject({
+      targetType: 'isolated-fixture',
+      tls: 'local-isolation',
+      releaseAuthorized: false,
+    });
+    expect(accepted.calls).toEqual([]);
+    // Official PostgreSQL 17 allocates a unique anonymous /data volume and
+    // Docker --rm deletes it. That is not a named/persistent host volume.
+    const pg17 = run(['--verify-target'], 'healthy', {
+      ...target,
+      FAKE_DOCKER_VARIANT: 'pg17-anonymous',
+    });
+    expect(pg17.status).toBe(0);
+    expect(pg17.calls).toEqual([]);
+    for (const variant of [
+      'pg17-named',
+      'no-autoremove',
+      'bridge',
+      'ports',
+      'privileged',
+      'extra-mount',
+      'wrong-name',
+      'stopped',
+    ]) {
+      const blocked = run(['--verify-target'], 'healthy', {
+        ...target,
+        FAKE_DOCKER_VARIANT: variant,
+      });
+      expect(blocked.status).not.toBe(0);
+      expect(blocked.calls).toEqual([]);
+      expect(blocked.stderr).toContain('network-isolated');
+    }
+  });
+
+  it('does not trust a QA flag or fake container name without matching identity', () => {
+    const target = {
+      SCHOOL_PRODUCTION_DATABASE_URL: 'postgres',
+      SCHOOL_REVIEWED_RELEASE_RUNNER_QA: '1',
+      SCHOOL_V1_PG_CONTAINER: 'school-v1-pg18-testfixture123',
+      SCHOOL_V1_PG_ROOT: path.resolve(root),
+      TMPDIR: fakeBin,
+    };
+    for (const change of [
+      { SCHOOL_V1_PG_CONTAINER: 'other-container' },
+      { SCHOOL_V1_PG_ROOT: '/tmp/wrong-source' },
+      { TMPDIR: '/invalid/external' },
+    ]) {
+      const r = run(['--verify-target'], 'healthy', { ...target, ...change });
+      expect(r.status).not.toBe(0);
+      expect(r.calls).toHaveLength(0);
+      expect(r.stderr).toContain('identity could not be verified');
+    }
   });
 
   it('refuses unreviewed apply without launching any PostgreSQL command', () => {

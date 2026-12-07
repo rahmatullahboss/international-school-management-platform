@@ -99,17 +99,108 @@ function verifySources() {
 }
 function assertProductionWriteTarget(manifest) {
   const database = process.env.SCHOOL_PRODUCTION_DATABASE_URL ?? process.env.DATABASE_URL;
-  // This exception can only exercise the disposable Docker fixture provided by
-  // verify-basic-v1-local-postgres.sh (network none, no exposed port).
-  if (
-    process.env.SCHOOL_REVIEWED_RELEASE_RUNNER_QA === '1' &&
-    /^[a-z0-9-]{10,80}$/.test(process.env.SCHOOL_V1_PG_CONTAINER ?? '') &&
-    database === 'postgres' &&
-    !process.env.PGHOST &&
-    !process.env.PGHOSTADDR &&
-    !process.env.PGPORT
-  ) {
-    return;
+  // The synthetic exception is valid only for the actual transient Docker
+  // fixture. A flag + plausible container name is NOT proof of isolation.
+  if (process.env.SCHOOL_REVIEWED_RELEASE_RUNNER_QA === '1' && database === 'postgres') {
+    const fixture = process.env.SCHOOL_V1_PG_CONTAINER ?? '';
+    const sandbox = process.env.TMPDIR ?? '';
+    const namedFixture = /^school-v1-pg18-[a-z0-9]+$/.test(fixture);
+    const correctRoot =
+      Boolean(process.env.SCHOOL_V1_PG_ROOT) &&
+      path.resolve(process.env.SCHOOL_V1_PG_ROOT) === path.resolve(root);
+    const sandboxPath = path.isAbsolute(sandbox) && sandbox.startsWith('/tmp/');
+    if (!namedFixture || !correctRoot || !sandboxPath) {
+      throw Error('Isolated PostgreSQL fixture identity could not be verified.');
+    }
+    // No connection is made here; inspect the actual Docker runtime metadata.
+    const inspection = spawnSync('docker', ['inspect', '--format', '{{json .}}', fixture], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 7000,
+      maxBuffer: 256 * 1024,
+    });
+    if (inspection.status !== 0) {
+      throw Error('Isolated PostgreSQL Docker fixture could not be inspected.');
+    }
+    let container;
+    try {
+      container = JSON.parse(inspection.stdout.trim());
+    } catch {
+      throw Error('Isolated PostgreSQL Docker inspection was invalid.');
+    }
+    const expectedMounts = [
+      { source: path.resolve(root), destination: path.resolve(root), readOnly: true },
+      { source: sandbox, destination: sandbox, readOnly: false },
+    ];
+    if (process.env.SCHOOL_V1_PG_HTTP_SOCKET) {
+      expectedMounts.push({
+        source: path.join(sandbox, 'http-socket'),
+        destination: '/var/run/postgresql',
+        readOnly: false,
+      });
+    }
+    const configuredMounts = container.HostConfig?.Mounts;
+    const explicitMountsMatched =
+      Array.isArray(configuredMounts) &&
+      configuredMounts.length === expectedMounts.length &&
+      expectedMounts.every((expected) =>
+        configuredMounts.some(
+          (mount) =>
+            mount.Type === 'bind' &&
+            mount.Source === expected.source &&
+            mount.Target === expected.destination &&
+            Boolean(mount.ReadOnly) === expected.readOnly,
+        ),
+      );
+    // The official postgres:17 image declares /var/lib/postgresql/data as a
+    // VOLUME, creating a unique anonymous, auto-removed Docker volume even
+    // with --tmpfs /var/lib/postgresql. Never admit a named or host bind volume.
+    const observedMounts = container.Mounts;
+    const approvedBinds =
+      Array.isArray(observedMounts) &&
+      expectedMounts.every((expected) =>
+        observedMounts.some(
+          (mount) =>
+            mount.Type === 'bind' &&
+            mount.Source === expected.source &&
+            mount.Destination === expected.destination &&
+            mount.RW === !expected.readOnly,
+        ),
+      );
+    const anonymousPg17Volume =
+      Array.isArray(observedMounts) &&
+      observedMounts.filter((mount) => mount.Type !== 'bind').length === 1 &&
+      observedMounts.some(
+        (mount) =>
+          mount.Type === 'volume' &&
+          /^postgres:17(-alpine)?$/.test(container.Config?.Image ?? '') &&
+          mount.Destination === '/var/lib/postgresql/data' &&
+          mount.Driver === 'local' &&
+          /^[a-f0-9]{64}$/.test(mount.Name ?? '') &&
+          mount.RW === true,
+      );
+    const allMountsMatched =
+      explicitMountsMatched &&
+      approvedBinds &&
+      Array.isArray(observedMounts) &&
+      observedMounts.length === expectedMounts.length + (anonymousPg17Volume ? 1 : 0);
+    const runtimeSafe =
+      container.Name === '/' + fixture &&
+      container.State?.Running === true &&
+      /^postgres:(17|18)(-alpine)?$/.test(container.Config?.Image ?? '') &&
+      container.HostConfig?.NetworkMode === 'none' &&
+      container.HostConfig?.AutoRemove === true &&
+      container.HostConfig?.Privileged === false &&
+      container.HostConfig?.PidMode !== 'host' &&
+      container.HostConfig?.IpcMode !== 'host' &&
+      Object.hasOwn(container.HostConfig?.Tmpfs ?? {}, '/var/lib/postgresql') &&
+      (container.HostConfig?.Binds ?? []).length === 0 &&
+      (container.HostConfig?.VolumesFrom ?? []).length === 0 &&
+      Object.keys(container.HostConfig?.PortBindings ?? {}).length === 0;
+    if (!runtimeSafe || !allMountsMatched) {
+      throw Error('PostgreSQL fixture is not a network-isolated, constrained Docker container.');
+    }
+    return 'isolated-fixture';
   }
   // The reviewed URI must be the only destination. libpq ambient overrides
   // must not silently redirect SQL to a different server or login.
@@ -166,6 +257,7 @@ function assertProductionWriteTarget(manifest) {
   if (!url.password && !process.env.PGPASSWORD) {
     throw Error('Production database credentials are missing.');
   }
+  return 'school-production-project';
 }
 function psql(query, file = false) {
   const db = process.env.SCHOOL_PRODUCTION_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -339,14 +431,15 @@ function run() {
     return;
   }
   if (mode === '--verify-target') {
-    assertProductionWriteTarget(manifest);
+    const targetType = assertProductionWriteTarget(manifest);
     console.log(
       JSON.stringify(
         {
           mode: 'offline-target-identity-validated',
           projectRef: manifest.productionProjectRef,
           database: 'postgres',
-          tls: 'verify-full',
+          tls: targetType === 'isolated-fixture' ? 'local-isolation' : 'verify-full',
+          targetType,
           liveConnectionVerified: false,
           releaseAuthorized: false,
         },
