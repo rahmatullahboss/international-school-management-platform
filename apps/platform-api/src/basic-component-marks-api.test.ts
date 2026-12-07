@@ -58,6 +58,18 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
       releaseHash: 'a'.repeat(64),
     };
     expect(parseComponentMarksMutation(correction)?.action).toBe('correct-request');
+    expect(
+      parseComponentMarksMutation({ ...correction, expectedSourceHash: 'b'.repeat(64) })?.payload,
+    ).toMatchObject({
+      expectedSourceHash: 'b'.repeat(64), releaseHash: 'a'.repeat(64),
+    });
+    for (const badSource of [
+      { ...correction, expectedSourceHash: 'invalid' },
+      { ...correction, expectedSourceHash: null },
+      { ...correction, expectedSourceHash: 'A'.repeat(64) },
+      { ...correction, expectedSourceHash: 'b'.repeat(64), extra: true },
+    ])
+      expect(parseComponentMarksMutation(badSource)).toBeUndefined();
     const decision = {
       action: 'correct-decide',
       examId,

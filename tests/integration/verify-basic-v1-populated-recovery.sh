@@ -51,6 +51,9 @@ restore_once(){
       expected_basic_receipts=37
       if [[ "${SCHOOL_S05_PROVENANCE_CANDIDATE:-0}" == 1 ]]; then
        expected_basic_receipts=38
+        if [[ "${SCHOOL_S05_REPEAT_CANDIDATE:-0}" == 1 ]]; then
+         expected_basic_receipts=39
+        fi
       fi
      fi
    fi
@@ -71,7 +74,8 @@ DO $contract$ BEGIN
    IF current_setting('school.expected_basic_receipts')::int>=35 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-35') THEN RAISE EXCEPTION 'BASIC-35 correction decision receipt missing'; END IF;
    IF current_setting('school.expected_basic_receipts')::int>=36 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-36') THEN RAISE EXCEPTION 'BASIC-36 family published reports receipt missing'; END IF;
    IF current_setting('school.expected_basic_receipts')::int>=37 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-37A') THEN RAISE EXCEPTION 'BASIC-37A effective correction source receipt missing'; END IF;
-   IF current_setting('school.expected_basic_receipts')::int=38 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-37B') THEN RAISE EXCEPTION 'BASIC-37B correction source provenance receipt missing'; END IF;
+   IF current_setting('school.expected_basic_receipts')::int>=38 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-37B') THEN RAISE EXCEPTION 'BASIC-37B correction source provenance receipt missing'; END IF;
+   IF current_setting('school.expected_basic_receipts')::int=39 AND NOT EXISTS(SELECT 1 FROM platform.schema_migration WHERE stream_id='BASIC-37C') THEN RAISE EXCEPTION 'BASIC-37C atomic repeat correction receipt missing'; END IF;
   IF (SELECT count(*) FROM integration_core.basic_private_image)<>2 OR (SELECT count(*) FROM academics.basic_exam_candidate x JOIN academics.basic_exam e USING(tenant_id,exam_id) WHERE e.tenant_id='95000000-0000-4000-8000-000000000001' AND e.title='বার্ষিক পরীক্ষা')<>3 OR (SELECT count(*) FROM academics.basic_exam_question WHERE finalized_by IS NOT NULL)<>1 THEN RAISE EXCEPTION 'Populated print/photo recovery'; END IF;
  IF (SELECT count(*) FROM attendance.attendance_amendment)<>1 THEN RAISE EXCEPTION 'Attendance correction recovery'; END IF;
  IF has_table_privilege('app_production_runtime','integration_core.basic_private_image','SELECT') OR has_table_privilege('app_production_runtime','academics.basic_exam_question','SELECT') THEN RAISE EXCEPTION 'Private ACL recovery'; END IF;
