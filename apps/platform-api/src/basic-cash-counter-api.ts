@@ -823,12 +823,15 @@ export function parseComponentMarksMutation(
     return {action,payload};
   }
   if (action === 'correct-request') {
-    if (!exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash')
+    if (!(exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash') ||
+      exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash','expectedSourceHash'))
       || !uuid(payload.subjectId) || !uuid(payload.studentId)
       || typeof payload.code !== 'string' || !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(payload.code)
       || typeof payload.reason !== 'string'
       || payload.reason.trim().length < 8 || payload.reason.trim().length > 500
       || typeof payload.releaseHash !== 'string' || !/^[0-9a-f]{64}$/u.test(payload.releaseHash)
+      || (payload.expectedSourceHash !== undefined &&
+        (typeof payload.expectedSourceHash !== 'string' || !/^[0-9a-f]{64}$/u.test(payload.expectedSourceHash)))
       || !version(payload.expectedVersion) || Number(payload.expectedVersion) < 1
       || !((payload.state === 'absent' && payload.score === null) ||
         (payload.state === 'scored' && typeof payload.score === 'number' &&

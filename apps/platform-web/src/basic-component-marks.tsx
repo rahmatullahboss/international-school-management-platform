@@ -44,7 +44,8 @@ type ComponentRead = {
 };
 type CorrectionSource = {
   ok: true; examId: string; subjectId: string; studentId: string; code: string;
-  releaseHash: string; expectedVersion: number; state: 'scored' | 'late' | 'missing';
+  releaseHash: string; expectedVersion: number; sourceRevision?: number; expectedSourceHash?: string;
+  state: 'scored' | 'late' | 'missing';
   score: number | null; maxMarks: number;
 };
 type PreviewRead = {
@@ -375,13 +376,16 @@ export function BasicComponentMarks({
         || source.studentId !== studentId || source.code !== component.code
         || !/^[0-9a-f]{64}$/u.test(source.releaseHash)
         || !Number.isSafeInteger(source.expectedVersion) || source.expectedVersion < 1
-        || typeof source.maxMarks !== 'number' || source.maxMarks <= 0)
+        || typeof source.maxMarks !== 'number' || source.maxMarks <= 0
+        || (source.sourceRevision !== undefined &&
+          (!Number.isSafeInteger(source.sourceRevision) || source.sourceRevision < 0 ||
+            !/^[0-9a-f]{64}$/u.test(source.expectedSourceHash ?? ''))))
         throw Error('সংশোধনের মূল রেকর্ড পাওয়া যায়নি।');
       setCorrectionSource(source);
       setCorrectionScore(source.score === null ? '' : String(source.score));
       setCorrectionAbsent(source.state === 'missing');
     } catch {
-      setMessage('প্রকাশিত নম্বরের মূল রেকর্ড পাওয়া যায়নি, অথবা ফল ইতিমধ্যে সংশোধিত।');
+      setMessage('সংশোধনের জন্য সর্বশেষ প্রকাশিত নম্বরের রেকর্ড পাওয়া যায়নি।');
     } finally {
       setBusy(false);
     }
@@ -403,6 +407,8 @@ export function BasicComponentMarks({
       score: correctionAbsent ? null : Number(score),
       reason, expectedVersion: correctionSource.expectedVersion,
       releaseHash: correctionSource.releaseHash,
+      ...(correctionSource.expectedSourceHash
+        ? { expectedSourceHash: correctionSource.expectedSourceHash } : {}),
     }));
   }
   function prepare() {
@@ -706,7 +712,7 @@ export function BasicComponentMarks({
                       </label>
                       {correctionSource ? (
                         <>
-                          <p>মূল নম্বর: {correctionSource.state === 'missing' ? 'অনুপস্থিত' :
+                          <p>সর্বশেষ প্রকাশিত নম্বর (সংস্করণ {correctionSource.sourceRevision ?? 0}): {correctionSource.state === 'missing' ? 'অনুপস্থিত' :
                             (correctionSource.score ?? '—')} / {correctionSource.maxMarks}</p>
                           <label>
                             নতুন নম্বর
