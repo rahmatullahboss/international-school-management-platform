@@ -26,8 +26,7 @@ const CODE = /^[A-Z0-9][A-Z0-9._-]{0,19}$/u;
 export function summarizeBoardingCapacity(
   rooms: readonly BoardingRoomDraft[],
 ): BoardingCapacitySummary {
-  if (rooms.length > 50)
-    throw Error('একবারে সর্বোচ্চ ৫০টি কক্ষের পরিকল্পনা দেখুন।');
+  if (rooms.length > 50) throw Error('একবারে সর্বোচ্চ ৫০টি কক্ষের পরিকল্পনা দেখুন।');
   const codes = new Set<string>();
   const result = {
     rooms: rooms.length,
