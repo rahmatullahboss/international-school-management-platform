@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "program": "international-school-platform-v1",
+  "family": "S05-BASIC-29-37C-THEN-S06-01-02",
+  "baseAppliedId": "202612060003_BASIC-28_school_grading_policies",
+  "baseSignedRuntimeFunctions": 54,
+  "notes": "Source digest pinned. Release is not authorized by this manifest; all applicable preflight and real Owner acceptance still apply.",
+  "migrations": [
+    {
+      "order": 1,
+      "stream": "BASIC-29",
+      "id": "202612060004_BASIC-29_exam_policy_binding",
+      "path": "infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql",
+      "sha256": "46213127644e60316819b374ebcfedca8a7949d9f12c98e4b8ea2f7720f828e6",
+      "signedRuntimeCountAfter": 55
+    },
+    {
+      "order": 2,
+      "stream": "BASIC-30",
+      "id": "202612060005_BASIC-30_component_grade_preview",
+      "path": "infra/database/post-integration-migrations/202612060005_BASIC-30_component_grade_preview.sql",
+      "sha256": "3daa74007fa687ea6ddfd69914252dcba95477720eaaaec0aea1d20997776f22",
+      "signedRuntimeCountAfter": 55
+    },
+    {
+      "order": 3,
+      "stream": "BASIC-31",
+      "id": "202612060006_BASIC-31_component_marks_commands",
+      "path": "infra/database/post-integration-migrations/202612060006_BASIC-31_component_marks_commands.sql",
+      "sha256": "5e346bb7d23e1d6fcc6b903f2e22417aab53aaefd9e59361dbfff636d8bfecc7",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 4,
+      "stream": "BASIC-32",
+      "id": "202612060007_BASIC-32_frozen_gpa_preview",
+      "path": "infra/database/post-integration-migrations/202612060007_BASIC-32_frozen_gpa_preview.sql",
+      "sha256": "7005bbda0dbde82307beb081ea619520b971d94b70f1a0b33da8a243965893cf",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 5,
+      "stream": "BASIC-33",
+      "id": "202612060008_BASIC-33_atomic_component_publication",
+      "path": "infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql",
+      "sha256": "dbabe19bbe37909730d8bf610047dcc2800139349369a6588b10367ba760f051",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 6,
+      "stream": "BASIC-34",
+      "id": "202612070001_BASIC-34_component_correction_request",
+      "path": "infra/database/post-integration-migrations/202612070001_BASIC-34_component_correction_request.sql",
+      "sha256": "e3a8cb57d12aaf22f01ac8333edf1af547738213541d0b07a82353011a6a397c",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 7,
+      "stream": "BASIC-35",
+      "id": "202612070002_BASIC-35_component_correction_decision",
+      "path": "infra/database/post-integration-migrations/202612070002_BASIC-35_component_correction_decision.sql",
+      "sha256": "795e3c02ec6e74b11a78b7bc2c42abee581bc14e1543a0d7f1eca0a8dc3172e7",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 8,
+      "stream": "BASIC-36",
+      "id": "202612070003_BASIC-36_family_published_exam_reports",
+      "path": "infra/database/post-integration-migrations/202612070003_BASIC-36_family_published_exam_reports.sql",
+      "sha256": "11895b0f3149a7f1e40dfbe35f1932c1ce0c405d6b46f1c37d2a3f7c83cc127f",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 9,
+      "stream": "BASIC-37A",
+      "id": "202612070004_BASIC-37A_effective_correction_source",
+      "path": "infra/database/post-integration-migrations/202612070004_BASIC-37A_effective_correction_source.sql",
+      "sha256": "3b09a08d3ecfedccbdef54a17877c66a2c913e798144fe64426b6103c1a54d6a",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 10,
+      "stream": "BASIC-37B",
+      "id": "202612070005_BASIC-37B_correction_source_provenance",
+      "path": "infra/database/post-integration-migrations/202612070005_BASIC-37B_correction_source_provenance.sql",
+      "sha256": "0c33910489235470f30e72f8aa8254feabd5895f4c54f9cafefbd8ccdbb3baa7",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 11,
+      "stream": "BASIC-37C",
+      "id": "202612070006_BASIC-37C_atomic_repeat_correction",
+      "path": "infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql",
+      "sha256": "ee4b8e39f686a4ebdb6036699b016b3e339d996b0a4601ba4941f8f07f1ea388",
+      "signedRuntimeCountAfter": 56
+    },
+    {
+      "order": 12,
+      "stream": "S06-01",
+      "id": "202612070001_S06-01_school_instructional_calendar",
+      "path": "infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql",
+      "sha256": "90eae68c0e7af519a673a1b28f3e28b094238e6117c72f422aa2233c345bc5c5",
+      "signedRuntimeCountAfter": 57
+    },
+    {
+      "order": 13,
+      "stream": "S06-02",
+      "id": "202612070002_S06-02_calendar_amendments",
+      "path": "infra/database/post-integration-migrations/202612070002_S06-02_calendar_amendments.sql",
+      "sha256": "d2fe7ed4002568802407fd9cebf1ba09c52bf254ee347f43b232a1b3f477f816",
+      "signedRuntimeCountAfter": 58
+    }
+  ]
+}

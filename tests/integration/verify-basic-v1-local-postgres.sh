@@ -237,6 +237,32 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subject-guards.sql
                   fi
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060003_BASIC-28_school_grading_policies.sql
+                  # Dedicated source-pinned migration controller rehearsal, disposable Docker only.
+                  # The Docker container has --network none, no published port, no persistent DB volume.
+                  if [[ "${SCHOOL_REVIEWED_RELEASE_RUNNER_QA:-0}" == 1 ]]; then
+                    if [[ "${SCHOOL_NATIVE_AUTH:-0}" != 1 ||
+                          -n "${DATABASE_URL:-}" || -n "${SCHOOL_PRODUCTION_DATABASE_URL:-}" ]]; then
+                      echo 'Reviewed migration runner QA requires isolated native AUTH and no external database URL' >&2
+                      exit 2
+                    fi
+                    baseline_receipts="$(psql -X -Atqc 'SELECT count(*) FROM platform.schema_migration')"
+                    # Resume safety: emulate a previously committed BASIC-29..31 release.
+                    if [[ "${SCHOOL_REVIEWED_RELEASE_RESUME_QA:-0}" == 1 ]]; then
+                      for replay_sql in \
+                        infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql \
+                        infra/database/post-integration-migrations/202612060005_BASIC-30_component_grade_preview.sql \
+                        infra/database/post-integration-migrations/202612060006_BASIC-31_component_marks_commands.sql; do
+                        psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$replay_sql" >/dev/null
+                      done
+                      echo 'Isolated partial migration fixture BASIC-29..31 committed'
+                    fi
+                    export SCHOOL_PRODUCTION_DATABASE_URL=postgres SCHOOL_RELEASE_DB_WRITE=AUTHORIZED
+                    node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
+                    node scripts/release-school-s05-s06.mjs --apply "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
+                    node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
+                    echo 'S05→S06 reviewed release controller isolated 13/13 migration rehearsal PASS'
+                    exit 0
+                  fi
                   if [[ "${SCHOOL_S05_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
                     verify_s05_admission_phase BLOCKED_S05_NOT_APPLIED
                   fi
