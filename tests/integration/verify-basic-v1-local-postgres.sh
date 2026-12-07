@@ -200,6 +200,36 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
                   fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql
+                  if [[ "${SCHOOL_S05_BINDING_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-exam-grading-policy.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060005_BASIC-30_component_grade_preview.sql
+                  if [[ "${SCHOOL_S05_COMPONENT_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-grade-preview.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060006_BASIC-31_component_marks_commands.sql
+                  if [[ "${SCHOOL_S05_WRITER_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-marks-writer.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060007_BASIC-32_frozen_gpa_preview.sql
+                  if [[ "${SCHOOL_S05_GPA_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-frozen-gpa-preview.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql
+                  if [[ "${SCHOOL_S05_PUBLICATION_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-publication.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_BASIC-34_component_correction_request.sql
+                  if [[ "${SCHOOL_S05_CORRECTION_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-request.sql
+                  fi
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070002_BASIC-35_component_correction_decision.sql
+                  if [[ "${SCHOOL_S05_RELEASE_E2E_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-release-e2e.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-accepted.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-decision.sql
+                  fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
