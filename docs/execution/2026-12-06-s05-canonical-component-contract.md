@@ -93,6 +93,10 @@ The approver-only pending review queue now has signed SQL E2E checks for teacher
 
 The same signed command's `correction-review` action now requires approver permission plus AAL2 and a released exam. It reads at most the newest 50 pending canonical `grade_change_request` entries joined to the original immutable published component input; only student name, subject/component, original and proposed marks, and reason are returned. It excludes requester account, raw audit identity and unpublished/cross-tenant evidence. The GET route `?examId=...&view=corrections` rejects unauthenticated callers. A Bengali read-only table is shown to approvers; **there is no approve/reject button** and no result/GPA change. Auth/role UI tests are authored but not run. Approved revised-result publication remains a separately gated change.
 
+## Component failed-subject grade integrity (BASIC-30/33)
+
+When a mandatory component is below minimum but the weighted total reaches a passing band, subject preview now selects the configured nonpassing grade band and its exact point before GPA aggregation. Finalization no longer silently rewrites only the letter grade; it rejects any mismatched evidence. Weighted percent remains visible for audit. Added existing synthetic failure-case F/0 assertion. Source-only; native PostgreSQL execution remains required.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

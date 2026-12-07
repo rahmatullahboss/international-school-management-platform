@@ -169,7 +169,8 @@ BEGIN
  AND student_profile_id=student_score;
  result:=academics.basic_exam_subject_grade_preview(tenant,exam_value,subject_value,student_score);
  IF result->>'status'<>'graded' OR result->>'passing'<>'false'
- OR result->>'gradePoint' IS NOT NULL OR result->'componentFailures'->>0<>'MCQ'
+ OR result->>'label'<>'F' OR (result->>'gradePoint')::numeric<>0
+ OR result->'componentFailures'->>0<>'MCQ'
  THEN RAISE EXCEPTION 'per-component independent pass threshold bypassed %',result; END IF;
  UPDATE gradebook.assessment_result SET raw_score=26
  WHERE tenant_id=tenant AND assessment_id=mcq_assessment

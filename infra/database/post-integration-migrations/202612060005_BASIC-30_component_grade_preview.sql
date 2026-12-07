@@ -226,10 +226,19 @@ BEGIN
   AND g.minimum_percent<=percent ORDER BY g.minimum_percent DESC LIMIT 1;
  IF band.scale_level_id IS NULL THEN RETURN jsonb_build_object('status','invalid-policy'); END IF;
  pass:=band.passing AND cardinality(failed_codes)=0;
+ -- A high total percent cannot show A+/A/B while a required component fails.
+ IF NOT pass AND band.passing THEN
+  SELECT failing.* INTO band FROM gradebook.grade_scale_level failing
+  WHERE failing.tenant_id=p_tenant AND failing.policy_version_id=chosen_policy
+   AND NOT failing.passing
+  ORDER BY failing.minimum_percent ASC,failing.scale_level_id LIMIT 1;
+  IF band.scale_level_id IS NULL THEN
+   RETURN jsonb_build_object('status','invalid-policy'); END IF;
+ END IF;
  RETURN jsonb_build_object('status','graded',
   'policyId',chosen_policy,'subjectId',p_subject,'studentId',p_student,
   'percent',percent,'label',band.level_label,'passing',pass,
-  'gradePoint',CASE WHEN pass THEN band.grade_point ELSE NULL END,
+  'gradePoint',band.grade_point,
   'componentFailures',to_jsonb(failed_codes),
   'componentPercentages',percentages,'inputEvidence',evidence,
   'mode',config->>'mode');

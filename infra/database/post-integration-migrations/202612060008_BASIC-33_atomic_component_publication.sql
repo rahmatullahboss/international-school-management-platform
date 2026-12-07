@@ -186,15 +186,13 @@ BEGIN
  FOR entry IN SELECT value FROM jsonb_array_elements(evidence->'subjects') LOOP
   grade:=entry->'grade'; subject_value:=(entry->>'subjectId')::uuid; student_value:=(entry->>'studentId')::uuid;
   label_value:=grade->>'label';
-  -- Independent component failure must never publish a passing letter grade.
-  IF NOT (grade->>'passing')::boolean AND EXISTS(SELECT 1 FROM gradebook.grade_scale_level
-    WHERE tenant_id=ctx.tenant_id AND policy_version_id=selected AND level_label=label_value AND passing)
-  THEN
-   SELECT level_label INTO label_value FROM gradebook.grade_scale_level
-    WHERE tenant_id=ctx.tenant_id AND policy_version_id=selected AND NOT passing
-    ORDER BY minimum_percent ASC,scale_level_id LIMIT 1;
-   IF label_value IS NULL THEN RAISE EXCEPTION 'policy lacks failing grade label'; END IF;
-  END IF;
+  -- Snapshot label/point must already match the independently reviewed
+  -- preview. Never silently replace only the grade label at publication.
+  IF NOT (grade->>'passing')::boolean AND EXISTS(
+   SELECT 1 FROM gradebook.grade_scale_level g
+   WHERE g.tenant_id=ctx.tenant_id AND g.policy_version_id=selected
+    AND g.level_label=label_value AND g.passing)
+  THEN RAISE EXCEPTION 'component grade publication mismatch'; END IF;
   INSERT INTO gradebook.grade_calculation_snapshot(tenant_id,section_id,reporting_period_id,student_profile_id,
    policy_version_id,category_percentages,calculated_percent,displayed_grade,grade_point,formula,calculated_at)
   VALUES(ctx.tenant_id,e.section_id,e.reporting_period_id,student_value,selected,grade->'componentPercentages',
