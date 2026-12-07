@@ -84,6 +84,42 @@ describe('Basic fee demands HTTP boundary', () => {
       expect(parseFeeDemandMutation(invalid)).toBeUndefined();
   });
 
+  it('rejects coerced frequencies, non-Gregorian dates and reversed fee periods', () => {
+    const schedule = {
+      action: 'fee-schedule',
+      feeItemId: id,
+      sectionId: id,
+      frequency: 'monthly',
+      startsOn: '2028-02-29',
+      endsOn: '2028-02-29',
+      dueDays: 0,
+    };
+    expect(parseFeeDemandMutation(schedule)).toBeDefined();
+    expect(parseFeeDemandMutation({ ...schedule, endsOn: null })).toBeDefined();
+    for (const invalid of [
+      { ...schedule, frequency: ['monthly'] },
+      { ...schedule, frequency: { value: 'monthly' } },
+      { ...schedule, startsOn: '2027-02-29' },
+      { ...schedule, endsOn: '2028-02-30' },
+      { ...schedule, endsOn: '2028-02-28' },
+      { ...schedule, startsOn: '0000-01-01' },
+      { ...generate, month: '0000-01' },
+    ])
+      expect(parseFeeDemandMutation(invalid)).toBeUndefined();
+    const opening = {
+      action: 'fee-opening',
+      scheduleId: id,
+      studentId: id,
+      month: '2026-12',
+      originalDueDate: '2026-12-01',
+      reference: 'Reviewed row 01',
+      amountMinor: '25000',
+    };
+    expect(parseFeeDemandMutation(opening)).toBeDefined();
+    for (const originalDueDate of ['2026-11-30', '2026-12-32', '0000-12-01'])
+      expect(parseFeeDemandMutation({ ...opening, originalDueDate })).toBeUndefined();
+  });
+
   it('reuses production authentication, strict origin and database binding requirements', async () => {
     expect((await handleBasicCashCounter(new Request(url), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post(generate), env))?.status).toBe(401);

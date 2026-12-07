@@ -93,7 +93,14 @@ export function parseFeeDemandMutation(
     keys.length === fields.length && fields.every((k) => Object.hasOwn(payload, k));
   const text = (v: unknown, max: number) =>
     typeof v === 'string' && v.trim().length > 0 && v.length <= max;
-  const date = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(v);
+  const date = (v: unknown): v is string => {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(v) || v.startsWith('0000-'))
+      return false;
+    const parsed = new Date(v + 'T00:00:00Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === v;
+  };
+  const month = (v: unknown): v is string =>
+    typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/u.test(v) && !v.startsWith('0000-');
   if (action === 'fee-item') {
     if (
       !exact('code', 'name', 'amountMinor', 'incomeAccountId') ||
@@ -111,9 +118,9 @@ export function parseFeeDemandMutation(
       !exact('feeItemId', 'sectionId', 'frequency', 'startsOn', 'endsOn', 'dueDays') ||
       !uuid(payload.feeItemId) ||
       !uuid(payload.sectionId) ||
-      !['monthly', 'one-time'].includes(String(payload.frequency)) ||
+      (payload.frequency !== 'monthly' && payload.frequency !== 'one-time') ||
       !date(payload.startsOn) ||
-      (payload.endsOn !== null && !date(payload.endsOn)) ||
+      (payload.endsOn !== null && (!date(payload.endsOn) || payload.endsOn < payload.startsOn)) ||
       typeof payload.dueDays !== 'number' ||
       !Number.isInteger(payload.dueDays) ||
       payload.dueDays < 0 ||
@@ -124,8 +131,7 @@ export function parseFeeDemandMutation(
     if (
       !(exact('scheduleId', 'month') || exact('scheduleId', 'month', 'studentId')) ||
       !uuid(payload.scheduleId) ||
-      typeof payload.month !== 'string' ||
-      !/^\d{4}-(0[1-9]|1[0-2])$/u.test(payload.month) ||
+      !month(payload.month) ||
       (Object.hasOwn(payload, 'studentId') && !uuid(payload.studentId))
     )
       return undefined;
@@ -134,9 +140,9 @@ export function parseFeeDemandMutation(
       !exact('scheduleId', 'studentId', 'month', 'originalDueDate', 'reference', 'amountMinor') ||
       !uuid(payload.scheduleId) ||
       !uuid(payload.studentId) ||
-      typeof payload.month !== 'string' ||
-      !/^\d{4}-(0[1-9]|1[0-2])$/u.test(payload.month) ||
+      !month(payload.month) ||
       !date(payload.originalDueDate) ||
+      payload.originalDueDate < payload.month + '-01' ||
       !text(payload.reference, 160) ||
       String(payload.reference).trim().length < 3 ||
       typeof payload.amountMinor !== 'string' ||
