@@ -57,7 +57,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(fakeBin, { recursive: true, force: true }));
 
-function run(args: string[], scenario = 'healthy') {
+function run(args: string[], scenario = 'healthy', overrides: Record<string, string> = {}) {
   writeFileSync(log, '');
   const result = spawnSync(process.execPath, [entrypoint, ...args], {
     cwd: root,
@@ -70,6 +70,7 @@ function run(args: string[], scenario = 'healthy') {
       SCHOOL_RELEASE_DB_WRITE: 'UNAUTHORIZED',
       FAKE_PSQL_LOG: log,
       FAKE_PSQL_STATE: scenario,
+      ...overrides,
     },
   });
   return {
@@ -174,6 +175,94 @@ describe('S05-S06 source-pinned production release controller', () => {
     expect(harness).toContain('SCHOOL_PRODUCTION_DATABASE_URL=postgres');
     expect(harness).toContain('no external database URL');
   });
+  it('validates the exact School direct or session-pooler project URI offline', () => {
+    const project = 'fzwvenbipiaqgexkpuhb';
+    const direct = run(['--verify-target'], 'healthy', {
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@db.' +
+        project +
+        '.supabase.co:5432/postgres?sslmode=verify-full',
+    });
+    expect(direct.status).toBe(0);
+    expect(direct.calls).toEqual([]);
+    const parsed = JSON.parse(direct.stdout) as {
+      projectRef: string;
+      tls: string;
+      releaseAuthorized: boolean;
+      liveConnectionVerified: boolean;
+    };
+    expect(parsed).toMatchObject({
+      projectRef: project,
+      tls: 'verify-full',
+      releaseAuthorized: false,
+      liveConnectionVerified: false,
+    });
+    const pool = run(['--verify-target'], 'healthy', {
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres.' +
+        project +
+        ':do-not-print@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full',
+    });
+    expect(pool.status).toBe(0);
+    expect(pool.calls).toEqual([]);
+    expect(pool.stdout + pool.stderr).not.toContain('do-not-print');
+  });
+
+  it('blocks wrong project, username, TLS mode, port, database or libpq overrides', () => {
+    const ref = 'fzwvenbipiaqgexkpuhb';
+    const cases = [
+      'postgresql://postgres:do-not-print@localhost:5432/postgres?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.anotherproject123.supabase.co:5432/postgres?sslmode=verify-full',
+      'postgresql://postgres.other:do-not-print@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.' + ref + '.supabase.co:5432/postgres?sslmode=require',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:6543/postgres?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/other?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/postgres?sslmode=verify-full&host=evil.invalid',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/postgres?sslmode=verify-full&sslmode=disable',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/postgres?sslmode=verify-full&dbname=wrong',
+      'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/postgres?sslmode=verify-full#fragment',
+    ];
+    for (const uri of cases) {
+      const result = run(['--verify-target'], 'healthy', { SCHOOL_PRODUCTION_DATABASE_URL: uri });
+      expect(result.status).not.toBe(0);
+      expect(result.calls).toHaveLength(0);
+      expect(result.stdout + result.stderr).not.toContain('do-not-print');
+    }
+    const ambient = run(['--verify-target'], 'healthy', {
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@db.' +
+        ref +
+        '.supabase.co:5432/postgres?sslmode=verify-full',
+      PGHOST: 'example.invalid',
+    });
+    expect(ambient.status).not.toBe(0);
+    expect(ambient.stderr).toContain('conflicting libpq settings');
+    expect(ambient.calls).toHaveLength(0);
+  });
+
+  it('refuses a wrong-project authorized apply before any database call', () => {
+    const result = run(['--apply'], 'healthy', {
+      SCHOOL_RELEASE_DB_WRITE: 'AUTHORIZED',
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@localhost:5432/postgres?sslmode=verify-full',
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('pinned School project');
+    expect(result.calls).toHaveLength(0);
+  });
+
   it('refuses unreviewed apply without launching any PostgreSQL command', () => {
     const a = run(['--apply']);
     expect(a.status).not.toBe(0);

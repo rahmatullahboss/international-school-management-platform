@@ -23,7 +23,7 @@ The canonical Basic manifest has eleven outstanding S05 migration steps, but it 
 
 Files:
 
-- `infra/database/school-s05-s06-release-manifest.json` — exact migration ID/path/order, SHA-256 of each SQL byte sequence and expected signed runtime function count (54 baseline → 55 BASIC-29 → 56 BASIC-31 → 57 S06-01 → 58 S06-02)
+- `infra/database/school-s05-s06-release-manifest.json` — exact School Production Supabase project reference, migration ID/path/order, SHA-256 of each SQL byte sequence and expected signed runtime function count (54 baseline → 55 BASIC-29 → 56 BASIC-31 → 57 S06-01 → 58 S06-02)
 - `scripts/release-school-s05-s06.mjs` — offline plan by default; optional read-only PostgreSQL inspection; explicit atomic forward-only migration action, **never automatic**
 - `tests/school-s05-s06-release-controller.test.ts` — source hash, no-connect offline plan, read-only inspection, wrong order/count/ledger and denied mutation tests
 - `tests/integration/verify-basic-v1-local-postgres.sh` — optional **network-disabled Docker-only** end-to-end integration path `SCHOOL_REVIEWED_RELEASE_RUNNER_QA=1`
@@ -41,6 +41,9 @@ From the **clean, isolated, reviewed checkout**:
 node scripts/release-school-s05-s06.mjs --plan
 
 # Requires an authorized PostgreSQL URL, passed via environment only.
+# Offline target-identity check (no connection or SQL): validates privately supplied URI.
+node scripts/release-school-s05-s06.mjs --verify-target
+
 # Prints catalog counts and status; cannot mutate.
 node scripts/release-school-s05-s06.mjs --inspect --expected-baseline-ledger=114
 ```
@@ -53,6 +56,8 @@ node scripts/release-school-s05-s06.mjs --apply \
   --expected-head=REPLACE_WITH_EXACT_REVIEWED_40_CHAR_SHA \
   --expected-baseline-ledger=114
 ```
+
+Before any `--apply` write, the controller checks the connection URI against the **pinned School Supabase project ref**. It accepts only the exact project direct host with user `postgres`, or the Supabase session pooler host with user `postgres.<project-ref>`, database `postgres`, port `5432`, and `sslmode=verify-full`. Unknown or duplicate URI query parameters (including `host`, `dbname`, `port`, `user` or duplicate `sslmode`), an unexpected URI fragment, or conflicting libpq environment overrides block release before a database query. Only `sslmode` and an optional `sslrootcert` parameter are accepted. Official Supabase direct connection and session pooler formats are documented at https://supabase.com/docs/guides/database/connecting-to-postgres and the verified TLS PSQL example at https://supabase.com/docs/guides/database/psql. The offline `--verify-target` mode checks this contract without contacting PostgreSQL and is **not evidence that the credentials or live server are valid**.
 
 The controller reads `SCHOOL_PRODUCTION_DATABASE_URL` or `DATABASE_URL` from the private process environment; it does **not print the URL/password or put it in the psql process argument list**. Do not put credentials in chat, Git, a shared document, issue, command example or captured log. The database login must have the authorized rights to perform migration DDL.
 
@@ -76,7 +81,7 @@ bash tests/integration/verify-basic-v1-local-postgres.sh setup
 
 To rehearse a partial/resumed release instead of the clean 0→13 application, add `SCHOOL_REVIEWED_RELEASE_RESUME_QA=1`. The isolated harness first commits BASIC-29, BASIC-30 and BASIC-31, verifies the runner recognizes the precise 3-step prefix and then applies only the remaining 10 steps.
 
-The original independent S05/S06 synthetic signed HTTP, tenant/RLS, correction CAS and double cold-restore suites remain authoritative for functional acceptance. This new test proves that the **release controller** executes the same pinned sources in proper order, honors exact receipts/counts and passes final catalog preflight; it does not claim real Owner production acceptance.
+The Docker-only runner is allowed to use an explicit local fixture connection `postgres` only when both the isolated-QA flag and an actual named Docker fixture are present; that exception never accepts a remote URI. The original independent S05/S06 synthetic signed HTTP, tenant/RLS, correction CAS and double cold-restore suites remain authoritative for functional acceptance. This new test proves that the **release controller** executes the same pinned sources in proper order, honors exact receipts/counts and passes final catalog preflight; it does not claim real Owner production acceptance.
 
 ## Current live Production boundary
 
