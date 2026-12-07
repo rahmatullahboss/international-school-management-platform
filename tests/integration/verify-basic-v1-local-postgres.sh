@@ -17,10 +17,21 @@ cleanup() {
 trap cleanup EXIT
 
 # No published port, external network or persistent database volume.
+# Signed HTTP tests use two bounded PostgreSQL connections on Linux instead
+# of spawning a Docker CLI process for every SQL query. The socket is reachable
+# only through the private mktemp directory; network isolation is unchanged.
+http_socket_args=()
+unset SCHOOL_V1_PG_HTTP_SOCKET
+if [[ "${SCHOOL_BASIC_V1_HTTP:-0}" == 1 && "$(uname -s)" == Linux && "${SCHOOL_V1_HTTP_DOCKER_EXEC:-0}" != 1 ]]; then
+  mkdir "$sandbox/http-socket"
+  http_socket_args=(--mount "type=bind,source=$sandbox/http-socket,target=/var/run/postgresql")
+  export SCHOOL_V1_PG_HTTP_SOCKET="$sandbox/http-socket"
+fi
 docker run --pull never --rm --detach --name "$container" --network none \
   --tmpfs /var/lib/postgresql \
   --mount "type=bind,source=$root,target=$root,readonly" \
   --mount "type=bind,source=$sandbox,target=$sandbox" \
+  "${http_socket_args[@]}" \
   --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18 >/dev/null
 started=1
 
