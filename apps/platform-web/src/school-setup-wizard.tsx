@@ -5,6 +5,7 @@ import { BasicFinanceSetup } from './basic-finance-setup';
 import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
 import { SchoolGradingPolicySettings } from './school-grading-policy-settings';
 import { SchoolCalendarPreview } from './school-calendar-preview';
+import { SchoolHifzMilestonePreview } from './school-hifz-milestone-preview';
 import { SchoolYearSectionRollover } from './school-year-section-rollover-panel';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
@@ -727,6 +728,9 @@ function WizardBody({
           </button>
         </div>
         <p className="wizard-note">{gradeNames.length}টি শ্রেণি নির্বাচিত</p>
+        {chosenCurriculum && /হিফজ|hifz/iu.test(chosenCurriculum.name) ? (
+          <SchoolHifzMilestonePreview />
+        ) : null}
       </>
     );
   else if (step === 3)
