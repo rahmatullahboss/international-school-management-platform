@@ -34,7 +34,7 @@ const preflightFiles = Object.freeze({
   s05Full: 'infra/database/verification/school-s05-29-37c-production-preflight.sql',
   s06: 'infra/database/verification/school-s06-01-02-production-preflight.sql',
 });
-const modes = ['--plan', '--inspect', '--apply'];
+const modes = ['--plan', '--inspect', '--verify-target', '--apply'];
 const argv = process.argv.slice(2);
 const selected = argv.filter((arg) => modes.includes(arg));
 if (selected.length > 1) throw Error('Select only one mode.');
@@ -66,6 +66,7 @@ function verifySources() {
     manifest.family !== 'S05-BASIC-29-37C-THEN-S06-01-02' ||
     manifest.baseAppliedId !== '202612060003_BASIC-28_school_grading_policies' ||
     manifest.baseSignedRuntimeFunctions !== 54 ||
+    manifest.productionProjectRef !== 'fzwvenbipiaqgexkpuhb' ||
     !Array.isArray(manifest.migrations) ||
     manifest.migrations.length !== expectedStreams.length
   )
@@ -95,6 +96,76 @@ function verifySources() {
     }
   }
   return manifest;
+}
+function assertProductionWriteTarget(manifest) {
+  const database = process.env.SCHOOL_PRODUCTION_DATABASE_URL ?? process.env.DATABASE_URL;
+  // This exception can only exercise the disposable Docker fixture provided by
+  // verify-basic-v1-local-postgres.sh (network none, no exposed port).
+  if (
+    process.env.SCHOOL_REVIEWED_RELEASE_RUNNER_QA === '1' &&
+    /^[a-z0-9-]{10,80}$/.test(process.env.SCHOOL_V1_PG_CONTAINER ?? '') &&
+    database === 'postgres' &&
+    !process.env.PGHOST &&
+    !process.env.PGHOSTADDR &&
+    !process.env.PGPORT
+  ) {
+    return;
+  }
+  // The reviewed URI must be the only destination. libpq ambient overrides
+  // must not silently redirect SQL to a different server or login.
+  for (const key of [
+    'PGHOST',
+    'PGHOSTADDR',
+    'PGPORT',
+    'PGUSER',
+    'PGDATABASE',
+    'PGSERVICE',
+    'PGSERVICEFILE',
+    'PGOPTIONS',
+    'PGSSLMODE',
+  ]) {
+    if (process.env[key]) throw Error('Production target has conflicting libpq settings.');
+  }
+  let url;
+  try {
+    url = new URL(database);
+  } catch {
+    throw Error('Production target requires an explicit PostgreSQL connection URI.');
+  }
+  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
+    throw Error('Production target must use a PostgreSQL URI.');
+  }
+  const projectRef = manifest.productionProjectRef;
+  const directHost = 'db.' + projectRef + '.supabase.co';
+  const direct = url.hostname === directHost && url.username === 'postgres';
+  const sessionPooler =
+    /^[a-z0-9-]+[.]pooler[.]supabase[.]com$/.test(url.hostname) &&
+    url.username === 'postgres.' + projectRef;
+  if (!direct && !sessionPooler) {
+    throw Error('Production connection does not match the pinned School project.');
+  }
+  // A valid URI authority is not enough: libpq also accepts host, port,
+  // dbname, user and sslmode override parameters. Allow only the TLS mode and
+  // optional verification CA path, once each. Reject fragments.
+  const allowedParameters = new Set(['sslmode', 'sslrootcert']);
+  const seenParameters = new Set();
+  for (const [parameter] of url.searchParams) {
+    if (!allowedParameters.has(parameter) || seenParameters.has(parameter)) {
+      throw Error('Production connection URI has unsafe or duplicate parameters.');
+    }
+    seenParameters.add(parameter);
+  }
+  if (url.hash) throw Error('Production connection URI must not contain a fragment.');
+  if (
+    url.port !== '5432' ||
+    url.pathname !== '/postgres' ||
+    url.searchParams.get('sslmode') !== 'verify-full'
+  ) {
+    throw Error('Production connection must use port 5432, database postgres and verified TLS.');
+  }
+  if (!url.password && !process.env.PGPASSWORD) {
+    throw Error('Production database credentials are missing.');
+  }
 }
 function psql(query, file = false) {
   const db = process.env.SCHOOL_PRODUCTION_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -267,10 +338,29 @@ function run() {
     );
     return;
   }
+  if (mode === '--verify-target') {
+    assertProductionWriteTarget(manifest);
+    console.log(
+      JSON.stringify(
+        {
+          mode: 'offline-target-identity-validated',
+          projectRef: manifest.productionProjectRef,
+          database: 'postgres',
+          tls: 'verify-full',
+          liveConnectionVerified: false,
+          releaseAuthorized: false,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
   if (mode === '--apply') {
     if (process.env.SCHOOL_RELEASE_DB_WRITE !== 'AUTHORIZED') {
       throw Error('Explicit operator production write authorization is absent.');
     }
+    assertProductionWriteTarget(manifest);
     if (!/^[a-f0-9]{40}$/.test(expectedHead ?? '') || head !== expectedHead) {
       throw Error('Expected reviewed source commit must match HEAD.');
     }
