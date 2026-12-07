@@ -20,7 +20,7 @@ npx vitest run --maxWorkers=1 \
   tests/school-basic-recovery-manifest.test.ts \
   apps/platform-api/src/basic-component-marks-api.test.ts \
   apps/platform-web/src/basic-component-marks.test.tsx \
-  tests/basic-v1/print-render.browser.tsx
+  tests/basic-v1/print-render.browser.test.tsx
 npm run typecheck
 npm run lint
 

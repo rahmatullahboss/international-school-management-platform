@@ -151,3 +151,8 @@ Isolated PG18 native fixture exercises signed exam selection/publication and old
 ## S05 isolated QA checkpoint — 2026-12-07
 
 Ran on a distinct, clean PR #285 Git worktree with `npm ci` and a cached `postgres:18` Docker image; PostgreSQL had `--network none` and no published port. Verified targeted Vitest **23/23 PASS**, `npm run typecheck` **PASS**, full `npm run lint` **PASS**, and `SCHOOL_NATIVE_AUTH=1` `setup` E2E through BASIC-35 **PASS**. The signed synthetic acceptance includes unchanged original gradebook, release-plan/finalize, pending correction request, idempotency, rejection, independent approval, revision readback, revised GPA, and one-per-subject stale-source hold. Independent populated PostgreSQL 18 **two cold restores PASS**, with role, ACL/RLS and fingerprint parity. Corrected the discovered review SQL alias, decision SQL alias, variable ambiguity and SQL test fixture errors; result is from isolated test data only. Real school browser UAT, broader site integration and Production admission are **not asserted**; no Main merge or deployment in this checkpoint.
+
+
+## Chromium report-card print QA — 2026-12-07
+
+The existing print fixture was not discovered by default Vitest because its filename ended in `.browser.tsx` rather than `.test.tsx`. Added `print-render.browser.test.tsx` test entry and updated the one-command verifier. In a real headless Chromium environment, **8/8 print tests PASS**, including original and approved-revised Component Report Cards: correct school branding, A4 single-page PDF, separate original/revised hashes, updated Written score, and exclusion of private draft controls. Evidence is synthetic browser rendering, not production-user session UAT.

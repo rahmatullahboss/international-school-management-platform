@@ -418,6 +418,25 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
     expect(noBrand).not.toContain('রিপোর্ট কার্ড প্রিন্ট');
     const qualitative = renderToStaticMarkup(<ComponentReportCard result={{ ...result, gpa: { status: 'not-applicable' } }} brand={brand} />);
     expect(qualitative).toContain('GPA প্রযোজ্য নয়');
+    const revisedResult: PublishedResult = {
+      ...result, revised: true, revision: 1, revisionHash: 'b'.repeat(64),
+      subjects: [{ ...result.subjects[0]!, percent: 92,
+        components: [{ ...result.subjects[0]!.components[0]!, score: 66 },
+          result.subjects[0]!.components[1]!] }],
+    };
+    const revisedPage = await render(renderToStaticMarkup(
+      <><div>PRIVATE-ORIGINAL-SCORE</div><ComponentReportCard result={revisedResult} brand={brand} /></>,
+    ));
+    try {
+      const content = await revisedPage.locator('.component-report-card').textContent();
+      expect(content).toContain('সংশোধিত প্রকাশিত ফলাফল');
+      expect(content).toContain('সংশোধনের সংস্করণ: 1');
+      expect(content).toContain('66 / 70');
+      expect(content).toContain('মূল প্রকাশনা রেফারেন্স: ' + 'a'.repeat(64));
+      expect(content).toContain('সংশোধিত ফল রেফারেন্স: ' + 'b'.repeat(64));
+      expect(await revisedPage.getByText('PRIVATE-ORIGINAL-SCORE').isVisible()).toBe(false);
+      expect(await pages(revisedPage)).toBe(1);
+    } finally { await revisedPage.close(); }
   });
   it('prints the weekly timetable without editing controls', async () => {
     const rows = Array.from({ length: 20 }, (_, i) => ({
