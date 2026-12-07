@@ -71,6 +71,10 @@ Added an isolated PostgreSQL18 signed fixture that creates a new S04-frozen exam
 
 A follow-on PG18 fixture uses the signed synthetic released student to submit a one-component correction request, replay the idempotency key, deny a second pending request, reject stale source versions/hashes, reject no-change input, and assert the canonical original score, calculated snapshot and publication counts are unchanged. Directly marking the request approved is blocked until revised publication exists. This is executable QA source but has **not** been executed in this turn.
 
+## BASIC-32 mixed-allocation publication hardening
+
+The draft-to-published allocation trigger now verifies that every existing section placement with a mapped S04 allocation resolves to exactly the same policy. A mixture of two policies or mapped/unmapped placements raises an explicit error instead of selecting an arbitrary policy; frozen revision existence is verified and locked before binding. Fully unconfigured sections remain fail-closed at GPA preview without fabricating historical policy data. Added PostgreSQL function-contract assertion; a multi-program fixture and full E2E native run remain unverified.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

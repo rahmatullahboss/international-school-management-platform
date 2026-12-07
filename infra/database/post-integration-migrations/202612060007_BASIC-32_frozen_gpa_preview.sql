@@ -28,20 +28,39 @@ CREATE FUNCTION academics.basic_exam_freeze_grade_course()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
 SET search_path=pg_catalog,academics,student_lifecycle,pg_temp AS $freeze$
 DECLARE chosen academics.basic_grade_course_policy%ROWTYPE;
+ policy_count integer:=0; unassigned_count integer:=0; placement_count integer:=0;
+ policy_id_value uuid;
 BEGIN
  IF OLD.state='draft' AND NEW.state='published' AND EXISTS(
    SELECT 1 FROM academics.basic_exam_grading_policy_selection s
    WHERE s.tenant_id=NEW.tenant_id AND s.exam_id=NEW.exam_id
  ) THEN
-  SELECT p.* INTO chosen
+  -- One section can have many student placements. Never select an arbitrary
+  -- policy row when they belong to different programs/grade levels.
+  SELECT count(*),count(DISTINCT p.policy_id),count(*) FILTER(WHERE p.policy_id IS NULL),
+   min(p.policy_id)
+  INTO placement_count,policy_count,unassigned_count,policy_id_value
   FROM student_lifecycle.basic_section_placement m
-  JOIN academics.basic_grade_course_policy p ON p.tenant_id=m.tenant_id
+  LEFT JOIN academics.basic_grade_course_policy p ON p.tenant_id=m.tenant_id
    AND p.program_version_id=m.program_version_id AND p.grade_level_id=m.grade_level_id
-  WHERE m.tenant_id=NEW.tenant_id AND m.section_id=NEW.section_id
-  FOR SHARE OF p;
-  IF chosen.policy_id IS NOT NULL AND chosen.revision>0 THEN
-   INSERT INTO academics.basic_exam_grade_course_binding(tenant_id,exam_id,policy_id,revision)
-    VALUES(NEW.tenant_id,NEW.exam_id,chosen.policy_id,chosen.revision);
+  WHERE m.tenant_id=NEW.tenant_id AND m.section_id=NEW.section_id;
+  IF policy_count>1 OR (policy_count=1 AND unassigned_count>0)
+  THEN RAISE EXCEPTION 'ambiguous grade-course allocation for exam publication'; END IF;
+  -- No S04 allocation preserves legacy preparation while numeric GPA remains
+  -- allocation-not-configured. A single policy is locked before freezing its revision.
+  IF policy_count=1 AND placement_count>0 THEN
+   SELECT p.* INTO chosen FROM academics.basic_grade_course_policy p
+   WHERE p.tenant_id=NEW.tenant_id AND p.policy_id=policy_id_value
+   FOR SHARE;
+   IF chosen.policy_id IS NOT NULL AND chosen.revision>0 THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM academics.basic_grade_course_policy_revision r
+      WHERE r.tenant_id=NEW.tenant_id AND r.policy_id=chosen.policy_id
+       AND r.revision=chosen.revision
+    ) THEN RAISE EXCEPTION 'grade-course policy revision missing'; END IF;
+    INSERT INTO academics.basic_exam_grade_course_binding(tenant_id,exam_id,policy_id,revision)
+     VALUES(NEW.tenant_id,NEW.exam_id,chosen.policy_id,chosen.revision);
+   END IF;
   END IF;
  END IF;
  RETURN NEW;

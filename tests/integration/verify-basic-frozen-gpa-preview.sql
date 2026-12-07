@@ -36,6 +36,18 @@ BEGIN
  OR has_function_privilege('app_production_runtime','academics.basic_exam_student_gpa_preview(uuid,uuid,uuid)','EXECUTE')
  THEN RAISE EXCEPTION 'private GPA boundary exposed'; END IF;
 END $test$;
+-- Read-only function-contract assertions: a multi-placement section must not
+-- freeze an arbitrary grade-course policy during draft -> publish.
+DO $freeze_contract$
+DECLARE def text;
+BEGIN
+ SELECT pg_get_functiondef('academics.basic_exam_freeze_grade_course()'::regprocedure) INTO def;
+ IF def NOT LIKE '%policy_count>1%'
+   OR def NOT LIKE '%unassigned_count>0%'
+   OR def NOT LIKE '%ambiguous grade-course allocation%'
+   OR def NOT LIKE '%grade-course policy revision missing%'
+ THEN RAISE EXCEPTION 'BASIC-32 ambiguous allocation guard absent'; END IF;
+END $freeze_contract$;
 -- Existing candidate fixtures predate BASIC-32; never fabricate historical binding.
 DO $historical$
 DECLARE e record; student uuid; result jsonb;
