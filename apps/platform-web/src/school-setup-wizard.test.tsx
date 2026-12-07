@@ -563,7 +563,11 @@ describe('guided school setup journey', () => {
       await settle();
     });
     await click('+ শিক্ষাধারা যোগ করুন');
-    expect(state.curricula, host.textContent ?? '').toHaveLength(2);
+    // Track creation performs multiple signed requests; do not depend on an
+    // unrelated fixed 20ms test-helper delay under parallel CI load.
+    await vi.waitFor(() => expect(state.curricula, host.textContent ?? '').toHaveLength(2), {
+      timeout: 5000,
+    });
     expect(state.curricula[0]).toEqual({ id: 'curriculum', name: 'সাধারণ স্কুল' });
     expect(host.textContent).toContain('নূরানী প্রথম');
     await click('+ শিক্ষাধারা যোগ করুন');

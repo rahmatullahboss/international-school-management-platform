@@ -5,6 +5,7 @@ import { BasicFinanceSetup } from './basic-finance-setup';
 import { SchoolGradeSubjectSettings } from './school-grade-subject-settings';
 import { SchoolGradingPolicySettings } from './school-grading-policy-settings';
 import { SchoolCalendarPreview } from './school-calendar-preview';
+import { SchoolYearSectionRollover } from './school-year-section-rollover-panel';
 import { schoolSetupDefaults, subjectPresets } from './school-setup-defaults';
 import { addInstitutionTrack } from './school-institution-tracks';
 import {
@@ -976,6 +977,7 @@ function WizardBody({
             রুটিনে যোগ করা যাবে।
           </p>
         </div>
+        <SchoolYearSectionRollover setup={data} onUpdated={setData} />
       </>
     );
   else if (step === 5)
