@@ -15,7 +15,7 @@ BEGIN
 END $receipt_constraints$;
 -- Requires the isolated BASIC-33 publication and BASIC-34 signed request
 -- fixtures in the same disposable PG18 database; no production data.
-SET ROLE app_production_runtime;
+-- Signed API calls enforce AAL2/runtime permissions; immutable schema audit assertions run as fixture owner.
 DO $qa$
 DECLARE
  actor uuid:='97000000-0000-4000-8000-000000000099';
@@ -125,7 +125,7 @@ BEGIN
  res:=platform.basic_exam_component_marks(teacher,'correction-source',
    jsonb_build_object('examId',exam_value,'subjectId',sub,'studentId',student,'code','WRITTEN'),'');
  IF res->>'ok' IS DISTINCT FROM 'true' THEN
-  RAISE EXCEPTION 'second student's correction source missing %',res; END IF;
+  RAISE EXCEPTION 'second student correction source missing %',res; END IF;
  data:=jsonb_build_object('examId',exam_value,'subjectId',sub,'studentId',student,'code','WRITTEN',
   'state','scored','score',61,'reason','Original review found copied value',
   'expectedVersion',(res->>'expectedVersion')::bigint,'releaseHash',release_hash);

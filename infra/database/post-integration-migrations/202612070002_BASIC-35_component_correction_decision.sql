@@ -179,8 +179,8 @@ BEGIN
  expect_hash:=p_payload->>'expectedReleaseHash';
  -- Same exam row serializes all correction decisions and concurrent component writes.
  SELECT x.* INTO link FROM academics.basic_exam_component_correction_link x
- JOIN academics.basic_exam e ON e.tenant_id=x.tenant_id AND e.exam_id=x.exam_id
- JOIN academics.class_section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
+ JOIN academics.basic_exam exam_scope ON exam_scope.tenant_id=x.tenant_id AND exam_scope.exam_id=x.exam_id
+ JOIN academics.class_section s ON s.tenant_id=exam_scope.tenant_id AND s.section_id=exam_scope.section_id
  WHERE x.tenant_id=ctx.tenant_id AND x.request_id=req_value AND s.campus_id=ctx.campus_id;
  IF link.request_id IS NULL OR link.exam_id IS DISTINCT FROM (p_payload->>'examId')::uuid THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
  SELECT * INTO e FROM academics.basic_exam WHERE tenant_id=ctx.tenant_id AND exam_id=link.exam_id FOR UPDATE;

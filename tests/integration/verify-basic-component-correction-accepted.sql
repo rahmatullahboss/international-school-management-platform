@@ -93,7 +93,7 @@ BEGIN
  JOIN academics.basic_exam_component_correction_link l USING(tenant_id,request_id)
  WHERE g.tenant_id=tid AND g.request_id=request_value AND g.request_status='pending'
   AND g.requested_state='scored' AND g.requested_raw_score=66 AND l.source_result_version=previous_version
-  AND l.release_hash=release_hash)
+  AND l.release_hash=(SELECT evidence_hash FROM academics.basic_exam_result_release WHERE tenant_id=tid AND exam_id=exam_value))
  THEN RAISE EXCEPTION 'canonical pending correction receipt missing'; END IF;
  BEGIN
   UPDATE gradebook.grade_change_request SET request_status='approved'

@@ -146,3 +146,8 @@ Hardened the correction-decision table CHECK against PostgreSQL three-valued NUL
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
+
+
+## S05 isolated QA checkpoint — 2026-12-07
+
+Ran on a distinct, clean PR #285 Git worktree with `npm ci` and a cached `postgres:18` Docker image; PostgreSQL had `--network none` and no published port. Verified targeted Vitest **23/23 PASS**, `npm run typecheck` **PASS**, full `npm run lint` **PASS**, and `SCHOOL_NATIVE_AUTH=1` `setup` E2E through BASIC-35 **PASS**. The signed synthetic acceptance includes unchanged original gradebook, release-plan/finalize, pending correction request, idempotency, rejection, independent approval, revision readback, revised GPA, and one-per-subject stale-source hold. Independent populated PostgreSQL 18 **two cold restores PASS**, with role, ACL/RLS and fingerprint parity. Corrected the discovered review SQL alias, decision SQL alias, variable ambiguity and SQL test fixture errors; result is from isolated test data only. Real school browser UAT, broader site integration and Production admission are **not asserted**; no Main merge or deployment in this checkpoint.

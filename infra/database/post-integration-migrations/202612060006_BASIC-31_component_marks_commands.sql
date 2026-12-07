@@ -148,7 +148,7 @@ BEGIN
    SELECT req.requested_at,req.request_id,
     jsonb_build_object(
      'requestId',req.request_id,'studentId',link.student_profile_id,'student',candidate.student_name,
-     'subjectId',sub.subject_id,'subject',course.course_title,
+     'subjectId',review_sub.subject_id,'subject',course.course_title,
      'code',link.component_code,'releaseHash',link.release_hash,
      'previousState',old_input.result_state,'previousScore',old_input.raw_score,
      'requestedState',req.requested_state,'requestedScore',req.requested_raw_score,
@@ -161,10 +161,10 @@ BEGIN
     AND release.exam_id=link.exam_id AND release.evidence_hash=link.release_hash
    JOIN academics.basic_exam_candidate candidate ON candidate.tenant_id=link.tenant_id
     AND candidate.exam_id=link.exam_id AND candidate.student_profile_id=link.student_profile_id
-   JOIN academics.basic_exam_subject sub ON sub.tenant_id=link.tenant_id
-    AND sub.exam_id=link.exam_id AND sub.subject_id=link.subject_id
-   JOIN academics.course_version course ON course.tenant_id=sub.tenant_id
-    AND course.course_version_id=sub.course_version_id
+   JOIN academics.basic_exam_subject review_sub ON review_sub.tenant_id=link.tenant_id
+    AND review_sub.exam_id=link.exam_id AND review_sub.subject_id=link.subject_id
+   JOIN academics.course_version course ON course.tenant_id=review_sub.tenant_id
+    AND course.course_version_id=review_sub.course_version_id
    JOIN academics.basic_exam_result_subject published ON published.tenant_id=link.tenant_id
     AND published.exam_id=link.exam_id AND published.student_profile_id=link.student_profile_id
     AND published.subject_id=link.subject_id
