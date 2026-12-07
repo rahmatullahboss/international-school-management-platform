@@ -15,7 +15,7 @@ Files:
 
 The controller validates all 13 exact SHA-256 source hashes and the existing Basic manifest before a database connection. Every database read uses bounded, read-only SQL. It requires the exact BASIC-28 baseline receipt, a strict contiguous-prefix migration ledger (no skipped/out-of-order receipts), the corresponding runtime signed-function count, and optionally the reviewed exact total baseline ledger (the actual live baseline was **114** at the most recent audit).
 
-At milestones (before any migration, after BASIC-35, BASIC-37C, S06-01 and S06-02) it runs **all applicable existing audited read-only preflight SQL files**, insisting on their expected status while `production_authorized=false`. Extra or partial schema/privilege/function drift stops execution. The controller never creates or assigns Owner accounts or MFA secrets and never deploys Cloudflare Workers.
+**Before and after every migration**, including on a partial resume, it runs all three audited read-only S05/S06 preflight SQL files and requires the appropriate status (blocked while incomplete, schema-eligible only at the correct stage) with `production_authorized=false`. Extra or partial schema/privilege/function drift stops execution before the next write. The controller never creates or assigns Owner accounts or MFA secrets and never deploys Cloudflare Workers.
 
 ## Commands
 
@@ -58,6 +58,8 @@ SCHOOL_NATIVE_AUTH=1 SCHOOL_REVIEWED_RELEASE_RUNNER_QA=1 \
 SCHOOL_V1_PG_IMAGE=postgres:18 \
 bash tests/integration/verify-basic-v1-local-postgres.sh setup
 ```
+
+To rehearse a partial/resumed release instead of the clean 0→13 application, add `SCHOOL_REVIEWED_RELEASE_RESUME_QA=1`. The isolated harness first commits BASIC-29, BASIC-30 and BASIC-31, verifies the runner recognizes the precise 3-step prefix and then applies only the remaining 10 steps.
 
 The original independent S05/S06 synthetic signed HTTP, tenant/RLS, correction CAS and double cold-restore suites remain authoritative for functional acceptance. This new test proves that the **release controller** executes the same pinned sources in proper order, honors exact receipts/counts and passes final catalog preflight; it does not claim real Owner production acceptance.
 

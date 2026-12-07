@@ -157,6 +157,23 @@ describe('S05-S06 source-pinned production release controller', () => {
       expect(r.calls.every((call) => !call.includes('--single-transaction'))).toBe(true);
     }
   });
+  it('rechecks all three read-only ACL/receipt preflights before every resumed or next migration', () => {
+    const controller = readFileSync(entrypoint, 'utf8');
+    expect(controller).toContain('completed < 7');
+    expect(controller).toContain('completed < 11');
+    expect(controller).toContain('completed < 12');
+    expect(controller).toContain('checkPreflight(preflightFiles.s05, basicStatus)');
+    expect(controller).toContain('checkPreflight(preflightFiles.s05Full, fullS05Status)');
+    expect(controller).toContain('checkPreflight(preflightFiles.s06, s06Status)');
+    const harness = readFileSync(
+      path.join(root, 'tests/integration/verify-basic-v1-local-postgres.sh'),
+      'utf8',
+    );
+    expect(harness).toContain('SCHOOL_REVIEWED_RELEASE_RUNNER_QA');
+    expect(harness).toContain('SCHOOL_REVIEWED_RELEASE_RESUME_QA');
+    expect(harness).toContain('SCHOOL_PRODUCTION_DATABASE_URL=postgres');
+    expect(harness).toContain('no external database URL');
+  });
   it('refuses unreviewed apply without launching any PostgreSQL command', () => {
     const a = run(['--apply']);
     expect(a.status).not.toBe(0);

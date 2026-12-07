@@ -189,29 +189,33 @@ function checkPreflight(file, expected) {
   }
 }
 function checkMilestone(completed) {
-  if (completed === 0) {
-    checkPreflight(preflightFiles.s05, 'BLOCKED_S05_NOT_APPLIED');
-    checkPreflight(preflightFiles.s05Full, 'BLOCKED_S05_NOT_APPLIED');
-    checkPreflight(preflightFiles.s06, 'BLOCKED_S05_INCOMPLETE');
-  }
-  if ([7, 11, 12, 13].includes(completed)) {
-    checkPreflight(
-      preflightFiles.s05,
-      completed >= 12
-        ? 'S05_WITH_S06_SCHEMA_APPLIED_NOT_AUTHORIZED'
-        : 'S05_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED',
-    );
-    if (completed >= 11)
-      checkPreflight(preflightFiles.s05Full, 'S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED');
-    checkPreflight(
-      preflightFiles.s06,
-      completed === 13
-        ? 'S06_02_APPLIED_NEEDS_LIVE_POSTFLIGHT'
+  // Validate the exact catalog/privilege state even when resuming a partially
+  // committed release; never write through an unverified intermediate state.
+  const basicStatus =
+    completed === 0
+      ? 'BLOCKED_S05_NOT_APPLIED'
+      : completed < 7
+        ? 'BLOCKED_S05_PARTIAL_CHAIN'
+        : completed < 12
+          ? 'S05_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED'
+          : 'S05_WITH_S06_SCHEMA_APPLIED_NOT_AUTHORIZED';
+  const fullS05Status =
+    completed === 0
+      ? 'BLOCKED_S05_NOT_APPLIED'
+      : completed < 11
+        ? 'BLOCKED_S05_REVISION_CHAIN_PARTIAL'
+        : 'S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED';
+  const s06Status =
+    completed < 7
+      ? 'BLOCKED_S05_INCOMPLETE'
+      : completed < 12
+        ? 'S06_01_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED'
         : completed === 12
           ? 'S06_02_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED'
-          : 'S06_01_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED',
-    );
-  }
+          : 'S06_02_APPLIED_NEEDS_LIVE_POSTFLIGHT';
+  checkPreflight(preflightFiles.s05, basicStatus);
+  checkPreflight(preflightFiles.s05Full, fullS05Status);
+  checkPreflight(preflightFiles.s06, s06Status);
 }
 function applyAtomic(step) {
   const db = process.env.SCHOOL_PRODUCTION_DATABASE_URL ?? process.env.DATABASE_URL;
