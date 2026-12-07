@@ -267,6 +267,12 @@
       "id": "202612070001_BASIC-34_component_correction_request",
       "stream": "BASIC-34",
       "path": "infra/database/post-integration-migrations/202612070001_BASIC-34_component_correction_request.sql"
+    },
+    {
+      "order": 45,
+      "id": "202612070002_BASIC-35_component_correction_decision",
+      "stream": "BASIC-35",
+      "path": "infra/database/post-integration-migrations/202612070002_BASIC-35_component_correction_decision.sql"
     }
   ]
 }

@@ -97,6 +97,12 @@ The same signed command's `correction-review` action now requires approver permi
 
 When a mandatory component is below minimum but the weighted total reaches a passing band, subject preview now selects the configured nonpassing grade band and its exact point before GPA aggregation. Finalization no longer silently rewrites only the letter grade; it rejects any mismatched evidence. Weighted percent remains visible for audit. Added existing synthetic failure-case F/0 assertion. Source-only; native PostgreSQL execution remains required.
 
+## BASIC-35 independent correction decision / revised snapshot (SOURCE CANDIDATE)
+
+Introduces an immutable decision receipt for a canonical correction request and independent AAL2 approver. For a first approved correction to a subject, recalculates the affected subject exclusively from frozen Gradebook inputs plus the requested new score/absence; appends a new grade_calculation_snapshot, calculation_input rows and grade_publication. It never rewrites the original assessment_result, original snapshot, original release or original GPA. Recalculates the student's required/fourth-subject GPA from frozen S04 allocation and previously approved revisions of other subjects. Updates the canonical grade_change_request/grade_change_decision in the SAME transaction only after the immutable decision receipt exists; legacy out-of-band decisions remain denied. Rejections write only the canonical decision and no calculated snapshot. Idempotency is account/scoped and the requester/original marks writer cannot approve.
+
+**Important scope limit:** one approved correction per student+subject in this V1; a further correction must acquire a new effective source version in a future revision design. This is not yet available as an HTTP/UI action until release-readback and native QA are complete. The implementation is source-only and has NOT passed PG18 tests, authorization review or cold restore. No Main/Production release.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
