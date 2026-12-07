@@ -26,7 +26,7 @@ export function SchoolFeeCadencePreview({
   const [frequency, setFrequency] = useState<FeeCadence>('monthly');
   const [startsOn, setStartsOn] = useState(today.slice(0, 7) + '-01');
   const [endsOn, setEndsOn] = useState(today.slice(0, 4) + '-12-31');
-  const [dueDays, setDueDays] = useState(10);
+  const [dueDays, setDueDays] = useState('10');
   const selected = feeItems.find((item) => item.id === feeItemId);
   const { plan, error } = useMemo(() => {
     if (!selected) return { plan: undefined, error: '' };
@@ -36,7 +36,7 @@ export function SchoolFeeCadencePreview({
           startsOn,
           endsOn,
           frequency,
-          dueDays,
+          dueDays: dueDays.trim() === '' ? Number.NaN : Number(dueDays),
           amountMinor: selected.amountMinor,
         }),
         error: '',
@@ -57,6 +57,10 @@ export function SchoolFeeCadencePreview({
         <strong>কোনো ফি, দাবি বা ছাড় সংরক্ষণ অথবা শিক্ষার্থীর নামে বিল করা হবে না।</strong> বর্তমান
         signed বিলিং ব্যবস্থায় মাসিক ও এককালীন ফি চালু আছে; সাপ্তাহিক, তিন-মাস অন্তর ও বার্ষিক বিলিং
         এখনো চালু হয়নি।
+      </p>
+      <p className="wizard-note">
+        খসড়ায় শুরুর দিন থেকে তারিখ গণনা হয়। প্রকৃত মাসিক ও এককালীন বিলে মাসভিত্তিক সময়, শিক্ষার্থীর
+        যোগ্যতা এবং বিল তৈরির দিনের নিয়ম প্রযোজ্য। খসড়া চূড়ান্ত বিলের নিশ্চয়তা নয়।
       </p>
       {!feeItems.length ? (
         <p className="wizard-note">
@@ -112,7 +116,7 @@ export function SchoolFeeCadencePreview({
                 min={0}
                 max={365}
                 value={dueDays}
-                onChange={(event) => setDueDays(Number(event.target.value))}
+                onChange={(event) => setDueDays(event.target.value)}
               />
             </label>
           </div>
