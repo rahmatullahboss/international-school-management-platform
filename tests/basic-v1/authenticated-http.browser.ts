@@ -2,32 +2,83 @@
 import { Buffer } from 'node:buffer';
 import type * as DatabaseModule from '@school/database';
 import { execFileSync } from 'node:child_process';
+import { lstatSync } from 'node:fs';
+import { basename, isAbsolute, join } from 'node:path';
+import { Client, type QueryArrayResult } from 'pg';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { issueBrowserSession, BROWSER_SESSION_COOKIE_NAME } from '@school/policy';
 const container = process.env.SCHOOL_V1_PG_CONTAINER ?? '';
 const permitted =
   process.env.SCHOOL_BASIC_V1_HTTP === '1' && /^school-v1-pg18-[a-z0-9]+$/.test(container);
-function sql(statement: string): string {
+let adminClient: Client | undefined;
+let runtimeClient: Client | undefined;
+
+async function sql(statement: string, runtime = false): Promise<string> {
   if (!permitted) throw Error('Run only in isolated Basic V1 harness');
-  return execFileSync(
-    'docker',
-    [
-      'exec',
-      '-i',
-      container,
-      'psql',
-      '-X',
-      '-qAt',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-U',
-      'postgres',
-      '-d',
-      'postgres',
-    ],
-    { input: statement, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
-  ).trim();
+  const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'];
+  const socket = process.env.SCHOOL_V1_PG_HTTP_SOCKET;
+  if (socket === undefined) {
+    return execFileSync('docker', ['exec', '-i', container, 'psql', ...args], {
+      input: runtime
+        ? 'SET SESSION AUTHORIZATION basic_v1_http_login; SET standard_conforming_strings=on; ' +
+          statement
+        : statement,
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+    }).trim();
+  }
+  const sandbox = process.env.TMPDIR ?? '';
+  const expectedContainer =
+    'school-v1-pg18-' +
+    basename(sandbox)
+      .replace(/[^a-z0-9]/gi, '')
+      .toLowerCase();
+  if (
+    !isAbsolute(sandbox) ||
+    expectedContainer !== container ||
+    socket !== join(sandbox, 'http-socket')
+  ) {
+    throw Error('Invalid isolated HTTP socket configuration');
+  }
+  const parent = lstatSync(sandbox);
+  if (
+    !parent.isDirectory() ||
+    parent.uid !== process.getuid?.() ||
+    (parent.mode & 0o077) !== 0 ||
+    !lstatSync(socket).isDirectory() ||
+    !lstatSync(join(socket, '.s.PGSQL.5432')).isSocket()
+  ) {
+    throw Error('HTTP fixture socket is not private and isolated');
+  }
+  let client = runtime ? runtimeClient : adminClient;
+  if (!client) {
+    client = new Client({
+      host: socket,
+      port: 5432,
+      database: 'postgres',
+      user: runtime ? 'basic_v1_http_login' : 'postgres',
+      ssl: false,
+      connectionTimeoutMillis: 5000,
+      options: '-c standard_conforming_strings=on',
+    });
+    await client.connect();
+    if (runtime) runtimeClient = client;
+    else adminClient = client;
+  }
+  // Preserve psql's unaligned, text-only output without JS date/number coercion.
+  const result = await client.query<unknown[]>({
+    text: statement,
+    rowMode: 'array',
+    types: { getTypeParser: () => (value: string) => value },
+  });
+  const parts: QueryArrayResult<unknown[]>[] = Array.isArray(result)
+    ? (result as QueryArrayResult<unknown[]>[])
+    : [result];
+  return parts
+    .flatMap((part) => part.rows.map((row) => row.join('|')))
+    .join('\n')
+    .trim();
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -114,11 +165,12 @@ const contexts: BrowserContext[] = [];
 let loginCreated = false;
 beforeAll(async () => {
   if (!permitted) throw Error('Run only through isolated Basic V1 harness');
-  sql(
+  await sql(
     'CREATE ROLE basic_v1_http_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; GRANT app_production_runtime TO basic_v1_http_login;',
   );
   loginCreated = true;
-  adapter.query = (s, p = []) => {
+  expect(await sql('SELECT session_user;', true)).toBe('basic_v1_http_login');
+  adapter.query = async (s, p = []) => {
     if (
       !/^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/.test(
         s,
@@ -128,18 +180,14 @@ beforeAll(async () => {
       throw Error('Unexpected fixture SQL contract');
     const statement = s.replace(/\$(\d+)/g, (_, n) => quote(p[Number(n) - 1]));
     const rows: unknown = JSON.parse(
-      sql(
-        "SET SESSION AUTHORIZATION basic_v1_http_login; SET standard_conforming_strings=on; SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" +
-          statement +
-          ') q;',
-      ),
+      await sql("SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" + statement + ') q;', true),
     );
     if (!Array.isArray(rows) || !rows.every(isRecord)) throw Error('Invalid SQL fixture rows');
     return Promise.resolve(rows);
   };
   for (const u of [office, finance, guardian, student]) {
     const binding = u.account.slice(0, -1) + '7';
-    sql(
+    await sql(
       'INSERT INTO iam.account(account_id,provider,provider_subject,email,assurance_level) VALUES(' +
         [u.account, 'https://identity.school.test', u.subject, u.subject + '@example.test', 'aal1']
           .map(quote)
@@ -216,15 +264,15 @@ beforeAll(async () => {
     ],
     [teacher, ['attendance.take', 'academics.exam.question.write', 'academics.marks.write']],
   ] as const)
-    sql(
+    await sql(
       'INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES ' +
         perms.map((p) => '(' + [tenant, u.role, p].map(quote).join(',') + ')').join(',') +
         ' ON CONFLICT DO NOTHING;',
     );
-  section = sql(
+  section = await sql(
     'SELECT section_id FROM academics.class_section WHERE tenant_id=' + quote(tenant) + ';',
   );
-  course = sql(
+  course = await sql(
     'SELECT course_version_id FROM academics.class_section WHERE tenant_id=' + quote(tenant) + ';',
   );
   browser = await chromium.launch({ headless: true });
@@ -232,8 +280,15 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const c of contexts) await c.close();
   await browser?.close();
-  if (loginCreated)
-    sql('REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login;');
+  try {
+    await runtimeClient?.end();
+    if (loginCreated)
+      await sql(
+        'REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login;',
+      );
+  } finally {
+    await adminClient?.end();
+  }
 });
 async function persona(
   u?:
@@ -248,7 +303,7 @@ async function persona(
   contexts.push(c);
   if (u) {
     const now = Math.floor(Date.now() / 1000);
-    const subject = sql(
+    const subject = await sql(
       'SELECT provider_subject FROM iam.account WHERE account_id=' + quote(u.account) + ';',
     );
     const issued = await issueBrowserSession({
@@ -269,7 +324,7 @@ async function persona(
       },
     });
     if (!issued.ok) throw Error(issued.message);
-    const ok = sql(
+    const ok = await sql(
       'SELECT iam.register_browser_session(' +
         [issued.claims.sessionId, u.account, tenant, u.member, campus, 'http-test-' + u.subject]
           .map(quote)
@@ -470,7 +525,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       anon = await persona();
     expect((await request(anon, 'office/students')).status).toBe(401);
     expect((await request(t, 'office/students')).status).toBe(403);
-    const day = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;"),
+    const day = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;"),
       month = day.slice(0, 7);
     const registration = {
       sectionId: section,
@@ -483,7 +538,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       guardianName: 'QA Guardian',
       phone: '01700000009',
     };
-    const priorDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date-1;");
+    const priorDay = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date-1;");
     const exited = (
       await good(
         o,
@@ -861,7 +916,7 @@ describe('Signed browser requests through production Worker guards and isolated 
     expect(Number(correctedFinal.subjects[0].rows[0].score)).toBe(80.25);
     // Preserve the earlier approval-only denial checks; grant the additional read
     // permissions only for the combined management-profile scenario.
-    sql(
+    await sql(
       'INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES ' +
         ['sis.office.register', 'billing.payment.verify']
           .map((p) => '(' + [tenant, admin.role, p].map(quote).join(',') + ')')
@@ -901,7 +956,7 @@ describe('Signed browser requests through production Worker guards and isolated 
         (v) => v.id === required(routines.versions[0]).id,
       ),
     );
-    const nextDay = sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+1;");
+    const nextDay = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+1;");
     const routineLine = routine.rows[0];
     const newRoutine = await good(a, 'academics/timetable', {
       action: 'replace',
@@ -944,7 +999,7 @@ describe('Signed browser requests through production Worker guards and isolated 
     expect((await good<Students>(o, 'office/students?search=HTTP-001')).students).toHaveLength(1);
     expect((await request(anon, question)).status).toBe(401);
     expect(
-      sql(
+      await sql(
         'SELECT balance_minor FROM billing.invoice WHERE tenant_id=' +
           quote(tenant) +
           ' AND invoice_id=' +
