@@ -238,6 +238,14 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070004_BASIC-37A_effective_correction_source.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-effective-source.sql
                   fi
+                  if [[ "${SCHOOL_S05_PROVENANCE_CANDIDATE:-0}" == 1 ]]; then
+                    if [[ "${SCHOOL_S05_REVISION_SOURCE_CANDIDATE:-0}" != 1 || "${SCHOOL_S05_RELEASE_E2E_CANDIDATE:-0}" != 1 ]]; then
+                      echo 'BASIC-37B requires verified BASIC-37A and signed correction E2E' >&2
+                      exit 2
+                    fi
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070005_BASIC-37B_correction_source_provenance.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-correction-source-provenance.sql
+                  fi
                   # S06-01 must be applied after the full S05 migration chain.
                   # Candidate-only fixture: never auto-apply to Production.
                   if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
