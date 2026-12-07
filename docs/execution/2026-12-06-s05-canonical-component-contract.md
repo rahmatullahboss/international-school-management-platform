@@ -107,6 +107,10 @@ Introduces an immutable decision receipt for a canonical correction request and 
 
 Moved ALL new calculation snapshot/input/publication INSERTs to occur only **after** both the revised subject calculation and the complete frozen GPA/allocation validation succeed. A failed validation now returns without introducing a partial corrected snapshot; statement failures in later writes still roll back the function's subtransaction. Before a correction decision, the original live assessment version, state and score must exactly match the frozen first-publication input. This is a source safety refinement; a real PG18 rollback test is still required.
 
+## BASIC-35 immutable revision-aware readback
+
+The signed published-result action now calls a private readback that performs the existing canonical AAL2/campus/student/original-publication check, then overlays only approved append-only revised subject snapshots and the latest revision's frozen GPA onto the report data. It validates consecutive per-student revision sequencing and nonempty component evidence. The original report hash and snapshots remain accessible in immutable history; rejected requests change no result. A4 Report Card marks revised outcomes with revision number and separate revision hash. This remains source-only until native QA and secure UI approval controls are verified.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

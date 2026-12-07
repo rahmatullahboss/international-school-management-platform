@@ -200,7 +200,7 @@ BEGIN
     OR jsonb_typeof(p_payload->'studentId') IS DISTINCT FROM 'string'
     OR (p_payload->>'studentId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
    THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
-   RETURN academics.basic_exam_published_result_read(p_session,exam_value,(p_payload->>'studentId')::uuid);
+   RETURN academics.basic_exam_component_revision_readback(p_session,exam_value,(p_payload->>'studentId')::uuid);
   END IF;
  END IF;
 

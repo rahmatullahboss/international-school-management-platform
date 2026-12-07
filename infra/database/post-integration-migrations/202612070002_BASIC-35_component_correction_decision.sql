@@ -408,6 +408,72 @@ END $decide$;
 REVOKE ALL ON FUNCTION academics.basic_exam_component_correction_decide(uuid,jsonb,text)
  FROM PUBLIC,app_runtime,app_production_runtime;
 
+
+-- Prefer the latest authorized immutable revision while preserving all original
+-- result/history rows. Rejected requests never change the published report.
+CREATE FUNCTION academics.basic_exam_component_revision_readback(
+ p_session uuid,p_exam uuid,p_student uuid
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,platform,iam,academics,gradebook,pg_temp AS $read$
+DECLARE
+ base jsonb; ctx record; new_subjects jsonb; newest record; source_count integer;
+BEGIN
+ -- Existing read checks AAL2 approver, campus, exam, student, original release
+ -- and every canonical original published component.
+ base:=academics.basic_exam_published_result_read(p_session,p_exam,p_student);
+ IF base->>'ok' IS DISTINCT FROM 'true' THEN RETURN base; END IF;
+ SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
+ IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
+ SELECT d.revised_gpa,d.revision_seq,d.revision_hash,d.decided_at
+ INTO newest
+ FROM academics.basic_exam_component_correction_decision d
+ WHERE d.tenant_id=ctx.tenant_id AND d.exam_id=p_exam
+   AND d.student_profile_id=p_student AND d.decision='approved'
+ ORDER BY d.revision_seq DESC LIMIT 1;
+ IF NOT FOUND THEN
+  RETURN base||jsonb_build_object('revised',false,'revision',0);
+ END IF;
+ SELECT count(*) INTO source_count FROM academics.basic_exam_component_correction_decision d
+ WHERE d.tenant_id=ctx.tenant_id AND d.exam_id=p_exam
+  AND d.student_profile_id=p_student AND d.decision='approved';
+ IF newest.revision_seq IS DISTINCT FROM source_count
+ THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;
+ SELECT jsonb_agg(
+   CASE WHEN d.request_id IS NULL THEN subject.v
+   ELSE subject.v||jsonb_build_object(
+     'percent',snap.calculated_percent,'label',snap.displayed_grade,
+     'gradePoint',snap.grade_point,'passing',d.revised_passing,
+     'componentFailures',d.revised_component_failures,
+     'revisionHash',d.revision_hash,
+     'components',COALESCE((
+       SELECT jsonb_agg(jsonb_build_object('code',cat.category_code,'label',cat.category_label,
+        'score',inp.raw_score,'maxMarks',inp.maximum_points,'state',inp.result_state)
+        ORDER BY cat.category_code)
+       FROM gradebook.grade_calculation_input inp
+       JOIN gradebook.assessment_category cat
+         ON cat.tenant_id=inp.tenant_id AND cat.category_id=inp.category_id
+       WHERE inp.tenant_id=snap.tenant_id AND inp.snapshot_id=snap.snapshot_id
+     ),'[]'::jsonb))
+   END ORDER BY subject.ordinality
+ ) INTO new_subjects
+ FROM jsonb_array_elements(base->'subjects') WITH ORDINALITY AS subject(v,ordinality)
+ LEFT JOIN academics.basic_exam_component_correction_decision d
+  ON d.tenant_id=ctx.tenant_id AND d.exam_id=p_exam AND d.student_profile_id=p_student
+   AND d.subject_id=(subject.v->>'subjectId')::uuid AND d.decision='approved'
+ LEFT JOIN gradebook.grade_calculation_snapshot snap
+  ON snap.tenant_id=d.tenant_id AND snap.snapshot_id=d.revised_snapshot_id;
+ IF new_subjects IS NULL OR jsonb_array_length(new_subjects)<>jsonb_array_length(base->'subjects')
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(new_subjects) s(v)
+  WHERE jsonb_typeof(v->'components') IS DISTINCT FROM 'array'
+    OR jsonb_array_length(v->'components')=0)
+ THEN RETURN jsonb_build_object('ok',false,'reason','grade-publication-review'); END IF;
+ RETURN base||jsonb_build_object('revised',true,'revision',newest.revision_seq,
+  'revisionHash',newest.revision_hash,'revisedAt',newest.decided_at,
+  'gpa',newest.revised_gpa,'subjects',new_subjects);
+END $read$;
+REVOKE ALL ON FUNCTION academics.basic_exam_component_revision_readback(uuid,uuid,uuid)
+ FROM PUBLIC,app_runtime,app_production_runtime;
+
 INSERT INTO platform.schema_migration(migration_id,stream_id,description)
 VALUES('202612070002_BASIC-35_component_correction_decision','BASIC-35',
  'Independent signed canonical grade-change decisions and append-only first revised snapshot/GPA publication')
