@@ -31,6 +31,53 @@ CREATE TRIGGER component_correction_link_immutable BEFORE UPDATE OR DELETE
  ON academics.basic_exam_component_correction_link FOR EACH ROW
  EXECUTE FUNCTION academics.basic_grade_course_revision_immutable();
 
+-- Only canonical evidence for this exact released subject/student/assessment
+-- may be bridged to a correction. Tenant-scoped FKs alone are insufficient:
+-- subject, source score, release hash, and frozen publication must all agree.
+CREATE FUNCTION academics.basic_exam_component_correction_source_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,academics,gradebook,pg_temp AS $source$
+BEGIN
+ IF NOT EXISTS (
+  SELECT 1
+  FROM gradebook.grade_change_request req
+  JOIN gradebook.assessment_result ar ON ar.tenant_id=req.tenant_id
+   AND ar.assessment_result_id=req.assessment_result_id
+  JOIN academics.basic_exam_component_assessment mapping ON
+   mapping.tenant_id=ar.tenant_id AND mapping.assessment_id=ar.assessment_id
+  JOIN academics.basic_exam_subject sub ON sub.tenant_id=mapping.tenant_id
+   AND sub.subject_id=mapping.subject_id
+  JOIN academics.basic_exam_candidate candidate ON candidate.tenant_id=sub.tenant_id
+   AND candidate.exam_id=sub.exam_id AND candidate.student_profile_id=ar.student_profile_id
+  JOIN gradebook.assessment_category category ON category.tenant_id=mapping.tenant_id
+   AND category.category_id=mapping.category_id
+  JOIN academics.basic_exam_result_release released ON released.tenant_id=sub.tenant_id
+   AND released.exam_id=sub.exam_id
+  JOIN academics.basic_exam_result_subject snapshot ON snapshot.tenant_id=sub.tenant_id
+   AND snapshot.exam_id=sub.exam_id AND snapshot.subject_id=sub.subject_id
+   AND snapshot.student_profile_id=ar.student_profile_id
+  JOIN gradebook.grade_calculation_input evidence ON evidence.tenant_id=snapshot.tenant_id
+   AND evidence.snapshot_id=snapshot.snapshot_id
+   AND evidence.assessment_id=ar.assessment_id
+  WHERE req.tenant_id=NEW.tenant_id AND req.request_id=NEW.request_id
+   AND req.request_status='pending'
+   AND sub.exam_id=NEW.exam_id AND sub.subject_id=NEW.subject_id
+   AND ar.student_profile_id=NEW.student_profile_id
+   AND ar.assessment_id=NEW.assessment_id
+   AND ar.version=NEW.source_result_version
+   AND category.category_code=NEW.component_code
+   AND released.evidence_hash=NEW.release_hash
+   AND (snapshot.input_versions->NEW.component_code->>'resultVersion')::bigint=ar.version
+   AND (snapshot.input_versions->NEW.component_code->>'assessmentId')::uuid=ar.assessment_id
+ ) THEN RAISE EXCEPTION 'component correction source mismatch'; END IF;
+ RETURN NEW;
+END $source$;
+REVOKE ALL ON FUNCTION academics.basic_exam_component_correction_source_guard()
+ FROM PUBLIC,app_runtime,app_production_runtime;
+CREATE TRIGGER component_correction_link_source_guard BEFORE INSERT
+ ON academics.basic_exam_component_correction_link FOR EACH ROW
+ EXECUTE FUNCTION academics.basic_exam_component_correction_source_guard();
+
 -- The legacy correction command must not modify a component correction request.
 -- A later atomic revision publisher must use an explicitly reviewed transition.
 CREATE FUNCTION academics.basic_exam_component_correction_hold()

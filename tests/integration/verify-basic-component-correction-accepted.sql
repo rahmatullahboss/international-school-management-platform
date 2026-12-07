@@ -8,7 +8,7 @@ DECLARE
  exam_value uuid; subject_value uuid; student uuid; assessment_value uuid;
  release_hash text; previous_score numeric; previous_version bigint;
  request_payload jsonb; res jsonb; request_value uuid; before_snap bigint;
- before_pub bigint; before_total bigint;
+ before_pub bigint; before_total bigint; forged_request uuid;
 BEGIN
  SELECT e.exam_id, r.evidence_hash INTO exam_value,release_hash
  FROM academics.basic_exam e JOIN academics.basic_exam_result_release r USING(tenant_id,exam_id)
@@ -69,6 +69,26 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN
   IF SQLERRM<>'component correction decision requires atomic revised publication'
   THEN RAISE; END IF;
+ END;
+ -- A second canonical request alone cannot fabricate a bridge with a false
+ -- release hash; the trigger must validate the frozen source, not just FKs.
+ BEGIN
+  INSERT INTO gradebook.grade_change_request(
+    tenant_id,assessment_result_id,requested_raw_score,requested_state,reason,requested_by
+  )
+  SELECT tid,r.assessment_result_id,67,'scored','Forged bridge must be rejected',teacher
+  FROM gradebook.assessment_result r
+  WHERE r.tenant_id=tid AND r.assessment_id=assessment_value
+    AND r.student_profile_id=student
+  RETURNING request_id INTO forged_request;
+  INSERT INTO academics.basic_exam_component_correction_link(
+    tenant_id,request_id,exam_id,subject_id,student_profile_id,assessment_id,
+    source_result_version,component_code,release_hash
+  ) VALUES(tid,request_value,exam_value,subject_value,student,assessment_value,
+    previous_version,'WRITTEN',repeat('0',64));
+  RAISE EXCEPTION 'forged component correction link accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'component correction source mismatch' THEN RAISE; END IF;
  END;
  BEGIN
   INSERT INTO gradebook.grade_change_decision(
