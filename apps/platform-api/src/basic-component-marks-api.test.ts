@@ -61,7 +61,8 @@ describe('BASIC-31 authenticated component marks HTTP surface', () => {
     expect(
       parseComponentMarksMutation({ ...correction, expectedSourceHash: 'b'.repeat(64) })?.payload,
     ).toMatchObject({
-      expectedSourceHash: 'b'.repeat(64), releaseHash: 'a'.repeat(64),
+      expectedSourceHash: 'b'.repeat(64),
+      releaseHash: 'a'.repeat(64),
     });
     for (const badSource of [
       { ...correction, expectedSourceHash: 'invalid' },

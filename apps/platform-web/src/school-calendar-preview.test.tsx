@@ -311,6 +311,32 @@ describe('S06 weekend and holiday draft screen', () => {
       await Promise.resolve();
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('অনুমতি নেই');
+    expect(host.textContent).toContain('MFA (AAL2)');
+    expect(
+      host.querySelector<HTMLAnchorElement>('a[href="/account-security"]')?.textContent,
+    ).toContain('Authenticator চালু করুন');
+    expect(host.textContent).toContain('অন্য');
+    expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not misdiagnose an unavailable calendar service as missing MFA', async () => {
+    const request = vi.fn(() =>
+      Promise.resolve(Response.json({ ok: false, reason: 'unavailable' }, { status: 503 })),
+    );
+    vi.stubGlobal('fetch', request);
+    await act(async () => {
+      root.render(
+        <SchoolCalendarPreview
+          startsOn="2026-12-01"
+          endsOn="2026-12-31"
+          yearId="99300000-0000-4000-8000-000000000100"
+        />,
+      );
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('যাচাই করা যায়নি');
+    expect(host.querySelector('a[href="/account-security"]')).toBeNull();
     expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
     expect(request).toHaveBeenCalledTimes(1);
   });

@@ -891,9 +891,9 @@ export function BasicComponentMarks({
                               ? 'অনুপস্থিত'
                               : (correctionSource.score ?? '—')}{' '}
                             / {correctionSource.maxMarks}{' '}
-                             {correctionSource.sourceRevision > 0
-                               ? ` · সংশোধন সংস্করণ ${correctionSource.sourceRevision}`
-                               : ' · মূল প্রকাশনা'}
+                            {correctionSource.sourceRevision > 0
+                              ? ` · সংশোধন সংস্করণ ${correctionSource.sourceRevision}`
+                              : ' · মূল প্রকাশনা'}
                           </p>
                           <label>
                             নতুন নম্বর

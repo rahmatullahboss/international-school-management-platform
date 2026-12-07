@@ -436,9 +436,16 @@ describe('BASIC-31 component marks browser editor', () => {
     expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(false);
     await click('সংশোধনের আবেদন জমা দিন');
     expect(writes[0]).toMatchObject({
-      action: 'correct-request', examId, subjectId, studentId, code: 'WRITTEN',
-      state: 'scored', score: 67, expectedVersion: 2,
-      releaseHash: 'a'.repeat(64), expectedSourceHash: 'b'.repeat(64),
+      action: 'correct-request',
+      examId,
+      subjectId,
+      studentId,
+      code: 'WRITTEN',
+      state: 'scored',
+      score: 67,
+      expectedVersion: 2,
+      releaseHash: 'a'.repeat(64),
+      expectedSourceHash: 'b'.repeat(64),
     });
   });
   it('requires independent reason before approving or rejecting a correction', async () => {

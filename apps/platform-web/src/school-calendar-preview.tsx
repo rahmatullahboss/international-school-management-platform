@@ -23,7 +23,8 @@ type PublishedCalendar = {
 };
 type CalendarListReply = { ok: boolean; reason?: string; calendars?: PublishedCalendar[] };
 const messages: Record<string, string> = {
-  'permission-denied': 'এই ক্যালেন্ডার প্রকাশের অনুমতি নেই।',
+  'permission-denied':
+    'ক্যালেন্ডারের অনুমতি নেই। অনুমোদিত Owner/Admin হলে MFA (AAL2) চালু করে পুনরায় লগইন করুন।',
   'tenant-admin-required': 'একাধিক ক্যাম্পাসের ক্যালেন্ডার কেন্দ্রীয় প্রশাসক নির্ধারণ করবেন।',
   'scope-not-found': 'এই শিক্ষাবর্ষ পাওয়া যায়নি। সেটিংস রিফ্রেশ করুন।',
   'revision-conflict': 'এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে সংরক্ষিত। রিফ্রেশ করুন।',
@@ -462,6 +463,14 @@ export function SchoolCalendarPreview({
         {serverError ? (
           <>
             <p role="alert">{serverError}</p>
+            {serverError === messages['permission-denied'] ? (
+              <p className="wizard-note">
+                অনুমোদিত Owner/Admin হলে{' '}
+                <a href="/account-security">অ্যাকাউন্ট নিরাপত্তা থেকে Authenticator চালু করুন</a>{' '}
+                এবং ৬ সংখ্যার কোড দিয়ে পুনরায় লগইন করুন। MFA চালু করলেই অন্য ব্যবহারকারীর অনুমতি
+                বৃদ্ধি পাবে না।
+              </p>
+            ) : null}
             <button type="button" onClick={() => setReload((value) => value + 1)}>
               প্রকাশিত ক্যালেন্ডার আবার যাচাই করুন
             </button>
