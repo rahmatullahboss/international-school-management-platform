@@ -140,7 +140,7 @@ DECLARE
  e academics.basic_exam%ROWTYPE; orig academics.basic_exam_result_subject%ROWTYPE;
  released academics.basic_exam_result_release%ROWTYPE;
  base_snapshot gradebook.grade_calculation_snapshot%ROWTYPE;
- cfg jsonb; chosen uuid; old_input record; subject_value uuid; revision_value uuid;
+ cfg jsonb;  old_input record; subject_value uuid; revision_value uuid;
  old_previous platform.operator_domain_command_receipt%ROWTYPE;
  request_hash text; decision_value text; reason_value text; req_value uuid; expect_hash text;
  now_at timestamptz:=clock_timestamp(); corr uuid:=gen_random_uuid();
@@ -213,6 +213,16 @@ BEGIN
   AND subject_id=link.subject_id AND student_profile_id=link.student_profile_id;
  SELECT * INTO base_snapshot FROM gradebook.grade_calculation_snapshot
  WHERE tenant_id=ctx.tenant_id AND snapshot_id=orig.snapshot_id;
+ IF NOT EXISTS(
+  SELECT 1 FROM gradebook.assessment_result ar
+  JOIN gradebook.grade_calculation_input frozen ON frozen.tenant_id=ar.tenant_id
+   AND frozen.assessment_id=ar.assessment_id AND frozen.snapshot_id=orig.snapshot_id
+  WHERE ar.tenant_id=ctx.tenant_id AND ar.assessment_result_id=req.assessment_result_id
+   AND ar.student_profile_id=link.student_profile_id AND ar.assessment_id=link.assessment_id
+   AND ar.version=link.source_result_version
+   AND ar.result_state=frozen.result_state
+   AND ar.raw_score IS NOT DISTINCT FROM frozen.raw_score
+ ) THEN RETURN jsonb_build_object('ok',false,'reason','revision-conflict'); END IF;
  IF orig.snapshot_id IS NULL OR base_snapshot.snapshot_id IS NULL
  OR EXISTS(SELECT 1 FROM gradebook.gradebook_lock l
     WHERE l.tenant_id=ctx.tenant_id AND l.section_id=e.section_id
@@ -290,22 +300,6 @@ BEGIN
       AND NOT g.passing ORDER BY g.minimum_percent ASC,g.scale_level_id LIMIT 1;
     IF grade.scale_level_id IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
   END IF;
-  INSERT INTO gradebook.grade_calculation_snapshot(tenant_id,section_id,reporting_period_id,
-   student_profile_id,policy_version_id,category_percentages,calculated_percent,displayed_grade,
-   grade_point,formula,calculated_at)
-  VALUES(ctx.tenant_id,e.section_id,e.reporting_period_id,link.student_profile_id,
-   released.policy_version_id,normalized,rounded,grade.level_label,grade.grade_point,
-   'basic-component-correction-v1',now_at)
-  RETURNING snapshot_id INTO revision_value;
-  FOR source_input IN SELECT value FROM jsonb_array_elements(input_rows) LOOP
-   INSERT INTO gradebook.grade_calculation_input(tenant_id,snapshot_id,assessment_id,category_id,
-     result_state,raw_score,maximum_points,included,normalized_percent)
-   VALUES(ctx.tenant_id,revision_value,(source_input->>'assessmentId')::uuid,
-    (source_input->>'categoryId')::uuid,source_input->>'state',(source_input->>'score')::numeric,
-    (source_input->>'maxMarks')::numeric,true,(source_input->>'percent')::numeric);
-  END LOOP;
-  INSERT INTO gradebook.grade_publication(tenant_id,snapshot_id,available_from,published_by,published_at)
-  VALUES(ctx.tenant_id,revision_value,now_at,ctx.account_id,now_at);
 
   IF cfg->>'mode'='qualitative' THEN
    revised_gpa:=jsonb_build_object('status','not-applicable');
@@ -351,6 +345,23 @@ BEGIN
    IF COALESCE(revised_gpa->>'status','') NOT IN('calculated','failed')
    THEN RETURN jsonb_build_object('ok',false,'reason','invalid-allocation'); END IF;
   END IF;
+  INSERT INTO gradebook.grade_calculation_snapshot(tenant_id,section_id,reporting_period_id,
+   student_profile_id,policy_version_id,category_percentages,calculated_percent,displayed_grade,
+   grade_point,formula,calculated_at)
+  VALUES(ctx.tenant_id,e.section_id,e.reporting_period_id,link.student_profile_id,
+   released.policy_version_id,normalized,rounded,grade.level_label,grade.grade_point,
+   'basic-component-correction-v1',now_at)
+  RETURNING snapshot_id INTO revision_value;
+  FOR source_input IN SELECT value FROM jsonb_array_elements(input_rows) LOOP
+   INSERT INTO gradebook.grade_calculation_input(tenant_id,snapshot_id,assessment_id,category_id,
+     result_state,raw_score,maximum_points,included,normalized_percent)
+   VALUES(ctx.tenant_id,revision_value,(source_input->>'assessmentId')::uuid,
+    (source_input->>'categoryId')::uuid,source_input->>'state',(source_input->>'score')::numeric,
+    (source_input->>'maxMarks')::numeric,true,(source_input->>'percent')::numeric);
+  END LOOP;
+  INSERT INTO gradebook.grade_publication(tenant_id,snapshot_id,available_from,published_by,published_at)
+  VALUES(ctx.tenant_id,revision_value,now_at,ctx.account_id,now_at);
+
   SELECT COALESCE(max(d.revision_seq),0)+1 INTO p_seq
    FROM academics.basic_exam_component_correction_decision d
    WHERE d.tenant_id=ctx.tenant_id AND d.exam_id=link.exam_id

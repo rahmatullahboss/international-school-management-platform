@@ -103,6 +103,10 @@ Introduces an immutable decision receipt for a canonical correction request and 
 
 **Important scope limit:** one approved correction per student+subject in this V1; a further correction must acquire a new effective source version in a future revision design. This is not yet available as an HTTP/UI action until release-readback and native QA are complete. The implementation is source-only and has NOT passed PG18 tests, authorization review or cold restore. No Main/Production release.
 
+## BASIC-35 atomicity refinement
+
+Moved ALL new calculation snapshot/input/publication INSERTs to occur only **after** both the revised subject calculation and the complete frozen GPA/allocation validation succeed. A failed validation now returns without introducing a partial corrected snapshot; statement failures in later writes still roll back the function's subtransaction. Before a correction decision, the original live assessment version, state and score must exactly match the frozen first-publication input. This is a source safety refinement; a real PG18 rollback test is still required.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
