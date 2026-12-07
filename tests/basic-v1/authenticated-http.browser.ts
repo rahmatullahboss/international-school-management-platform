@@ -1008,4 +1008,70 @@ describe('Signed browser requests through production Worker guards and isolated 
       ),
     ).toBe('60000');
   });
+
+  if (process.env.SCHOOL_S06_CANDIDATE === '1') {
+    it('publishes one scoped calendar through actual signed HTTP, rejects unauthorized and duplicate writes', async () => {
+      const a = await persona(admin);
+      const t = await persona(teacher);
+      const anon = await persona();
+      const path = 'school/instructional-calendar';
+      expect((await request(anon, path)).status).toBe(401);
+      expect((await request(t, path)).status).toBe(403);
+      const setup = await good<{ years: { id: string; endsOn: string }[] }>(a, 'school/setup');
+      const last = setup.years
+        .map((item) => item.endsOn)
+        .sort()
+        .at(-1);
+      if (!last) throw Error('Expected published fixture academic year');
+      const from = new Date(last + 'T00:00:00Z');
+      from.setUTCDate(from.getUTCDate() + 1);
+      const to = new Date(from);
+      to.setUTCDate(to.getUTCDate() + 364);
+      const year = await good(
+        a,
+        'school/setup',
+        {
+          action: 'year',
+          code: 'HTTP-S06',
+          name: 'S06 signed browser year',
+          startsOn: from.toISOString().slice(0, 10),
+          endsOn: to.toISOString().slice(0, 10),
+        },
+        'http-calendar-year-001',
+      );
+      const payload = {
+        action: 'publish',
+        yearId: year.id,
+        weekends: [5, 6],
+        holidays: [
+          {
+            date: from.toISOString().slice(0, 10),
+            label: 'Verified special closure',
+          },
+        ],
+        expectedVersion: 0,
+      };
+      const published = await good(a, path, payload, 'http-calendar-publish-001');
+      expect(published.replayed).toBe(false);
+      expect(published.version).toBe(1);
+      expect((await good(a, path, payload, 'http-calendar-publish-001')).replayed).toBe(true);
+      expect(
+        (await request(a, path, { ...payload, weekends: [5] }, 'http-calendar-publish-001')).status,
+      ).toBe(409);
+      expect((await request(a, path, payload, 'http-calendar-publish-002')).status).toBe(409);
+      const list = await good<{
+        calendars: {
+          id: string;
+          yearId: string;
+          days: number;
+          specialHolidays: { date: string }[];
+        }[];
+      }>(a, path);
+      const calendar = list.calendars.find((item) => item.yearId === year.id);
+      expect(calendar?.id).toBe(published.id);
+      expect(calendar?.days).toBe(365);
+      expect(calendar?.specialHolidays).toHaveLength(1);
+      expect((await request(t, path, payload)).status).toBe(403);
+    });
+  }
 });

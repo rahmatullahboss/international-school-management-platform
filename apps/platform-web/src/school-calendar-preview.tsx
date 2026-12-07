@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { readBasicJson } from './basic-json';
 import {
   buildAcademicCalendarPreview,
   summarizeAcademicCalendarTerms,
@@ -9,6 +10,26 @@ import {
 } from './school-calendar-plan';
 
 const EMPTY_TERMS: readonly CalendarTermInterval[] = [];
+const endpoint = '/auth/v1/school/instructional-calendar';
+type PublishedCalendar = {
+  id: string;
+  yearId: string;
+  state: string;
+  version: number;
+  weekends: number[];
+  specialHolidays: CalendarHoliday[];
+  days: number;
+  closed: number;
+};
+type CalendarListReply = { ok: boolean; reason?: string; calendars?: PublishedCalendar[] };
+const messages: Record<string, string> = {
+  'permission-denied': 'এই ক্যালেন্ডার প্রকাশের অনুমতি নেই।',
+  'tenant-admin-required': 'একাধিক ক্যাম্পাসের ক্যালেন্ডার কেন্দ্রীয় প্রশাসক নির্ধারণ করবেন।',
+  'scope-not-found': 'এই শিক্ষাবর্ষ পাওয়া যায়নি। সেটিংস রিফ্রেশ করুন।',
+  'revision-conflict': 'এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে সংরক্ষিত। রিফ্রেশ করুন।',
+  conflict: 'একই অনুরোধের সঙ্গে পরিবর্তন মিলেনি।',
+  invalid: 'শিক্ষাবর্ষ, সাপ্তাহিক বন্ধ ও ছুটির তারিখ যাচাই করুন।',
+};
 
 const WEEKDAYS = [
   'রবিবার',
@@ -28,16 +49,74 @@ export function SchoolCalendarPreview({
   startsOn,
   endsOn,
   terms = EMPTY_TERMS,
+  yearId,
 }: {
   startsOn: string;
   endsOn: string;
   terms?: readonly CalendarTermInterval[];
+  yearId?: string | undefined;
 }): ReactElement {
   const [weekends, setWeekends] = useState<number[]>([]);
   const [holidays, setHolidays] = useState<CalendarHoliday[]>([]);
   const [date, setDate] = useState('');
   const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
+  const [published, setPublished] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    if (!yearId) {
+      setPublished(null);
+      setServerError('');
+      return;
+    }
+    const controller = new AbortController();
+    setPublished(null);
+    setLoading(true);
+    setServerError('');
+    void (async () => {
+      try {
+        const response = await fetch(endpoint, {
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const result = await readBasicJson<CalendarListReply>(response);
+        if (!response.ok || result.ok !== true || !Array.isArray(result.calendars))
+          throw Error(messages[result.reason ?? ''] ?? 'প্রকাশিত ক্যালেন্ডার যাচাই করা যায়নি।');
+        if (!controller.signal.aborted) {
+          const saved = result.calendars.find((calendar) => calendar.yearId === yearId);
+          if (saved) {
+            if (!Array.isArray(saved.weekends) || !Array.isArray(saved.specialHolidays))
+              throw Error('প্রকাশিত ক্যালেন্ডারের তথ্য যাচাই করা যায়নি।');
+            const source = buildAcademicCalendarPreview(
+              startsOn,
+              endsOn,
+              saved.weekends,
+              saved.specialHolidays,
+            );
+            if (saved.days !== source.totalDays || saved.closed !== source.closedDays)
+              throw Error('প্রকাশিত ক্যালেন্ডারের দিনের হিসাব মেলেনি।');
+            setWeekends([...saved.weekends]);
+            setHolidays([...saved.specialHolidays]);
+          }
+          setPublished(Boolean(saved));
+        }
+      } catch (cause) {
+        if (!controller.signal.aborted)
+          setServerError(
+            cause instanceof Error ? cause.message : 'প্রকাশিত ক্যালেন্ডার যাচাই করা যায়নি।',
+          );
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [yearId, startsOn, endsOn, reload]);
   const { preview, termSummaries, error } = useMemo((): {
     preview: AcademicCalendarPreview | undefined;
     termSummaries: readonly CalendarTermSummary[];
@@ -75,15 +154,58 @@ export function SchoolCalendarPreview({
     }
   }
 
+  async function publish(): Promise<void> {
+    if (!yearId || published !== false || loading || saving || serverError || !preview) return;
+    if (
+      !window.confirm(
+        'এই শিক্ষাবর্ষের সাপ্তাহিক বন্ধ ও বিশেষ ছুটির তারিখ স্থায়ীভাবে প্রকাশ করবেন? প্রকাশিত ক্যালেন্ডার সরাসরি পরিবর্তন করা যাবে না। বিদ্যমান হাজিরা, রুটিন ও ফলাফল পরিবর্তন হবে না।',
+      )
+    )
+      return;
+    setSaving(true);
+    setNotice('');
+    setServerError('');
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'school-calendar:' + crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          action: 'publish',
+          yearId,
+          weekends,
+          holidays,
+          expectedVersion: 0,
+        }),
+      });
+      const result = await readBasicJson<{ ok: boolean; reason?: string; id?: string }>(response);
+      if (!response.ok || result.ok !== true || typeof result.id !== 'string')
+        throw Error(messages[result.reason ?? ''] ?? 'ক্যালেন্ডার প্রকাশ করা যায়নি।');
+      setPublished(true);
+      setNotice(
+        'শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশিত হয়েছে। পুরোনো হাজিরা, রুটিন ও ফলাফল অপরিবর্তিত রয়েছে।',
+      );
+    } catch (cause) {
+      setServerError(cause instanceof Error ? cause.message : 'ক্যালেন্ডার প্রকাশ করা যায়নি।');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <details className="wizard-calendar-preview">
       <summary>সাপ্তাহিক বন্ধ ও বিশেষ ছুটির দিন — পরিকল্পনার প্রিভিউ</summary>
       <p className="wizard-note" role="status">
-        এটি কেবল খসড়া পরিকল্পনা। <strong>বন্ধের দিনগুলো এখনো সার্ভারে সংরক্ষিত হবে না।</strong>
-        শিক্ষাবর্ষ/টার্ম সংরক্ষণ থেকে এটি আলাদা; পূর্ণ ক্যালেন্ডার প্রকাশের ব্যবস্থা প্রস্তুত হলে
-        অনুমোদিত অ্যাকাউন্ট থেকে সংরক্ষণ করা যাবে।
+        এটি কেবল খসড়া পরিকল্পনা।{' '}
+        <strong>পরিষ্কারভাবে প্রকাশ না করা পর্যন্ত বন্ধের দিনগুলো সার্ভারে সংরক্ষিত হবে না।</strong>
+        শিক্ষাবর্ষ/টার্ম সংরক্ষণ থেকে ক্যালেন্ডার প্রকাশ আলাদা। প্রকাশিত ক্যালেন্ডার অপরিবর্তনীয়;
+        বিদ্যমান হাজিরা, রুটিন ও ফলাফল স্বয়ংক্রিয়ভাবে পরিবর্তিত হবে না।
       </p>
-      <fieldset>
+      <fieldset disabled={published === true}>
         <legend>প্রতি সপ্তাহে কোন দিনগুলো বন্ধ?</legend>
         <p className="wizard-note">
           কোনো দিন স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি; প্রতিষ্ঠান অনুযায়ী বন্ধের দিন বেছে নিন।
@@ -107,7 +229,7 @@ export function SchoolCalendarPreview({
           ))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset disabled={published === true}>
         <legend>বিশেষ বন্ধের দিন যোগ করুন (ঐচ্ছিক)</legend>
         <div className="wizard-fields">
           <label>
@@ -188,6 +310,31 @@ export function SchoolCalendarPreview({
           </p>
         </div>
       ) : null}
+      <div className="wizard-calendar-publication">
+        {!yearId ? (
+          <p className="wizard-note">ক্যালেন্ডার প্রকাশ করতে আগে শিক্ষাবর্ষ সংরক্ষণ করুন।</p>
+        ) : loading ? (
+          <p role="status">প্রকাশিত ক্যালেন্ডারের অবস্থা যাচাই হচ্ছে…</p>
+        ) : published === true ? (
+          <p role="status">
+            এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে প্রকাশিত। বর্তমান খসড়ার পরিবর্তন সার্ভারে সংরক্ষিত
+            হয়নি। প্রকাশিত নীতি সরাসরি সম্পাদনা করা যায় না।
+          </p>
+        ) : published === false && !serverError ? (
+          <button type="button" disabled={!preview || saving} onClick={() => void publish()}>
+            {saving ? 'ক্যালেন্ডার প্রকাশ হচ্ছে…' : 'এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন'}
+          </button>
+        ) : null}
+        {notice ? <p role="status">{notice}</p> : null}
+        {serverError ? (
+          <>
+            <p role="alert">{serverError}</p>
+            <button type="button" onClick={() => setReload((value) => value + 1)}>
+              প্রকাশিত ক্যালেন্ডার আবার যাচাই করুন
+            </button>
+          </>
+        ) : null}
+      </div>
     </details>
   );
 }

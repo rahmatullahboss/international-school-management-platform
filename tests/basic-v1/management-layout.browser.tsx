@@ -949,7 +949,7 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
     await fridayPreview.click();
     expect(await fridayPreview.isChecked()).toBe(true);
     expect(
-      await calendarPreview.getByText('বন্ধের দিনগুলো এখনো সার্ভারে সংরক্ষিত হবে না।').isVisible(),
+      await calendarPreview.getByText('প্রকাশ না করা পর্যন্ত বন্ধের দিনগুলো সার্ভারে সংরক্ষিত হবে না।').isVisible(),
     ).toBe(true);
     expect(
       await page.evaluate(
