@@ -1,5 +1,6 @@
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
+import { scopedBasicReportName } from './basic-report-name';
 import { BasicComponentMarks, type ComponentExamMode } from './basic-component-marks';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
@@ -75,6 +76,7 @@ export function ExamMarksheet({
     <section className="basic-marksheet" data-ready="yes">
       <SchoolPrintHeader school={brand.school} campus={brand.campus} brand={brand} />
       <h3>মার্কশিট — {detail.title}</h3>
+      <p>পরীক্ষার রেকর্ড সংস্করণ: {detail.version}</p>
       <p>
         {detail.section} · {candidate.name} · রোল {candidate.roll} · {candidate.number}
       </p>
@@ -499,7 +501,11 @@ export function BasicExamMarks(): ReactElement {
                 <>
                   {detail.final ? (
                     <ReportCsv
-                      name="exam-marks"
+                      name={scopedBasicReportName(
+                        'exam-marks',
+                        [detail.examId, current.id],
+                        detail.version,
+                      )}
                       rows={[
                         [
                           'Exam',

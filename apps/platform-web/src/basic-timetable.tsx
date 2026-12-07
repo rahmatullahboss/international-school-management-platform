@@ -1,6 +1,7 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
+import { scopedBasicReportName } from './basic-report-name';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
 import './basic-timetable.css';
@@ -48,7 +49,7 @@ export function TimetableDocument({
   brand,
 }: {
   rows: Row[];
-  version?: (Option & { startsOn: string; endsOn: string }) | undefined;
+  version?: (Option & { startsOn: string; endsOn: string; version?: number }) | undefined;
   brand?: PrintBrand | undefined;
 }): ReactElement {
   return (
@@ -57,6 +58,7 @@ export function TimetableDocument({
         <SchoolPrintHeader school={brand.school} campus={brand.campus} brand={brand} />
       ) : null}
       <h3>{version?.name}</h3>
+      {version?.version ? <p>প্রকাশিত রুটিন সংস্করণ: {version.version}</p> : null}
       <p>
         {version?.startsOn} – {version?.endsOn}
       </p>
@@ -566,7 +568,11 @@ export function BasicTimetable(): ReactElement {
       ) : null}
       {rows ? (
         <ReportCsv
-          name="class-routine"
+          name={scopedBasicReportName(
+            'class-routine',
+            [selected],
+            data?.versions.find((v) => v.id === selected)?.version,
+          )}
           rows={[
             ['Weekday', 'Start', 'End', 'Section', 'Subject', 'Teacher'],
             ...rows.map((r) => [
