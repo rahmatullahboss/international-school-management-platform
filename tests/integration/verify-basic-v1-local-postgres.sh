@@ -184,7 +184,23 @@ case "${1:-all}" in
                 fi
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060001_BASIC-26_monthly_finance.sql
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-monthly-finance.sql
-                # BASIC-27 requires native AUTH-18/BASIC-25; legacy fixtures remain compatible.
+                # Opt-in S06 admission assessment: read-only, synthetic fixture only.
+                  verify_s06_admission_phase() {
+                    local expected="$1"
+                    local actual
+                    actual="$(psql -X -v ON_ERROR_STOP=1 -A -t -f infra/database/verification/school-s06-01-02-production-preflight.sql)" || return 1
+                    if [[ "$actual" != *"|${expected}|f"* ]]; then
+                      echo "S06 read-only admission preflight failed: expected ${expected}" >&2
+                      return 1
+                    fi
+                    printf 'S06 read-only admission phase %s PASS (release authorization false)\n' "$expected"
+                  }
+                  if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 &&
+                        ( "${SCHOOL_S06_CANDIDATE:-0}" != 1 || "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" != 1 ) ]]; then
+                    echo 'S06 admission phase QA requires both isolated signed S06 candidate flags' >&2
+                    exit 2
+                  fi
+                  # BASIC-27 requires native AUTH-18/BASIC-25; legacy fixtures remain compatible.
                 if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060002_BASIC-27_grade_subject_policy.sql
                   if [[ "${SCHOOL_S04_CANDIDATE:-0}" == 1 ]]; then
@@ -192,6 +208,9 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-grade-subject-guards.sql
                   fi
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060003_BASIC-28_school_grading_policies.sql
+                  if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
+                    verify_s06_admission_phase BLOCKED_S05_INCOMPLETE
+                  fi
                   if [[ "${SCHOOL_S05_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-grading-policy.sql
                   fi
@@ -246,14 +265,28 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070005_BASIC-37B_correction_source_provenance.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-correction-source-provenance.sql
                   fi
+                  if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
+                    verify_s06_admission_phase S06_01_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED
+                  fi
                   # S06-01 must be applied after the full S05 migration chain.
                   # Candidate-only fixture: never auto-apply to Production.
                   if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
+                    if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
+                      verify_s06_admission_phase S06_02_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED
+                    fi
                     if [[ "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" == 1 ]]; then
                       psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070002_S06-02_calendar_amendments.sql
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s06-calendar-amendments.sql
+                      if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
+                        verify_s06_admission_phase S06_02_APPLIED_NEEDS_LIVE_POSTFLIGHT
+                        # Negative ACL drift test against disposable PostgreSQL only.
+                        psql -X -v ON_ERROR_STOP=1 -c 'GRANT EXECUTE ON FUNCTION platform.basic_school_calendar_amendment(uuid,text,jsonb,text) TO PUBLIC' >/dev/null
+                        verify_s06_admission_phase BLOCKED_PARTIAL_APPLY_OR_CATALOG_DRIFT
+                        psql -X -v ON_ERROR_STOP=1 -c 'REVOKE EXECUTE ON FUNCTION platform.basic_school_calendar_amendment(uuid,text,jsonb,text) FROM PUBLIC' >/dev/null
+                        verify_s06_admission_phase S06_02_APPLIED_NEEDS_LIVE_POSTFLIGHT
+                      fi
                     fi
                   elif [[ "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" == 1 ]]; then
                     echo 'S06-02 requires verified S06-01 signed calendar publication' >&2
