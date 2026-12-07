@@ -78,14 +78,17 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
         </a>
         <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
         <p>
-          Two-factor authentication (MFA) — সাধারণ লগইনের জন্য ঐচ্ছিক। কিছু সংবেদনশীল কাজে অতিরিক্ত
-          নিরাপত্তা প্রয়োজন হতে পারে।
+          Two-factor authentication (MFA) — সাধারণ লগইনে ঐচ্ছিক, কিন্তু ক্যালেন্ডার প্রকাশ বা সংশোধন
+          এবং দায়িত্ব/অনুমতি পরিবর্তনের মতো সংবেদনশীল কাজে AAL2 প্রয়োজন।
         </p>
         {enabled === true ? (
           <p role="status">Authenticator চালু আছে।</p>
         ) : enabled === false ? (
           <>
-            <p>Authenticator বন্ধ আছে। চাইলে চালু করুন।</p>
+            <p>
+              Authenticator বন্ধ আছে। অনুমোদিত Owner/Admin হিসেবে সংবেদনশীল কাজ করতে হলে চালু করুন।
+              এটি নতুন অ্যাকাউন্ট তৈরি করবে না বা অতিরিক্ত দায়িত্ব দেবে না।
+            </p>
             <form className="school-native-form" onSubmit={(event) => void submit(event)}>
               <label>
                 বর্তমান পাসওয়ার্ড
@@ -128,7 +131,8 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
         {message && <p role="status">{message}</p>}
         {done && (
           <p>
-            নিরাপত্তার জন্য আগের session বন্ধ করা হয়েছে। <a href="/login">আবার লগইন করুন</a>।
+            নিরাপত্তার জন্য আগের session বন্ধ করা হয়েছে। <a href="/login">আবার লগইন করুন</a> এবং
+            Authenticator-এর নতুন ৬ সংখ্যার কোড ব্যবহার করুন।
           </p>
         )}
       </section>
