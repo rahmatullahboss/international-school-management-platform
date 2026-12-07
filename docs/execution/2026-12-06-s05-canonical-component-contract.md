@@ -131,6 +131,10 @@ The mounted approver test now asserts that Approve and Reject are disabled witho
 
 Once a subject correction has been independently approved, the teacher-facing correction-source read and the signed request writer return an explicit `already-revised` outcome rather than attempting to reuse the frozen original version. This V1 deliberately fails closed on repeat corrections rather than silently writing against stale original marks. An immutable next-source-version protocol is required before multi-revision corrections can be enabled. Native negative assertion authored, not executed.
 
+## HTTP conflict responses for new correction lifecycle
+
+Updated the existing HTTP reason mapping to return a bounded 409 conflict for not-released, already-revised, duplicate-pending, no-change, grade-policy/score and frozen GPA-allocation failures. Previously those database rejection reasons fell through to a 503 transient error; the browser retained the same idempotency retry key and could block subsequent corrected requests. Bengali form messages now explain the invalid allocation/score reason. This is source-only pending HTTP regression execution.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

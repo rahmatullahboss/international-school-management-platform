@@ -1458,6 +1458,14 @@ export async function handleBasicCashCounter(
                     'attendance-review-required',
                     'salary-month-conflict',
                     'grade-publication-review',
+                    'not-released',
+                    'pending-correction',
+                    'no-change',
+                    'already-revised',
+                    'allocation-not-configured',
+                    'invalid-allocation',
+                    'invalid-policy',
+                    'invalid-score',
                     'timetable-review-required',
                   ].includes(reason) ||
                   reason.startsWith('basic-fee-') ||

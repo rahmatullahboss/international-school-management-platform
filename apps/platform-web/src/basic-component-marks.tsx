@@ -100,6 +100,9 @@ const errors: Record<string, string> = {
   'scope-not-found': 'এই বিষয়ে বা পরীক্ষার্থীর তথ্য পাওয়া যায়নি।',
   'not-configured': 'এই পরীক্ষার জন্য গ্রেডিং নীতি নির্বাচন করা হয়নি।',
   'invalid-policy': 'নীতির component ও weight যাচাই করুন।',
+  'invalid-score': 'সংশোধনের নম্বর বা অনুপস্থিতির তথ্য যাচাই করুন।',
+  'invalid-allocation': 'GPA নির্ধারণের Subject Allocation অসম্পূর্ণ বা অসংগত।',
+  'allocation-not-configured': 'এই পরীক্ষার GPA-এর Subject Allocation নির্ধারণ করা হয়নি।',
   invalid: 'সকল নম্বর ও পরীক্ষার্থীর তথ্য যাচাই করুন।',
   conflict: 'আগের অনুরোধের সঙ্গে ভিন্ন তথ্য পাওয়া গেছে।',
 };
