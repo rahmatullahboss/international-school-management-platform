@@ -195,11 +195,6 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-school-grading-policy.sql
                   fi
-                  # S06-01 is an isolated candidate only. Never auto-admit to Production.
-                  if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
-                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
-                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
-                  fi
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql
                   if [[ "${SCHOOL_S05_BINDING_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-exam-grading-policy.sql
@@ -229,6 +224,13 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-release-e2e.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-accepted.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-decision.sql
+                  fi
+                  # S06-01 must be applied *after* the complete S05 BASIC-29..35
+                  # chain, otherwise credential count/receipt admission fails closed.
+                  # Candidate-only fixture: never auto-apply to Production.
+                  if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
                   fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
