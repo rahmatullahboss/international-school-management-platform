@@ -66,6 +66,17 @@ type PreviewRead = {
   };
   snapshotPublished: false;
 };
+type CorrectionReview = {
+  ok: true;
+  examId: string;
+  reviewOnly: true;
+  requests: Array<{
+    requestId: string; studentId: string; student: string; subjectId: string; subject: string;
+    code: string; previousState: string; previousScore: number | null;
+    requestedState: string; requestedScore: number | null; reason: string;
+    requestedAt: string; status: 'pending';
+  }>;
+};
 type ReleasePlan = {
   ok: true;
   evidenceHash: string;
@@ -120,9 +131,11 @@ export function BasicComponentMarks({
   const [correctionScore, setCorrectionScore] = useState('');
   const [correctionAbsent, setCorrectionAbsent] = useState(false);
   const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionReview, setCorrectionReview] = useState<CorrectionReview>();
   useEffect(() => {
     setReleasePlan(undefined);
     setPublished(undefined);
+    setCorrectionReview(undefined);
   }, [examId, revision]);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const currentSubject = subjects.find((item) => item.id === subjectId);
@@ -257,6 +270,26 @@ export function BasicComponentMarks({
       setReleasePlan(body);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'প্রস্তুতি যাচাই ব্যর্থ।');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadCorrectionReview() {
+    if (!mode.final || !mode.canApprove || busy || retry.current) return;
+    setBusy(true);
+    setCorrectionReview(undefined);
+    setMessage('');
+    try {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({
+        examId, view:'corrections',
+      }), {credentials:'include',cache:'no-store'});
+      const body = await readBasicJson<CorrectionReview>(response);
+      if (!response.ok || !body.ok || body.examId!==examId || body.reviewOnly!==true ||
+        !Array.isArray(body.requests) || !body.requests.every((entry)=>entry.status==='pending'))
+        throw Error('সংশোধনের আবেদন তালিকা যাচাই করা যায়নি।');
+      setCorrectionReview(body);
+    } catch {
+      setMessage('সংশোধনের আবেদন তালিকা পাওয়া যায়নি।');
     } finally {
       setBusy(false);
     }
@@ -448,6 +481,33 @@ export function BasicComponentMarks({
             </>
           ) : null}
         </div>
+      ) : null}
+      {mode.prepared && mode.final && mode.canApprove ? (
+        <section className="wizard-info" aria-label="সংশোধনের অপেক্ষমাণ আবেদন">
+          <h4>সংশোধনের আবেদন — পর্যালোচনা</h4>
+          <p>এটি শুধু তথ্য যাচাইয়ের তালিকা। Correction approval ও GPA পুনঃপ্রকাশ এখনো চালু হয়নি।</p>
+          <button type="button" disabled={busy || !!retry.current}
+            onClick={() => void loadCorrectionReview()}>
+            অপেক্ষমাণ আবেদন দেখুন
+          </button>
+          {correctionReview ? (
+            correctionReview.requests.length ? (
+              <div className="operator-register__table">
+                <table>
+                  <thead><tr><th>শিক্ষার্থী ও বিষয়</th><th>মূল নম্বর</th><th>আবেদিত নম্বর</th><th>কারণ</th></tr></thead>
+                  <tbody>{correctionReview.requests.map((request) => (
+                    <tr key={request.requestId}>
+                      <td>{request.student} · {request.subject} · {request.code}</td>
+                      <td>{request.previousState==='missing'?'অনুপস্থিত':(request.previousScore ?? '—')}</td>
+                      <td>{request.requestedState==='missing'?'অনুপস্থিত':(request.requestedScore ?? '—')}</td>
+                      <td>{request.reason}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p>কোনো অপেক্ষমাণ আবেদন নেই।</p>
+          ) : null}
+        </section>
       ) : null}
       {mode.prepared ? (
         <>

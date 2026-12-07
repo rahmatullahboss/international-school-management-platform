@@ -67,7 +67,7 @@ BEGIN
  END IF;
  can_write:=can_write AND staff_value IS NOT NULL;
  IF NOT(can_approve OR can_write) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
- IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request','correction-source') OR
+ IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request','correction-source','correction-review') OR
  jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  IF jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
@@ -115,6 +115,54 @@ BEGIN
   WHERE ca.tenant_id=ctx.tenant_id AND ca.policy_version_id=selected)
    <>jsonb_array_length(config->'components')
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid-policy'); END IF;
+
+ -- Approver-only review of canonical pending correction evidence.
+ -- Deliberately read-only: a later independently verified atomic revision
+ -- publisher is required before any correction can be approved.
+ IF p_action='correction-review' THEN
+  IF NOT can_approve THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
+  IF (SELECT count(*) FROM jsonb_object_keys(p_payload))<>1
+   OR NOT(p_payload ? 'examId')
+  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+  IF NOT EXISTS(SELECT 1 FROM academics.basic_exam_result_release release
+     WHERE release.tenant_id=ctx.tenant_id AND release.exam_id=exam_value)
+  THEN RETURN jsonb_build_object('ok',false,'reason','not-released'); END IF;
+  SELECT COALESCE(jsonb_agg(item.data ORDER BY item.requested_at DESC,item.request_id DESC),'[]'::jsonb)
+   INTO result
+  FROM (
+   SELECT req.requested_at,req.request_id,
+    jsonb_build_object(
+     'requestId',req.request_id,'studentId',link.student_profile_id,'student',candidate.student_name,
+     'subjectId',sub.subject_id,'subject',course.course_title,
+     'code',link.component_code,
+     'previousState',old_input.result_state,'previousScore',old_input.raw_score,
+     'requestedState',req.requested_state,'requestedScore',req.requested_raw_score,
+     'reason',req.reason,'requestedAt',req.requested_at,
+     'status',req.request_status) AS data
+   FROM academics.basic_exam_component_correction_link link
+   JOIN gradebook.grade_change_request req ON req.tenant_id=link.tenant_id
+    AND req.request_id=link.request_id
+   JOIN academics.basic_exam_result_release release ON release.tenant_id=link.tenant_id
+    AND release.exam_id=link.exam_id AND release.evidence_hash=link.release_hash
+   JOIN academics.basic_exam_candidate candidate ON candidate.tenant_id=link.tenant_id
+    AND candidate.exam_id=link.exam_id AND candidate.student_profile_id=link.student_profile_id
+   JOIN academics.basic_exam_subject sub ON sub.tenant_id=link.tenant_id
+    AND sub.exam_id=link.exam_id AND sub.subject_id=link.subject_id
+   JOIN academics.course_version course ON course.tenant_id=sub.tenant_id
+    AND course.course_version_id=sub.course_version_id
+   JOIN academics.basic_exam_result_subject published ON published.tenant_id=link.tenant_id
+    AND published.exam_id=link.exam_id AND published.student_profile_id=link.student_profile_id
+    AND published.subject_id=link.subject_id
+   JOIN gradebook.grade_calculation_input old_input ON old_input.tenant_id=published.tenant_id
+    AND old_input.snapshot_id=published.snapshot_id AND old_input.assessment_id=link.assessment_id
+   WHERE link.tenant_id=ctx.tenant_id AND link.exam_id=exam_value
+    AND req.request_status='pending'
+   ORDER BY req.requested_at DESC,req.request_id DESC
+   LIMIT 50
+  ) item;
+  RETURN jsonb_build_object('ok',true,'examId',exam_value,
+    'reviewOnly',true,'requests',result);
+ END IF;
 
  -- Correction requests reuse the existing signed teacher command. Approval,
  -- score replacement and GPA re-publication are explicitly unavailable.

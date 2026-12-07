@@ -89,6 +89,10 @@ The published component marks page now offers an assigned teacher a narrowly sco
 
 The forged-bridge negative fixture now uses its independently created request ID, ensuring it tests the publication-source guard rather than accidentally exercising a duplicate primary-key constraint. App-level signed path is tested instead of invoking the internal private request function directly. Still source-only, not PG18 PASS.
 
+## Independent approver: pending correction review (read-only)
+
+The same signed command's `correction-review` action now requires approver permission plus AAL2 and a released exam. It reads at most the newest 50 pending canonical `grade_change_request` entries joined to the original immutable published component input; only student name, subject/component, original and proposed marks, and reason are returned. It excludes requester account, raw audit identity and unpublished/cross-tenant evidence. The GET route `?examId=...&view=corrections` rejects unauthenticated callers. A Bengali read-only table is shown to approvers; **there is no approve/reject button** and no result/GPA change. Auth/role UI tests are authored but not run. Approved revised-result publication remains a separately gated change.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

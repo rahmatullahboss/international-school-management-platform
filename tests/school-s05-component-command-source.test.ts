@@ -25,6 +25,10 @@ describe('S05 signed component command migration integrity', () => {
   it('preserves writer, reader and pending-correction boundaries', () => {
     expect(source).toContain("p_action='correct-request'");
     expect(source).toContain("p_action='correction-source'");
+    expect(source).toContain("p_action='correction-review'");
+    expect(source).toContain("req.request_status='pending'");
+    expect(source).toContain("'reviewOnly',true");
+
     expect(source).toContain("IF p_action IN('save','detail','preview','correction-source')");
     expect(source).toContain("original.input_versions->code_value->>'resultVersion'");
 

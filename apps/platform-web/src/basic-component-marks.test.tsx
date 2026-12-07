@@ -154,6 +154,13 @@ beforeEach(() => {
         }
         throw Error('Unexpected action');
       }
+      if (url.searchParams.get('view') === 'corrections')
+        return Promise.resolve(Response.json({ok:true,examId,reviewOnly:true,
+          requests:[{requestId:'97000000-0000-4000-8000-000000000040',studentId,
+            student:'পরীক্ষার্থী',subjectId,subject:'বাংলা',code:'WRITTEN',
+            previousState:'scored',previousScore:65,requestedState:'scored',
+            requestedScore:66,reason:'ভুল নম্বর পুনরায় যাচাই',requestedAt:'2026-12-07T00:00:00Z',
+            status:'pending'}]}));
       if (url.searchParams.get('view') === 'release-plan')
         return Promise.resolve(Response.json({ ok: true, evidenceHash: 'a'.repeat(64),
           evidence: { students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }], subjects: [{ studentId, subjectId, grade: { passing: true } }] } }));
@@ -296,6 +303,17 @@ describe('BASIC-31 component marks browser editor', () => {
     await select(studentSelect,studentId);
     expect(host.textContent).toContain('মূল নম্বর: 65 / 70');
     expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(true);
+    expect(writes).toHaveLength(0);
+  });
+  it('shows approver an immutable pending correction review without a decision button', async () => {
+    prepared=true;final=true;canApprove=true;canWrite=false;
+    await render();
+    expect(findButton('অপেক্ষমাণ আবেদন দেখুন')).toBeDefined();
+    await click('অপেক্ষমাণ আবেদন দেখুন');
+    expect(host.textContent).toContain('ভুল নম্বর পুনরায় যাচাই');
+    expect(host.textContent).toContain('65');
+    expect(host.textContent).toContain('66');
+    expect(findButton('সংশোধন অনুমোদন')).toBeUndefined();
     expect(writes).toHaveLength(0);
   });
   it('never offers prepare/save to role without permission or after final lock', async () => {

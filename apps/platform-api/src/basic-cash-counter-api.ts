@@ -1237,7 +1237,10 @@ export async function handleBasicCashCounter(
     const examId = url.searchParams.get('examId');
     const subjectId = url.searchParams.get('subjectId');
     const studentId = url.searchParams.get('studentId');
-    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'release-plan') {
+    if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'corrections') {
+      action = 'correction-review';
+      payload = { examId };
+    } else if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'release-plan') {
       action = 'release-plan';
       payload = { examId };
     } else if (url.searchParams.size === 5 && uuid(examId) && uuid(subjectId) && uuid(studentId) &&
