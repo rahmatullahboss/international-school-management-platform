@@ -24,6 +24,10 @@ describe('S05 signed component command migration integrity', () => {
   });
   it('preserves writer, reader and pending-correction boundaries', () => {
     expect(source).toContain("p_action='correct-request'");
+    expect(source).toContain("p_action='correction-source'");
+    expect(source).toContain("IF p_action IN('save','detail','preview','correction-source')");
+    expect(source).toContain("original.input_versions->code_value->>'resultVersion'");
+
     expect(source).toContain('academics.basic_exam_component_correction_request(p_session,p_payload,p_key)');
     expect(source).toContain("IF p_action IN('save','detail','preview')");
     expect(source).toContain("IF p_action='approval-preview'");

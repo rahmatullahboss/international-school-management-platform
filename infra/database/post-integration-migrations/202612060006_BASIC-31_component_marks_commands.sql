@@ -67,7 +67,7 @@ BEGIN
  END IF;
  can_write:=can_write AND staff_value IS NOT NULL;
  IF NOT(can_approve OR can_write) THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
- IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request') OR
+ IF p_action IS NULL OR p_action NOT IN ('mode','prepare','save','detail','preview','approval-preview','release-plan','finalize','published-result','correct-request','correction-source') OR
  jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  IF jsonb_typeof(p_payload->'examId') IS DISTINCT FROM 'string'
@@ -210,6 +210,15 @@ BEGIN
    jsonb_typeof(p_payload->'lines') IS DISTINCT FROM 'array' OR
    jsonb_array_length(p_payload->'lines') NOT BETWEEN 1 AND 500
   THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+ ELSIF p_action='correction-source' THEN
+  IF NOT can_write
+   OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>4
+   OR NOT(p_payload ?& ARRAY['examId','subjectId','studentId','code'])
+   OR jsonb_typeof(p_payload->'studentId') IS DISTINCT FROM 'string'
+   OR (p_payload->>'studentId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+   OR jsonb_typeof(p_payload->'code') IS DISTINCT FROM 'string'
+   OR (p_payload->>'code') !~ '^[A-Z][A-Z0-9_-]{1,19}$'
+  THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  ELSIF p_action='detail' THEN
   IF (SELECT count(*) FROM jsonb_object_keys(p_payload))<>2 OR
     NOT(p_payload ?& ARRAY['examId','subjectId'])
@@ -219,7 +228,7 @@ BEGIN
     NOT(p_payload ?& ARRAY['examId','subjectId','studentId'])
   THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
  END IF;
- IF p_action IN('save','detail','preview') THEN
+ IF p_action IN('save','detail','preview','correction-source') THEN
   IF jsonb_typeof(p_payload->'subjectId') IS DISTINCT FROM 'string' OR
    (p_payload->>'subjectId') !~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
   THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
@@ -229,6 +238,42 @@ BEGIN
    AND b.subject_id=subject_value
    AND (can_approve OR (can_write AND b.teacher_staff_id=staff_value));
   IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+ END IF;
+ IF p_action='correction-source' THEN
+  -- Only a signed assigned teacher may see the exact released component
+  -- source version. This hash is evidence, never an authorization token.
+  IF sub.teacher_staff_id IS DISTINCT FROM staff_value OR e.reporting_period_id IS NULL
+   OR NOT EXISTS(SELECT 1 FROM gradebook.gradebook_lock l
+     WHERE l.tenant_id=ctx.tenant_id AND l.section_id=e.section_id
+       AND l.reporting_period_id=e.reporting_period_id AND l.lock_state='locked')
+  THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
+  student_value:=(p_payload->>'studentId')::uuid;
+  code_value:=p_payload->>'code';
+  SELECT jsonb_build_object('ok',true,'examId',exam_value,'subjectId',subject_value,
+    'studentId',student_value,'code',code_value,'releaseHash',released.evidence_hash,
+    'expectedVersion',score.version,'state',score.result_state,
+    'score',score.raw_score,'maxMarks',assessment.maximum_points)
+   INTO result
+   FROM academics.basic_exam_component_assessment mapping
+   JOIN gradebook.assessment_category category ON category.tenant_id=mapping.tenant_id
+     AND category.category_id=mapping.category_id
+   JOIN gradebook.assessment assessment ON assessment.tenant_id=mapping.tenant_id
+     AND assessment.assessment_id=mapping.assessment_id
+   JOIN gradebook.assessment_result score ON score.tenant_id=assessment.tenant_id
+     AND score.assessment_id=assessment.assessment_id
+   JOIN academics.basic_exam_result_release released ON released.tenant_id=mapping.tenant_id
+     AND released.exam_id=exam_value
+   JOIN academics.basic_exam_result_subject original ON original.tenant_id=mapping.tenant_id
+     AND original.exam_id=exam_value AND original.subject_id=mapping.subject_id
+     AND original.student_profile_id=score.student_profile_id
+   JOIN gradebook.grade_calculation_input evidence ON evidence.tenant_id=original.tenant_id
+     AND evidence.snapshot_id=original.snapshot_id AND evidence.assessment_id=assessment.assessment_id
+   WHERE mapping.tenant_id=ctx.tenant_id AND mapping.subject_id=subject_value
+     AND category.category_code=code_value AND score.student_profile_id=student_value
+     AND assessment.section_id=e.section_id AND assessment.reporting_period_id=e.reporting_period_id
+     AND (original.input_versions->code_value->>'resultVersion')::bigint=score.version
+     AND (original.input_versions->code_value->>'assessmentId')::uuid=assessment.assessment_id;
+  RETURN COALESCE(result,jsonb_build_object('ok',false,'reason','scope-not-found'));
  END IF;
  IF p_action='preview' THEN
   IF jsonb_typeof(p_payload->'studentId') IS DISTINCT FROM 'string' OR
