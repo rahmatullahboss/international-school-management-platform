@@ -506,6 +506,32 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
     } finally {
       await revisedPage.close();
     }
+    const secondRevision: PublishedResult = {
+      ...revisedResult,
+      revision: 2,
+      revisionHash: 'c'.repeat(64),
+      subjects: [{
+        ...revisedResult.subjects[0]!,
+        components: [
+          { ...revisedResult.subjects[0]!.components[0]!, score: 67 },
+          revisedResult.subjects[0]!.components[1]!,
+        ],
+      }],
+    };
+    const revisionPage = await render(
+      renderToStaticMarkup(<ComponentReportCard result={secondRevision} brand={brand} />),
+    );
+    try {
+      const content = await revisionPage.locator('.component-report-card').textContent();
+      expect(content).toContain('সংশোধনের সংস্করণ: 2');
+      expect(content).toContain('67 / 70');
+      expect(content).toContain('মূল প্রকাশনা রেফারেন্স: ' + 'a'.repeat(64));
+      expect(content).toContain('সংশোধিত ফল রেফারেন্স: ' + 'c'.repeat(64));
+      expect(content).not.toContain('PRIVATE-DRAFT-MARKS');
+      expect(await pages(revisionPage)).toBe(1);
+    } finally {
+      await revisionPage.close();
+    }
   });
   it('prints the weekly timetable without editing controls', async () => {
     const rows = Array.from({ length: 20 }, (_, i) => ({

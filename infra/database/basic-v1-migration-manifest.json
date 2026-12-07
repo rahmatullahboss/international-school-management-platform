@@ -291,6 +291,12 @@
       "id": "202612070005_BASIC-37B_correction_source_provenance",
       "stream": "BASIC-37B",
       "path": "infra/database/post-integration-migrations/202612070005_BASIC-37B_correction_source_provenance.sql"
+    },
+    {
+      "order": 49,
+      "id": "202612070006_BASIC-37C_atomic_repeat_correction",
+      "stream": "BASIC-37C",
+      "path": "infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql"
     }
   ]
 }

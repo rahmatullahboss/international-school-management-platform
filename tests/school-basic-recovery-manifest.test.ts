@@ -38,6 +38,7 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(rows.some((m) => m.stream === 'BASIC-36')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-37A')).toBe(true);
     expect(rows.some((m) => m.stream === 'BASIC-37B')).toBe(true);
+    expect(rows.some((m) => m.stream === 'BASIC-37C')).toBe(true);
   });
 
   it('matches both legacy and native-receipt counts in the canonical manifest', () => {
@@ -58,6 +59,7 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
           'BASIC-36',
           'BASIC-37A',
           'BASIC-37B',
+          'BASIC-37C',
         ].includes(m.stream),
     ).length;
     expect(recovery).toContain(`expected_basic_receipts=${legacyCount}`);
@@ -76,6 +78,7 @@ describe('BASIC populated PostgreSQL recovery receipt count follows canonical ma
     expect(recovery).toContain('BASIC-36 family published reports receipt missing');
     expect(recovery).toContain('BASIC-37A effective correction source receipt missing');
     expect(recovery).toContain('BASIC-37B correction source provenance receipt missing');
+    expect(recovery).toContain('BASIC-37C atomic repeat correction receipt missing');
     expect(recovery).toContain('SCHOOL_S05_FAMILY_CANDIDATE');
     expect(recovery).toContain("current_setting('school.expected_basic_receipts')::int");
   });

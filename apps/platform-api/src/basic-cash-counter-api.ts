@@ -877,7 +877,11 @@ export function parseComponentMarksMutation(value: unknown):
         'reason',
         'expectedVersion',
         'releaseHash',
+        ...(Object.hasOwn(payload, 'expectedSourceHash') ? ['expectedSourceHash'] : []),
       ) ||
+      (Object.hasOwn(payload, 'expectedSourceHash') &&
+        (typeof payload.expectedSourceHash !== 'string' ||
+          !/^[0-9a-f]{64}$/u.test(payload.expectedSourceHash))) ||
       !uuid(payload.subjectId) ||
       !uuid(payload.studentId) ||
       typeof payload.code !== 'string' ||

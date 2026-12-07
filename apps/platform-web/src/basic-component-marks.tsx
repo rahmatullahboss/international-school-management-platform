@@ -49,6 +49,8 @@ type CorrectionSource = {
   studentId: string;
   code: string;
   releaseHash: string;
+  expectedSourceHash: string;
+  sourceRevision: number;
   expectedVersion: number;
   state: 'scored' | 'late' | 'missing';
   score: number | null;
@@ -461,6 +463,9 @@ export function BasicComponentMarks({
         source.studentId !== studentId ||
         source.code !== component.code ||
         !/^[0-9a-f]{64}$/u.test(source.releaseHash) ||
+        !/^[0-9a-f]{64}$/u.test(source.expectedSourceHash) ||
+        !Number.isSafeInteger(source.sourceRevision) ||
+        source.sourceRevision < 0 ||
         !Number.isSafeInteger(source.expectedVersion) ||
         source.expectedVersion < 1 ||
         typeof source.maxMarks !== 'number' ||
@@ -471,7 +476,7 @@ export function BasicComponentMarks({
       setCorrectionScore(source.score === null ? '' : String(source.score));
       setCorrectionAbsent(source.state === 'missing');
     } catch {
-      setMessage('প্রকাশিত নম্বরের মূল রেকর্ড পাওয়া যায়নি, অথবা ফল ইতিমধ্যে সংশোধিত।');
+      setMessage('প্রকাশিত নম্বরের বর্তমান উৎস যাচাই করা যায়নি। রিফ্রেশ করে আবার চেষ্টা করুন।');
     } finally {
       setBusy(false);
     }
@@ -503,6 +508,7 @@ export function BasicComponentMarks({
         reason,
         expectedVersion: correctionSource.expectedVersion,
         releaseHash: correctionSource.releaseHash,
+        expectedSourceHash: correctionSource.expectedSourceHash,
       }),
     );
   }
@@ -880,11 +886,14 @@ export function BasicComponentMarks({
                       {correctionSource ? (
                         <>
                           <p>
-                            মূল নম্বর:{' '}
+                            বর্তমান প্রকাশিত নম্বর:{' '}
                             {correctionSource.state === 'missing'
                               ? 'অনুপস্থিত'
                               : (correctionSource.score ?? '—')}{' '}
-                            / {correctionSource.maxMarks}
+                            / {correctionSource.maxMarks}{' '}
+                             {correctionSource.sourceRevision > 0
+                               ? ` · সংশোধন সংস্করণ ${correctionSource.sourceRevision}`
+                               : ' · মূল প্রকাশনা'}
                           </p>
                           <label>
                             নতুন নম্বর
