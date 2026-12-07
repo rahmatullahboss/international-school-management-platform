@@ -262,8 +262,8 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
         present: 10,
         absent: 1,
         excused: 1,
-        late: 0,
-        remote: 0,
+        late: i % 3 === 0 ? 1 : 0,
+        remote: i % 5 === 0 ? 1 : 0,
         days: 12,
       })),
     };
@@ -288,6 +288,19 @@ describe('Chromium Basic V1 print rendering (synthetic fixtures, no live device/
       expect(await page.getByText('PRIVATE-DRAFT-CONTROLS').isVisible()).toBe(false);
       expect(await page.locator('.daily-attendance-monthly input').isVisible()).toBe(false);
       expect(await page.locator('.daily-attendance-print-table tbody tr').count()).toBe(100);
+      expect(await page.locator('.daily-attendance-print-table th').count()).toBe(7);
+      expect(
+        await page
+          .locator('.daily-attendance-print-table')
+          .getByText('বিলম্বে উপস্থিত')
+          .isVisible(),
+      ).toBe(true);
+      expect(
+        await page
+          .locator('.daily-attendance-print-table')
+          .getByText('দূরবর্তী উপস্থিতি')
+          .isVisible(),
+      ).toBe(true);
       expect(
         await page
           .locator('.daily-attendance-print-table')
