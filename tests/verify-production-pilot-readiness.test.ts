@@ -10,6 +10,8 @@ const base = {
   '/': '<!doctype html><html><body>School Management</body></html>',
   '/auth/v1/runtime-projection-worker/readiness': readyState,
   '/auth/v1/native/readiness': { schemaVersion: 1, ready: true },
+  '/auth/v1/workspace': { __httpStatus: 401 },
+  '/auth/v1/operator/route-read': { __httpStatus: 401 },
 };
 
 async function inspectWith(data: Record<string, unknown>, requested: string[] = []) {
@@ -23,7 +25,12 @@ async function inspectWith(data: Record<string, unknown>, requested: string[] = 
           ? new Response('not found', { status: 404 })
           : typeof value === 'string'
             ? new Response(value, { headers: { 'content-type': 'text/html; charset=utf-8' } })
-            : Response.json(value),
+            : typeof value === 'object' &&
+                value !== null &&
+                '__httpStatus' in value &&
+                typeof value.__httpStatus === 'number'
+              ? new Response(null, { status: value.__httpStatus })
+              : Response.json(value),
       );
     },
     now: () => new Date('2026-12-04T04:00:00.000Z'),
@@ -38,6 +45,8 @@ describe('production read-only readiness over private API service binding', () =
       PRODUCTION_WEB_ORIGIN + '/',
       PRODUCTION_WEB_ORIGIN + '/auth/v1/native/readiness',
       PRODUCTION_WEB_ORIGIN + '/auth/v1/runtime-projection-worker/readiness',
+      PRODUCTION_WEB_ORIGIN + '/auth/v1/workspace',
+      PRODUCTION_WEB_ORIGIN + '/auth/v1/operator/route-read?route=%2Ffinance%2Finvoices',
     ]);
     expect(urls.every((url) => new URL(url).hostname === 'school.ozzyl.com')).toBe(true);
     expect(report.results).not.toHaveProperty('mobileAuth');
@@ -56,6 +65,9 @@ describe('production read-only readiness over private API service binding', () =
       shapeVerified: true,
     });
     expect(report.productionAdmission).toBe('NOT_VERIFIED');
+    expect(report.anonymousAccessDenied).toBe(true);
+    expect(report.results.anonymousWorkspace).toEqual({ httpStatus: 401, denied: true });
+    expect(report.results.anonymousFinanceRegister).toEqual({ httpStatus: 401, denied: true });
     expect(report.required).toContain(
       'verified recovery or owner-signed backup-risk waiver (not evidence of recoverability)',
     );
@@ -115,6 +127,23 @@ describe('production read-only readiness over private API service binding', () =
     expect(report.configurationReady).toBe(false);
   });
 
+  it('never treats an exposed workspace as protected, even if readiness endpoints pass', async () => {
+    const report = await inspectWith({ ...base, '/auth/v1/workspace': { __httpStatus: 200 } });
+    expect(report.configurationReady).toBe(true);
+    expect(report.anonymousAccessDenied).toBe(false);
+    expect(report.results.anonymousWorkspace).toEqual({ httpStatus: 200, denied: false });
+    expect(report.productionAdmission).toBe('NOT_VERIFIED');
+  });
+
+  it('never treats an exposed finance register as protected', async () => {
+    const report = await inspectWith({
+      ...base,
+      '/auth/v1/operator/route-read': { __httpStatus: 200 },
+    });
+    expect(report.anonymousAccessDenied).toBe(false);
+    expect(report.results.anonymousFinanceRegister).toEqual({ httpStatus: 200, denied: false });
+  });
+
   it('never equates even full configuration readiness with owner pilot or general release approval', () => {
     const report = evaluateReadiness({
       webLanding: { httpStatus: 200, status: 'ok' },
@@ -122,6 +151,7 @@ describe('production read-only readiness over private API service binding', () =
       nativeAuth: { ready: true, shapeVerified: true },
     });
     expect(report.configurationReady).toBe(true);
+    expect(report.anonymousAccessDenied).toBe(false);
     expect(report.productionAdmission).toBe('NOT_VERIFIED');
     expect(report.required).toContain(
       'authenticated owner and least-privilege staff browser acceptance',
