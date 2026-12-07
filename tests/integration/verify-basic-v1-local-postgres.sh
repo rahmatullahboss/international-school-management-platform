@@ -208,6 +208,9 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S05_CORRECTION_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-correction-request.sql
                   fi
+                  if [[ "${SCHOOL_S05_RELEASE_E2E_CANDIDATE:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-component-release-e2e.sql
+                  fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
                 if [[ "${SCHOOL_BASIC_V1_RECOVERY:-0}" == 1 ]]; then
