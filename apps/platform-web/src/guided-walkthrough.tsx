@@ -341,12 +341,15 @@ export function GuidedWalkthrough(): ReactElement | null {
   useEffect(() => {
     // Auto-introduce only the role's home. Deep links must not be interrupted
     // by a delayed modal while the user is operating a document or task page.
-    if (role === undefined || readCompleted(role)) return;
+    // Keep the automatic introduction suspended while a tour is already open.
+    // Otherwise changing steps recreates start(), schedules another timer and
+    // can reopen the dialog after the user selects Skip tour.
+    if (role === undefined || open || readCompleted(role)) return;
     const pathname = window.location.pathname.replace(/\/+$/u, '') || '/';
     if (pathname !== roleRoots[role]) return;
     const handle = window.setTimeout(start, 650);
     return () => window.clearTimeout(handle);
-  }, [role, start]);
+  }, [open, role, start]);
 
   useEffect(() => {
     if (!open) return;

@@ -47,8 +47,14 @@ test('admin walkthrough explains governed modules and can be restarted after com
   await expect(page.locator('.experience-nav a[href="/admin/sis"]')).toHaveClass(
     /guided-walkthrough__target/u,
   );
+  // A queued 650ms auto-intro must never restart a tour in progress or reopen
+  // it after the user has explicitly dismissed it.
+  await page.waitForTimeout(850);
+  await expect(dialog.getByRole('heading', { name: 'Students & admissions' })).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(850);
   await expect(dialog).toHaveCount(0);
 
   await page.reload();
