@@ -7,6 +7,8 @@ import {
   createWizardSections,
   firstWizardStep,
   termRanges,
+  termPlanMatches,
+  maxWizardTerms,
   wizardReadiness,
 } from './school-wizard-data';
 const fixture: Setup = {
@@ -66,6 +68,21 @@ describe('school guided setup helpers', () => {
     for (let i = 1; i < terms.length; i++)
       expect(Date.parse(terms[i]!.startsOn) - Date.parse(terms[i - 1]!.endsOn)).toBe(86400000);
     expect(() => termRanges('2026-12-31', '2026-01-01', 2)).toThrow();
+  });
+  it('supports 1–12 terms in an inclusive leap year, preserving valid existing terms', () => {
+    const plan = termRanges('2024-01-01', '2024-12-31', maxWizardTerms);
+    expect(plan).toHaveLength(12);
+    expect(plan[0]?.startsOn).toBe('2024-01-01');
+    expect(plan[11]?.endsOn).toBe('2024-12-31');
+    expect(plan[3]?.name).toBe('টার্ম ৪');
+    for (let i = 1; i < plan.length; i++)
+      expect(Date.parse(plan[i]!.startsOn) - Date.parse(plan[i - 1]!.endsOn)).toBe(86400000);
+    expect(termPlanMatches([plan[0]!], plan)).toBe(true);
+    expect(termPlanMatches([{ ...plan[0]!, endsOn: '2024-02-29' }], plan)).toBe(false);
+    expect(() => termRanges('2024-01-01', '2024-12-31', 13)).toThrow();
+    expect(() => termRanges('2024-01-01', '2024-12-31', 0)).toThrow();
+    expect(() => termRanges('2024-02-30', '2024-12-31', 2)).toThrow();
+    expect(() => termRanges('2024-01-01', '2024-02-31', 2)).toThrow();
   });
   it('sorts preschool, Bengali/numeric and custom grades, and preserves old program on additive creation', async () => {
     expect(
