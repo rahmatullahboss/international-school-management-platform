@@ -279,6 +279,12 @@
       "id": "202612070003_BASIC-36_family_published_exam_reports",
       "stream": "BASIC-36",
       "path": "infra/database/post-integration-migrations/202612070003_BASIC-36_family_published_exam_reports.sql"
+    },
+    {
+      "order": 47,
+      "id": "202612070004_BASIC-37A_effective_correction_source",
+      "stream": "BASIC-37A",
+      "path": "infra/database/post-integration-migrations/202612070004_BASIC-37A_effective_correction_source.sql"
     }
   ]
 }
