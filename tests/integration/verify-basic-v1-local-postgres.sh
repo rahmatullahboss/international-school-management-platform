@@ -195,6 +195,20 @@ case "${1:-all}" in
                   fi
                   printf 'S05 read-only admission phase %s PASS (release authorization false)\n' "$expected"
                 }
+                verify_s05_repeat_admission_phase() {
+                  local expected="$1" actual
+                  actual="$(psql -X -v ON_ERROR_STOP=1 -A -t -f infra/database/verification/school-s05-29-37c-production-preflight.sql)" || return 1
+                  if [[ "$actual" != *"|${expected}|f"* ]]; then
+                    echo "S05 repeat-chain read-only admission preflight failed: expected ${expected}" >&2
+                    return 1
+                  fi
+                  printf 'S05 repeated correction read-only preflight %s PASS (authorization false)\n' "$expected"
+                }
+                if [[ "${SCHOOL_S05_REPEAT_PREFLIGHT_QA:-0}" == 1 &&
+                      ( "${SCHOOL_NATIVE_AUTH:-0}" != 1 || "${SCHOOL_S05_REPEAT_CANDIDATE:-0}" != 1 ) ]]; then
+                  echo 'S05 repeat-chain preflight QA requires disposable native AUTH fixture' >&2
+                  exit 2
+                fi
                 if [[ "${SCHOOL_S05_PROD_PREFLIGHT_QA:-0}" == 1 && "${SCHOOL_NATIVE_AUTH:-0}" != 1 ]]; then
                   echo 'S05 admission QA requires disposable native AUTH fixture' >&2
                   exit 2
@@ -225,6 +239,9 @@ case "${1:-all}" in
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612060003_BASIC-28_school_grading_policies.sql
                   if [[ "${SCHOOL_S05_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
                     verify_s05_admission_phase BLOCKED_S05_NOT_APPLIED
+                  fi
+                  if [[ "${SCHOOL_S05_REPEAT_PREFLIGHT_QA:-0}" == 1 ]]; then
+                    verify_s05_repeat_admission_phase BLOCKED_S05_NOT_APPLIED
                   fi
                   if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
                     verify_s06_admission_phase BLOCKED_S05_INCOMPLETE
@@ -314,6 +331,18 @@ case "${1:-all}" in
                     fi
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-repeat-correction-e2e.sql
+                    if [[ "${SCHOOL_S05_REPEAT_PREFLIGHT_QA:-0}" == 1 ]]; then
+                      verify_s05_repeat_admission_phase S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED
+                      # All following privilege/trigger mutations are disposable PG QA only.
+                      psql -X -v ON_ERROR_STOP=1 -c 'ALTER TABLE academics.basic_exam_component_correction_link DISABLE TRIGGER aa_component_link_source_capture' >/dev/null
+                      verify_s05_repeat_admission_phase BLOCKED_S05_REVISION_SECURITY_DRIFT
+                      psql -X -v ON_ERROR_STOP=1 -c 'ALTER TABLE academics.basic_exam_component_correction_link ENABLE TRIGGER aa_component_link_source_capture' >/dev/null
+                      verify_s05_repeat_admission_phase S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED
+                      psql -X -v ON_ERROR_STOP=1 -c 'GRANT EXECUTE ON FUNCTION academics.basic_exam_component_effective_source(uuid,uuid,uuid,uuid,text) TO PUBLIC' >/dev/null
+                      verify_s05_repeat_admission_phase BLOCKED_S05_REVISION_SECURITY_DRIFT
+                      psql -X -v ON_ERROR_STOP=1 -c 'REVOKE EXECUTE ON FUNCTION academics.basic_exam_component_effective_source(uuid,uuid,uuid,uuid,text) FROM PUBLIC' >/dev/null
+                      verify_s05_repeat_admission_phase S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED
+                    fi
                   fi
                   # S06-01 must be applied after the full S05 migration chain.
                   # Candidate-only fixture: never auto-apply to Production.
