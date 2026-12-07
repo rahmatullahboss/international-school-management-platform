@@ -64,6 +64,26 @@ describe('Basic fee demands HTTP boundary', () => {
     ])
       expect(parseFeeDemandMutation(invalid)).toBeUndefined();
   });
+  it('keeps draft-only S07 cadence options out of signed invoice-generating writes', () => {
+    const schedule = {
+      action: 'fee-schedule',
+      feeItemId: id,
+      sectionId: id,
+      startsOn: '2026-12-01',
+      endsOn: '2027-12-31',
+      dueDays: 10,
+    };
+    for (const frequency of ['monthly', 'one-time'])
+      expect(parseFeeDemandMutation({ ...schedule, frequency })).toBeDefined();
+    for (const frequency of ['weekly', 'quarterly', 'termly', 'annually'])
+      expect(parseFeeDemandMutation({ ...schedule, frequency })).toBeUndefined();
+    for (const invalid of [
+      { ...schedule, frequency: 'monthly', tenantId: id },
+      { ...schedule, frequency: 'annually', expectedVersion: 0 },
+    ])
+      expect(parseFeeDemandMutation(invalid)).toBeUndefined();
+  });
+
   it('reuses production authentication, strict origin and database binding requirements', async () => {
     expect((await handleBasicCashCounter(new Request(url), env))?.status).toBe(401);
     expect((await handleBasicCashCounter(post(generate), env))?.status).toBe(401);
