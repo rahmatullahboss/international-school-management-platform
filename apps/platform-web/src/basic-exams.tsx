@@ -2,6 +2,7 @@ import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { newOperatorIdempotencyKey } from './production-operator-command';
+import { BasicExamGradePolicy } from './basic-exam-grade-policy';
 import './basic-exams.css';
 import {
   SchoolPrintHeader,
@@ -438,6 +439,9 @@ export function BasicExams(): ReactElement {
           <p>
             {detail.state === 'published' ? 'অনুমোদিত' : 'খসড়া'} · সংস্করণ {detail.version}
           </p>
+          {list?.canManage && detail.state === 'draft' ? (
+            <BasicExamGradePolicy key={examId} examId={examId} />
+          ) : null}
           <nav className="management-work-tabs" aria-label="পরীক্ষার ধাপ">
             {stages
               .filter((s) => s.allowed)

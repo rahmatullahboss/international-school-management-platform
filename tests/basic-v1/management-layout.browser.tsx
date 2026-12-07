@@ -639,6 +639,17 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
             candidates: [],
           });
       }
+      if (url.pathname === '/auth/v1/academics/component-marks') {
+        if (route.request().method() !== 'GET') throw Error('unexpected component mutation');
+        return json({
+          ok: true,
+          examId: markExam.id,
+          mode: 'legacy',
+          prepared: true,
+          examVersion: 1,
+          canApprove: true,
+        });
+      }
       if (url.pathname === '/auth/v1/academics/marks') {
         if (route.request().method() !== 'GET') throw Error('unexpected synthetic marks mutation');
         if (!url.searchParams.has('examId'))
