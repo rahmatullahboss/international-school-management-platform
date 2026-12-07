@@ -69,7 +69,7 @@ Added an isolated PostgreSQL18 signed fixture that creates a new S04-frozen exam
 
 ## BASIC-34 private correction request after successful release (source test only)
 
-A follow-on PG18 fixture uses the signed synthetic released student to submit a one-component correction request, replay the idempotency key, deny a second pending request, reject stale source versions/hashes, reject no-change input, and assert the canonical original score, calculated snapshot and publication counts are unchanged. Directly marking the request approved is blocked until revised publication exists. This is executable QA source but has **not** been executed in this turn.
+A follow-on PG18 fixture uses the signed `platform.basic_exam_component_marks` correction-source/read and correction-request commands for the synthetic released student to submit a one-component correction request, replay the idempotency key, deny a second pending request, reject stale source versions/hashes, reject no-change input, and assert the canonical original score, calculated snapshot and publication counts are unchanged. Directly marking the request approved is blocked until revised publication exists. This is executable QA source but has **not** been executed in this turn.
 
 ## BASIC-32 mixed-allocation publication hardening
 
@@ -86,6 +86,8 @@ The same signed component command now returns `correction-source` readback for a
 ## BASIC-34 teacher correction request form candidate
 
 The published component marks page now offers an assigned teacher a narrowly scoped correction-request form: choose a student, retrieve a frozen original score/version/release hash, supply a bounded new mark or explicit absence, add a reason and confirm. All requests use the existing signed mutation/idempotency retry. Submission creates only a pending request and explicitly tells the user that the published GPA/report remain unchanged; approver-only publication UI remains absent to teachers. Added mounted form-visibility/test mocks. Fresh browser/TypeScript and PostgreSQL tests remain unexecuted.
+
+The forged-bridge negative fixture now uses its independently created request ID, ensuring it tests the publication-source guard rather than accidentally exercising a duplicate primary-key constraint. App-level signed path is tested instead of invoking the internal private request function directly. Still source-only, not PG18 PASS.
 
 ## Candidate QA
 

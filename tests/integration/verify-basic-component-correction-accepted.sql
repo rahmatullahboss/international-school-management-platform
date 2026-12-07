@@ -35,24 +35,39 @@ BEGIN
  request_payload:=jsonb_build_object('examId',exam_value,'subjectId',subject_value,'studentId',student,
   'code','WRITTEN','state','scored','score',66,'reason','Signed mark correction after review',
   'expectedVersion',previous_version,'releaseHash',release_hash);
- res:=academics.basic_exam_component_correction_request(teacher,request_payload,'s05-final-e2e-correction-001');
+ -- Verify the application-facing signed source is available only to the
+ -- assigned teacher and carries the exact frozen version and publication.
+ res:=platform.basic_exam_component_marks(teacher,'correction-source',jsonb_build_object(
+  'examId',exam_value,'subjectId',subject_value,'studentId',student,'code','WRITTEN'),'');
+ IF res->>'ok' IS DISTINCT FROM 'true'
+  OR (res->>'expectedVersion')::bigint IS DISTINCT FROM previous_version
+  OR res->>'releaseHash' IS DISTINCT FROM release_hash
+  OR (res->>'score')::numeric IS DISTINCT FROM previous_score
+ THEN RAISE EXCEPTION 'signed teacher correction source readback %',res; END IF;
+ res:=platform.basic_exam_component_marks(
+  '97000000-0000-4000-8000-000000000099'::uuid,'correction-source',
+  jsonb_build_object('examId',exam_value,'subjectId',subject_value,
+   'studentId',student,'code','WRITTEN'),'');
+ IF res->>'ok' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'approver impersonated teacher correction source %',res; END IF;
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',request_payload,'s05-final-e2e-correction-001');
  IF res->>'ok'<>'true' OR res->>'status'<>'pending'
  OR res->>'snapshotPublished'<>'false' THEN
   RAISE EXCEPTION 'correction request failed %',res; END IF;
  request_value:=(res->>'requestId')::uuid;
- res:=academics.basic_exam_component_correction_request(teacher,request_payload,'s05-final-e2e-correction-001');
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',request_payload,'s05-final-e2e-correction-001');
  IF res->>'replayed'<>'true' OR (res->>'requestId')::uuid IS DISTINCT FROM request_value
  THEN RAISE EXCEPTION 'correction idempotency replay %',res; END IF;
- res:=academics.basic_exam_component_correction_request(teacher,request_payload,'s05-final-e2e-correction-002');
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',request_payload,'s05-final-e2e-correction-002');
  IF res->>'reason'<>'pending-correction'
  THEN RAISE EXCEPTION 'second pending correction accepted %',res; END IF;
- res:=academics.basic_exam_component_correction_request(teacher,
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',
  request_payload||jsonb_build_object('expectedVersion',previous_version+1),'s05-final-e2e-correction-stale-001');
  IF res->>'reason'<>'revision-conflict' THEN RAISE EXCEPTION 'stale original version %',res; END IF;
- res:=academics.basic_exam_component_correction_request(teacher,
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',
  request_payload||jsonb_build_object('releaseHash',repeat('0',64)),'s05-final-e2e-correction-hash-001');
  IF res->>'reason'<>'revision-conflict' THEN RAISE EXCEPTION 'stale release hash %',res; END IF;
- res:=academics.basic_exam_component_correction_request(teacher,
+ res:=platform.basic_exam_component_marks(teacher,'correct-request',
  request_payload||jsonb_build_object('score',65),'s05-final-e2e-correction-nochange-001');
  IF res->>'reason'<>'no-change' THEN RAISE EXCEPTION 'no-change request accepted %',res; END IF;
  IF (SELECT count(*) FROM gradebook.grade_change_request)<>before_total+1
@@ -84,7 +99,7 @@ BEGIN
   INSERT INTO academics.basic_exam_component_correction_link(
     tenant_id,request_id,exam_id,subject_id,student_profile_id,assessment_id,
     source_result_version,component_code,release_hash
-  ) VALUES(tid,request_value,exam_value,subject_value,student,assessment_value,
+  ) VALUES(tid,forged_request,exam_value,subject_value,student,assessment_value,
     previous_version,'WRITTEN',repeat('0',64));
   RAISE EXCEPTION 'forged component correction link accepted';
  EXCEPTION WHEN raise_exception THEN
