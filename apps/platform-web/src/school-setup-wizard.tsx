@@ -22,7 +22,9 @@ import {
   gradeKey,
   sortedGradeNames,
   firstWizardStep,
+  maxWizardTerms,
   onlyId,
+  termPlanMatches,
   readWizardSetup,
   termRanges,
   wizardReadiness,
@@ -99,7 +101,10 @@ function WizardBody({
   const [campus, setCampus] = useState(initial.campus);
   const [start, setStart] = useState(initial.date.slice(0, 4) + '-01-01');
   const [end, setEnd] = useState(initial.date.slice(0, 4) + '-12-31');
-  const [termCount, setTermCount] = useState(Math.max(1, Math.min(3, initial.terms.length)));
+  const [termCount, setTermCount] = useState(() =>
+    Math.max(1, initial.terms.filter((t) => t.yearId === onlyId(initial.years)).length),
+  );
+  const [newAcademicYear, setNewAcademicYear] = useState(false);
   const [yearId, setYearId] = useState(onlyId(initial.years));
   const [termId, setTermId] = useState(onlyId(initial.terms));
   const [curriculumId, setCurriculumId] = useState(onlyId(initial.curricula));
@@ -139,10 +144,21 @@ function WizardBody({
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => () => running.current?.abort(), []);
   const ready = wizardReadiness(data);
-  const chosenYear =
-    data.years.find((x) => x.id === yearId) ??
-    (data.years.length === 1 ? data.years[0] : undefined);
-  const terms = data.terms.filter((x) => !chosenYear || x.yearId === chosenYear.id);
+  const chosenYear = newAcademicYear
+    ? undefined
+    : (data.years.find((x) => x.id === yearId) ??
+      (data.years.length === 1 ? data.years[0] : undefined));
+  const terms = data.terms.filter(
+    (x) => !newAcademicYear && (!chosenYear || x.yearId === chosenYear.id),
+  );
+  const proposedTerms = (() => {
+    try {
+      return termRanges(chosenYear?.startsOn ?? start, chosenYear?.endsOn ?? end, termCount);
+    } catch {
+      return [];
+    }
+  })();
+  const calendarMismatch = Boolean(chosenYear && !termPlanMatches(terms, proposedTerms));
   const chosenTerm =
     terms.find((x) => x.id === termId) ?? (terms.length === 1 ? terms[0] : undefined);
   const chosenCurriculum =
@@ -262,13 +278,23 @@ function WizardBody({
           window.dispatchEvent(new Event('school-branding-updated'));
         }
       } else if (step === 1) {
-        let year =
-          s.years.find((x) => x.id === chosenYear?.id) ??
-          (s.years.length === 1 ? s.years[0] : undefined);
-        if (!year && s.years.length === 0) {
+        // If an earlier attempt created the year but failed mid-term, reuse that
+        // identical year instead of creating a duplicate on retry.
+        let year = newAcademicYear
+          ? s.years.find((x) => x.startsOn === start && x.endsOn === end)
+          : (s.years.find((x) => x.id === chosenYear?.id) ??
+            (s.years.length === 1 ? s.years[0] : undefined));
+        if (!year && (newAcademicYear || s.years.length === 0)) {
           termRanges(start, end, termCount);
+          if (s.years.some((y) => y.startsOn <= end && y.endsOn >= start))
+            throw Error(
+              'বিদ্যমান শিক্ষাবর্ষের তারিখের সঙ্গে মিলেছে; নতুন শিক্ষাবর্ষ সংরক্ষণ হয়নি।',
+            );
+          const defaultCode = 'AY-' + start.slice(0, 4);
           await save('year', {
-            code: 'AY-' + start.slice(0, 4),
+            code: s.years.some((y) => y.code === defaultCode)
+              ? 'AY-' + start.replaceAll('-', '')
+              : defaultCode,
             name: start.slice(0, 4) + ' শিক্ষাবর্ষ',
             startsOn: start,
             endsOn: end,
@@ -279,26 +305,25 @@ function WizardBody({
         setYearId(year.id);
         const ranges = termRanges(year.startsOn, year.endsOn, termCount);
         const existingTerms = s.terms.filter((t) => t.yearId === year?.id);
-        const matchingPlan = existingTerms.every((t) =>
-          ranges.some(
-            (r) => r.sequence === t.sequence && r.startsOn === t.startsOn && r.endsOn === t.endsOn,
-          ),
-        );
-        if (matchingPlan) {
-          for (const range of ranges) {
-            if (
-              s.terms.some(
-                (t) =>
-                  t.yearId === year?.id &&
-                  t.startsOn === range.startsOn &&
-                  t.endsOn === range.endsOn,
-              )
+        if (!termPlanMatches(existingTerms, ranges))
+          throw Error(
+            'বিদ্যমান টার্মের তারিখ নতুন পরিকল্পনার সঙ্গে মিলছে না। কোনো পুরোনো টার্ম পরিবর্তন করা হয়নি।',
+          );
+        for (const range of ranges) {
+          if (
+            s.terms.some(
+              (t) =>
+                t.yearId === year?.id &&
+                t.sequence === range.sequence &&
+                t.startsOn === range.startsOn &&
+                t.endsOn === range.endsOn,
             )
-              continue;
-            await save('term', { ...range, yearId: year.id });
-          }
+          )
+            continue;
+          await save('term', { ...range, yearId: year.id });
         }
         setTermId(onlyId(s.terms.filter((t) => t.yearId === year?.id)));
+        setNewAcademicYear(false);
       } else if (step === 2) {
         if (!gradeNames.length) throw Error('অন্তত একটি শ্রেণি নির্বাচন করুন।');
         let curriculum =
@@ -459,7 +484,7 @@ function WizardBody({
           শিক্ষাবর্ষের তারিখ ও টার্ম নির্বাচন করুন। বিদ্যমান শিক্ষাবর্ষ বা টার্ম পরিবর্তন করা হবে
           না।
         </p>
-        {data.years.length ? (
+        {data.years.length > 0 && !newAcademicYear ? (
           <SelectField
             label="শিক্ষাবর্ষ"
             items={data.years}
@@ -467,6 +492,7 @@ function WizardBody({
             change={(v) => {
               setYearId(v);
               setTermId('');
+              setTermCount(Math.max(1, data.terms.filter((term) => term.yearId === v).length));
             }}
           />
         ) : (
@@ -481,6 +507,24 @@ function WizardBody({
             </label>
           </div>
         )}
+        {data.years.length > 0 ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setNewAcademicYear((current) => !current);
+              if (!newAcademicYear) {
+                setStart('');
+                setEnd('');
+                setTermCount(1);
+              } else {
+                setTermCount(Math.max(1, data.terms.filter((t) => t.yearId === yearId).length));
+              }
+            }}
+          >
+            {newAcademicYear ? 'বিদ্যমান শিক্ষাবর্ষে ফিরুন' : '+ নতুন শিক্ষাবর্ষ যোগ করুন'}
+          </button>
+        ) : null}
         {chosenYear && terms.length ? (
           <div className="wizard-info">
             <strong>বিদ্যমান {terms.length}টি টার্ম</strong>
@@ -495,15 +539,37 @@ function WizardBody({
           <label>
             কয়টি টার্ম প্রয়োজন?
             <select value={termCount} onChange={(e) => setTermCount(Number(e.target.value))}>
-              <option value="1">একটি — সম্পূর্ণ বছর</option>
-              <option value="2">দুটি টার্ম</option>
-              <option value="3">তিনটি টার্ম</option>
+              {Array.from({ length: maxWizardTerms }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i === 0 ? 'একটি — সম্পূর্ণ বছর' : `${(i + 1).toLocaleString('bn-BD')}টি টার্ম`}
+                </option>
+              ))}
             </select>
           </label>
+          {proposedTerms.length ? (
+            <div className="wizard-info" aria-label="টার্ম পরিকল্পনার প্রিভিউ">
+              <strong>সংরক্ষণের আগে তারিখ যাচাই করুন</strong>
+              {proposedTerms.map((range) => (
+                <p key={range.sequence}>
+                  {range.name} · {range.startsOn} – {range.endsOn}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="wizard-note" role="status">
+              টার্মের সংখ্যা ও শিক্ষাবর্ষের তারিখ যাচাই করুন।
+            </p>
+          )}
+          {calendarMismatch ? (
+            <p className="wizard-note" role="alert">
+              আগে সংরক্ষিত টার্মের তারিখের সঙ্গে নতুন পরিকল্পনা মিলছে না। বিদ্যমান টার্ম পরিবর্তন
+              করা হবে না; বিস্তারিত সেটিংসে তারিখ যাচাই করুন।
+            </p>
+          ) : null}
           <p className="wizard-note">
             টার্মের তারিখ শিক্ষাবর্ষ অনুযায়ী সমানভাবে ভাগ হবে। বিদ্যমান টার্মের তারিখ পরিবর্তন হবে
-            না; মিলে গেলে শুধু অসম্পূর্ণ টার্ম যোগ হবে। বিশেষ তারিখের জন্য বিস্তারিত সেটিংস ব্যবহার
-            করুন।
+            না; মিলে গেলে শুধু অসম্পূর্ণ টার্ম যোগ হবে। বিশেষ তারিখ, সাপ্তাহিক ছুটি ও বন্ধের দিনের
+            জন্য বিস্তারিত ক্যালেন্ডার সেটিংস প্রয়োজন।
           </p>
         </>
       </>
