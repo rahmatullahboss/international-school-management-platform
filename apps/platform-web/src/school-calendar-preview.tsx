@@ -29,6 +29,7 @@ const messages: Record<string, string> = {
   'revision-conflict': 'এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে সংরক্ষিত। রিফ্রেশ করুন।',
   conflict: 'একই অনুরোধের সঙ্গে পরিবর্তন মিলেনি।',
   invalid: 'শিক্ষাবর্ষ, সাপ্তাহিক বন্ধ ও ছুটির তারিখ যাচাই করুন।',
+  'no-change': 'কোনো পরিবর্তন পাওয়া যায়নি। নতুন সংস্করণ প্রকাশের আগে তথ্য বদলান।',
 };
 
 const WEEKDAYS = [
@@ -62,6 +63,9 @@ export function SchoolCalendarPreview({
   const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
   const [published, setPublished] = useState<boolean | null>(null);
+  const [activeVersion, setActiveVersion] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [amendmentReason, setAmendmentReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -70,12 +74,15 @@ export function SchoolCalendarPreview({
 
   useEffect(() => {
     if (!yearId) {
+      setActiveVersion(0);
+      setEditing(false);
       setPublished(null);
       setServerError('');
       return;
     }
     const controller = new AbortController();
     setPublished(null);
+    setEditing(false);
     setLoading(true);
     setServerError('');
     void (async () => {
@@ -103,7 +110,9 @@ export function SchoolCalendarPreview({
               throw Error('প্রকাশিত ক্যালেন্ডারের দিনের হিসাব মেলেনি।');
             setWeekends([...saved.weekends]);
             setHolidays([...saved.specialHolidays]);
+            setActiveVersion(saved.version);
           }
+          if (!saved) setActiveVersion(0);
           setPublished(Boolean(saved));
         }
       } catch (cause) {
@@ -196,16 +205,90 @@ export function SchoolCalendarPreview({
     }
   }
 
+  async function amend(): Promise<void> {
+    const reason = amendmentReason.trim();
+    if (
+      !yearId ||
+      published !== true ||
+      !editing ||
+      loading ||
+      saving ||
+      serverError ||
+      !preview ||
+      activeVersion < 1 ||
+      reason.length < 10 ||
+      reason.length > 500
+    )
+      return;
+    if (
+      !window.confirm(
+        'প্রকাশিত ক্যালেন্ডারের নতুন সংস্করণ তৈরি করবেন? আগের সংস্করণ ও দিনের তথ্য অক্ষত থাকবে। পুরোনো হাজিরা, রুটিন ও পরীক্ষার রেকর্ড পরিবর্তন হবে না।',
+      )
+    )
+      return;
+    setSaving(true);
+    setServerError('');
+    setNotice('');
+    try {
+      const response = await fetch('/auth/v1/school/calendar-amendment', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': 'school-calendar-amendment:' + crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          action: 'amend',
+          yearId,
+          weekends,
+          holidays,
+          expectedVersion: activeVersion,
+          reason,
+        }),
+      });
+      const result = await readBasicJson<{
+        ok: boolean;
+        reason?: string;
+        id?: string;
+        version?: number;
+      }>(response);
+      if (
+        !response.ok ||
+        result.ok !== true ||
+        typeof result.id !== 'string' ||
+        typeof result.version !== 'number' ||
+        result.version !== activeVersion + 1
+      )
+        throw Error(
+          messages[result.reason ?? ''] ?? 'ক্যালেন্ডারের নতুন সংস্করণ প্রকাশ করা যায়নি।',
+        );
+      setActiveVersion(result.version);
+      setEditing(false);
+      setAmendmentReason('');
+      setNotice(
+        'ক্যালেন্ডারের নতুন সংস্করণ প্রকাশিত হয়েছে। আগের সংস্করণ, হাজিরা, রুটিন ও ফলাফল অপরিবর্তিত আছে।',
+      );
+      setReload((value) => value + 1);
+    } catch (cause) {
+      setServerError(
+        cause instanceof Error ? cause.message : 'ক্যালেন্ডারের নতুন সংস্করণ প্রকাশ করা যায়নি।',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <details className="wizard-calendar-preview">
       <summary>সাপ্তাহিক বন্ধ ও বিশেষ ছুটির দিন — পরিকল্পনার প্রিভিউ</summary>
       <p className="wizard-note" role="status">
         এটি কেবল খসড়া পরিকল্পনা।{' '}
-        <strong>পরিষ্কারভাবে প্রকাশ না করা পর্যন্ত বন্ধের দিনগুলো সার্ভারে সংরক্ষিত হবে না।</strong>
-        শিক্ষাবর্ষ/টার্ম সংরক্ষণ থেকে ক্যালেন্ডার প্রকাশ আলাদা। প্রকাশিত ক্যালেন্ডার অপরিবর্তনীয়;
-        বিদ্যমান হাজিরা, রুটিন ও ফলাফল স্বয়ংক্রিয়ভাবে পরিবর্তিত হবে না।
+        <strong>প্রকাশ না করা পর্যন্ত বন্ধের দিনগুলো সার্ভারে সংরক্ষিত হবে না।</strong>
+        শিক্ষাবর্ষ/টার্ম সংরক্ষণ থেকে ক্যালেন্ডার প্রকাশ আলাদা। সংশোধন হলে আগের প্রকাশিত সংস্করণ
+        অপরিবর্তিত থেকে নতুন সংস্করণ তৈরি হবে; বিদ্যমান হাজিরা, রুটিন ও ফলাফল বদলাবে না।
       </p>
-      <fieldset disabled={published === true}>
+      <fieldset disabled={published === true && !editing}>
         <legend>প্রতি সপ্তাহে কোন দিনগুলো বন্ধ?</legend>
         <p className="wizard-note">
           কোনো দিন স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি; প্রতিষ্ঠান অনুযায়ী বন্ধের দিন বেছে নিন।
@@ -229,7 +312,7 @@ export function SchoolCalendarPreview({
           ))}
         </div>
       </fieldset>
-      <fieldset disabled={published === true}>
+      <fieldset disabled={published === true && !editing}>
         <legend>বিশেষ বন্ধের দিন যোগ করুন (ঐচ্ছিক)</legend>
         <div className="wizard-fields">
           <label>
@@ -316,10 +399,60 @@ export function SchoolCalendarPreview({
         ) : loading ? (
           <p role="status">প্রকাশিত ক্যালেন্ডারের অবস্থা যাচাই হচ্ছে…</p>
         ) : published === true ? (
-          <p role="status">
-            এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে প্রকাশিত। বর্তমান খসড়ার পরিবর্তন সার্ভারে সংরক্ষিত
-            হয়নি। প্রকাশিত নীতি সরাসরি সম্পাদনা করা যায় না।
-          </p>
+          <>
+            <p role="status">
+              এই শিক্ষাবর্ষের ক্যালেন্ডার ইতিমধ্যে প্রকাশিত। বর্তমান সংস্করণ{' '}
+              {activeVersion.toLocaleString('bn-BD')}। পুরোনো নীতি সরাসরি সম্পাদনা করা যায় না।
+            </p>
+            {editing ? (
+              <div className="wizard-calendar-amendment">
+                <p className="wizard-note">
+                  পরিবর্তিত সাপ্তাহিক বন্ধ ও বিশেষ ছুটি বেছে নিন। নতুন সংস্করণ প্রকাশ করলে আগের
+                  সংস্করণ এবং ঐতিহাসিক শিক্ষা-রেকর্ড অক্ষত থাকবে।
+                </p>
+                <label>
+                  সংশোধনের কারণ (কমপক্ষে ১০ অক্ষর)
+                  <textarea
+                    value={amendmentReason}
+                    rows={3}
+                    maxLength={500}
+                    onChange={(event) => setAmendmentReason(event.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={
+                    !preview || saving || amendmentReason.trim().length < 10 || Boolean(serverError)
+                  }
+                  onClick={() => void amend()}
+                >
+                  {saving ? 'নতুন সংস্করণ প্রকাশ হচ্ছে…' : 'সংশোধিত সংস্করণ প্রকাশ করুন'}
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setEditing(false);
+                    setAmendmentReason('');
+                    setReload((value) => value + 1);
+                  }}
+                >
+                  সংশোধন বাতিল
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={saving || Boolean(serverError)}
+                onClick={() => {
+                  setEditing(true);
+                  setAmendmentReason('');
+                }}
+              >
+                ক্যালেন্ডার সংশোধন করুন (নতুন সংস্করণ)
+              </button>
+            )}
+          </>
         ) : published === false && !serverError ? (
           <button type="button" disabled={!preview || saving} onClick={() => void publish()}>
             {saving ? 'ক্যালেন্ডার প্রকাশ হচ্ছে…' : 'এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন'}

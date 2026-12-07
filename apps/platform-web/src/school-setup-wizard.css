@@ -294,6 +294,26 @@
   .wizard-calendar-holidays button {
     flex: none;
   }
+  .wizard-calendar-amendment {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .wizard-calendar-amendment label {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .wizard-calendar-amendment textarea {
+    width: 100%;
+    max-width: 100%;
+    min-height: 84px;
+    resize: vertical;
+  }
+  .wizard-calendar-amendment button {
+    min-height: 44px;
+  }
 }
 @media screen and (max-width: 767px) {
   .wizard-layout {

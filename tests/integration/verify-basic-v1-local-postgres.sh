@@ -251,6 +251,13 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S06_CANDIDATE:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-instructional-calendar.sql
+                    if [[ "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" == 1 ]]; then
+                      psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070002_S06-02_calendar_amendments.sql
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s06-calendar-amendments.sql
+                    fi
+                  elif [[ "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" == 1 ]]; then
+                    echo 'S06-02 requires verified S06-01 signed calendar publication' >&2
+                    exit 2
                   fi
                 fi
                 bash tests/integration/verify-production-runtime-credential.sh
