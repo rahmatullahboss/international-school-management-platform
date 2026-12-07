@@ -16,6 +16,7 @@ const examPath = '/auth/v1/academics/exams';
 const setupPath = '/auth/v1/school/setup';
 const gradeSubjectsPath = '/auth/v1/school/grade-subjects';
 const gradingPolicyPath = '/auth/v1/school/grading-policy';
+const instructionalCalendarPath = '/auth/v1/school/instructional-calendar';
 const brandingPath = '/auth/v1/school/branding';
 const financeSetupPath = '/auth/v1/school/finance-setup';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -541,6 +542,54 @@ export function parseSchoolGradingPolicyMutation(
   return { action: 'publish', payload };
 }
 
+/** The S06 authoring endpoint never accepts tenant/campus identifiers from a client. */
+export function parseSchoolCalendarMutation(
+  value: unknown,
+): { action: 'publish'; payload: Record<string, unknown> } | undefined {
+  if (!record(value)) return undefined;
+  const { action, ...payload } = value;
+  if (
+    action !== 'publish' ||
+    Object.keys(payload).length !== 4 ||
+    !['yearId', 'weekends', 'holidays', 'expectedVersion'].every((key) =>
+      Object.hasOwn(payload, key),
+    ) ||
+    !uuid(payload.yearId) ||
+    payload.expectedVersion !== 0 ||
+    !Array.isArray(payload.weekends) ||
+    !Array.isArray(payload.holidays) ||
+    payload.weekends.length > 7 ||
+    payload.holidays.length > 100 ||
+    !payload.weekends.every(
+      (day: unknown) => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 6,
+    ) ||
+    new Set(payload.weekends as number[]).size !== payload.weekends.length
+  )
+    return undefined;
+  const dates = new Set<string>();
+  for (const item of payload.holidays as unknown[]) {
+    if (
+      !record(item) ||
+      Object.keys(item).length !== 2 ||
+      !Object.hasOwn(item, 'date') ||
+      !Object.hasOwn(item, 'label') ||
+      typeof item.date !== 'string' ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u.test(item.date) ||
+      !Number.isFinite(Date.parse(item.date + 'T00:00:00Z')) ||
+      new Date(Date.parse(item.date + 'T00:00:00Z')).toISOString().slice(0, 10) !== item.date ||
+      dates.has(item.date) ||
+      typeof item.label !== 'string' ||
+      item.label.length < 1 ||
+      item.label.length > 120 ||
+      item.label.trim() !== item.label ||
+      hasControl(item.label)
+    )
+      return undefined;
+    dates.add(item.date);
+  }
+  return { action: 'publish', payload };
+}
+
 export function parseSchoolBrandingMutation(
   value: unknown,
 ): { action: string; payload: Record<string, unknown> } | undefined {
@@ -988,6 +1037,7 @@ export async function handleBasicCashCounter(
   const setup = url.pathname === setupPath;
   const gradeSubjects = url.pathname === gradeSubjectsPath;
   const gradingPolicy = url.pathname === gradingPolicyPath;
+  const instructionalCalendar = url.pathname === instructionalCalendarPath;
   const branding = url.pathname === brandingPath;
   const financeSetup = url.pathname === financeSetupPath;
   const staff = url.pathname === '/auth/v1/school/staff';
@@ -1003,6 +1053,7 @@ export async function handleBasicCashCounter(
       !setup &&
       !gradeSubjects &&
       !gradingPolicy &&
+      !instructionalCalendar &&
       !branding &&
       !financeSetup &&
       !staff &&
@@ -1053,9 +1104,11 @@ export async function handleBasicCashCounter(
               ? 65536
               : gradingPolicy
                 ? 16384
-                : setup || gradeSubjects
-                  ? 8192
-                  : 4096,
+                : instructionalCalendar
+                  ? 24576
+                  : setup || gradeSubjects
+                    ? 8192
+                    : 4096,
       );
       const parsed = (
         staffAttendance
@@ -1074,19 +1127,21 @@ export async function handleBasicCashCounter(
                       ? parseFinanceSetupMutation
                       : branding
                         ? parseSchoolBrandingMutation
-                        : gradingPolicy
-                          ? parseSchoolGradingPolicyMutation
-                          : gradeSubjects
-                            ? parseGradeSubjectMutation
-                            : setup
-                              ? parseBasicSchoolSetupMutation
-                              : exams
-                                ? parseBasicExamMutation
-                                : daily
-                                  ? parseDailyAttendanceMutation
-                                  : fees
-                                    ? parseFeeDemandMutation
-                                    : parseCashCounterMutation
+                        : instructionalCalendar
+                          ? parseSchoolCalendarMutation
+                          : gradingPolicy
+                            ? parseSchoolGradingPolicyMutation
+                            : gradeSubjects
+                              ? parseGradeSubjectMutation
+                              : setup
+                                ? parseBasicSchoolSetupMutation
+                                : exams
+                                  ? parseBasicExamMutation
+                                  : daily
+                                    ? parseDailyAttendanceMutation
+                                    : fees
+                                      ? parseFeeDemandMutation
+                                      : parseCashCounterMutation
       )(JSON.parse(body ?? ''));
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
@@ -1139,7 +1194,7 @@ export async function handleBasicCashCounter(
       return fail('invalid', 400);
     action = 'read';
     payload = { programId, gradeId };
-  } else if (setup || gradingPolicy || branding || financeSetup || staff) {
+  } else if (setup || gradingPolicy || instructionalCalendar || branding || financeSetup || staff) {
     if (url.searchParams.size !== 0) return fail('invalid', 400);
     payload = {};
   } else if (exams) {
@@ -1226,19 +1281,21 @@ export async function handleBasicCashCounter(
                     ? 'SELECT platform.basic_finance_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
                     : branding
                       ? 'SELECT platform.basic_school_branding($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                      : gradingPolicy
-                        ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                        : gradeSubjects
-                          ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                          : setup
-                            ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                            : exams
-                              ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                              : daily
-                                ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                : fees
-                                  ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
-                                  : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+                      : instructionalCalendar
+                        ? 'SELECT platform.basic_school_instructional_calendar($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                        : gradingPolicy
+                          ? 'SELECT platform.basic_school_grading_policy($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                          : gradeSubjects
+                            ? 'SELECT platform.basic_grade_subjects($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                            : setup
+                              ? 'SELECT platform.basic_school_setup($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                              : exams
+                                ? 'SELECT platform.basic_exams($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                : daily
+                                  ? 'SELECT platform.basic_daily_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                  : fees
+                                    ? 'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
+                                    : 'SELECT platform.basic_cash_counter($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
       [session.context.sessionId, action, JSON.stringify(payload), key],
     );
     const value = rows[0]?.value;

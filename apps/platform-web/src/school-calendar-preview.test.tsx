@@ -39,7 +39,9 @@ describe('S06 weekend and holiday draft screen', () => {
   it('shows unmistakable non-persistence disclosure and no-default-weekend preview', () => {
     const details = host.querySelector('details.wizard-calendar-preview');
     expect(details).not.toBeNull();
-    expect(details?.textContent).toContain('বন্ধের দিনগুলো এখনো সার্ভারে সংরক্ষিত হবে না');
+    expect(details?.textContent).toContain(
+      'প্রকাশ না করা পর্যন্ত বন্ধের দিনগুলো সার্ভারে সংরক্ষিত হবে না',
+    );
     expect(host.querySelector('[aria-label="ক্যালেন্ডার পরিকল্পনার সারাংশ"]')).not.toBeNull();
     const checkboxes = host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
     expect(checkboxes).toHaveLength(7);
@@ -127,5 +129,107 @@ describe('S06 weekend and holiday draft screen', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('শিক্ষাবর্ষের মধ্যে');
     expect(host.querySelectorAll('[aria-label="খসড়া ছুটির তালিকা"] li')).toHaveLength(0);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows published status and does not offer a second publish action', async () => {
+    const yearId = '99300000-0000-4000-8000-000000000100';
+    const request = vi.fn(() =>
+      Promise.resolve(
+        Response.json({
+          ok: true,
+          calendars: [
+            {
+              id: 'fixture-calendar',
+              yearId,
+              state: 'published',
+              version: 1,
+              weekends: [5],
+              specialHolidays: [],
+              days: 31,
+              closed: 4,
+            },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', request);
+    await act(async () => {
+      root.render(
+        <SchoolCalendarPreview startsOn="2026-12-01" endsOn="2026-12-31" yearId={yearId} />,
+      );
+      await Promise.resolve();
+    });
+    expect(host.textContent).toContain('ক্যালেন্ডার ইতিমধ্যে প্রকাশিত');
+    expect(host.querySelectorAll('fieldset[disabled]')).toHaveLength(2);
+    expect(
+      host.querySelector('[aria-label="ক্যালেন্ডার পরিকল্পনার সারাংশ"]')?.textContent,
+    ).toContain('সাপ্তাহিক বন্ধ ৪ দিন');
+    expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes only after explicit confirmation and verified scoped read', async () => {
+    const yearId = '99300000-0000-4000-8000-000000000100';
+    const request = vi.fn((_path: string, options?: RequestInit) =>
+      Promise.resolve(
+        options?.method === 'POST'
+          ? Response.json({ ok: true, id: 'fixture-calendar', version: 1 })
+          : Response.json({ ok: true, calendars: [] }),
+      ),
+    );
+    vi.stubGlobal('fetch', request);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    await act(async () => {
+      root.render(
+        <SchoolCalendarPreview startsOn="2026-12-01" endsOn="2026-12-31" yearId={yearId} />,
+      );
+      await Promise.resolve();
+    });
+    const publish = Array.from(host.querySelectorAll('button')).find((item) =>
+      item.textContent?.includes('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন'),
+    );
+    expect(publish).toBeDefined();
+    act(() => publish?.click());
+    expect(request).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    await act(async () => {
+      publish?.click();
+      await Promise.resolve();
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    const postOptions = request.mock.calls[1]?.[1];
+    expect(postOptions?.credentials).toBe('include');
+    expect(postOptions?.method).toBe('POST');
+    if (typeof postOptions?.body !== 'string') throw Error('Expected JSON body');
+    expect(JSON.parse(postOptions.body)).toMatchObject({
+      action: 'publish',
+      yearId,
+      weekends: [],
+      holidays: [],
+      expectedVersion: 0,
+    });
+    expect(host.textContent).toContain('ক্যালেন্ডার প্রকাশিত হয়েছে');
+    expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
+  });
+
+  it('fails closed when the signed read route is unavailable', async () => {
+    const request = vi.fn(() =>
+      Promise.resolve(Response.json({ ok: false, reason: 'permission-denied' }, { status: 403 })),
+    );
+    vi.stubGlobal('fetch', request);
+    await act(async () => {
+      root.render(
+        <SchoolCalendarPreview
+          startsOn="2026-12-01"
+          endsOn="2026-12-31"
+          yearId="99300000-0000-4000-8000-000000000100"
+        />,
+      );
+      await Promise.resolve();
+    });
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('অনুমতি নেই');
+    expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });

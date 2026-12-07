@@ -568,6 +568,7 @@ function WizardBody({
             </p>
           ) : null}
           <SchoolCalendarPreview
+            yearId={chosenYear?.id}
             startsOn={chosenYear?.startsOn ?? start}
             endsOn={chosenYear?.endsOn ?? end}
             terms={proposedTerms}
@@ -575,7 +576,8 @@ function WizardBody({
           <p className="wizard-note">
             টার্মের তারিখ শিক্ষাবর্ষ অনুযায়ী সমানভাবে ভাগ হবে। বিদ্যমান টার্মের তারিখ পরিবর্তন হবে
             না; মিলে গেলে শুধু অসম্পূর্ণ টার্ম যোগ হবে। বিশেষ তারিখ, সাপ্তাহিক ছুটি ও বন্ধের দিনের
-            জন্য বিস্তারিত ক্যালেন্ডার সেটিংস প্রয়োজন।
+            জন্য নিচের পরিকল্পনা দেখুন। শিক্ষাবর্ষ সংরক্ষণের পরে ক্যালেন্ডার আলাদাভাবে প্রকাশ করতে
+            হবে।
           </p>
         </>
       </>
