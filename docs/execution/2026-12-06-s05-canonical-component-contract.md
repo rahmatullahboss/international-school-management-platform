@@ -67,6 +67,10 @@ Reuses gradebook.grade_change_request instead of introducing another marks or co
 
 Added an isolated PostgreSQL18 signed fixture that creates a new S04-frozen exam after BASIC-32, prepares/captures three students' Written and MCQ scores, rejects teacher self-approval and stale evidence hashes, verifies atomic independent publication, same-key replay, released per-component marks, one required-subject GPA and locked-after-publish denial. Owner-role postflight checks one release, three student/subject snapshots, six canonical inputs, three publications and period lock/close. This is a test definition, **not a test execution or PASS claim**. Keep feature behind draft gates until execution, double cold restore, TypeScript/browser QA and independent review.
 
+## BASIC-34 private correction request after successful release (source test only)
+
+A follow-on PG18 fixture uses the signed synthetic released student to submit a one-component correction request, replay the idempotency key, deny a second pending request, reject stale source versions/hashes, reject no-change input, and assert the canonical original score, calculated snapshot and publication counts are unchanged. Directly marking the request approved is blocked until revised publication exists. This is executable QA source but has **not** been executed in this turn.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
