@@ -116,6 +116,8 @@ beforeEach(() => {
           prepared = true;
           return Promise.resolve(Response.json({ ok: true, prepared: true }));
         }
+        if (data.action === 'correct-request')
+          return Promise.resolve(Response.json({ ok:true, status:'pending', snapshotPublished:false }));
         if (data.action === 'finalize') {
           final = true;
           return Promise.resolve(Response.json({ ok: true, snapshotPublished: true }));
@@ -157,6 +159,10 @@ beforeEach(() => {
           evidence: { students: [{ studentId, gpa: { status: 'calculated', gpa: 5 } }], subjects: [{ studentId, subjectId, grade: { passing: true } }] } }));
       if (url.searchParams.get('view') === 'published-result')
         return Promise.resolve(Response.json({ ok: true, snapshotPublished: true, examId, studentId, exam: 'বার্ষিক পরীক্ষা', section: 'ষষ্ঠ', student: 'পরীক্ষার্থী', roll: 1, studentNumber: 'QA-1', publishedAt: '2026-12-07T00:00:00Z', evidenceHash: 'a'.repeat(64), gpa: { status: 'calculated', gpa: 5 }, subjects: [{ subjectId, subject: 'বাংলা', percent: 91, label: 'A+', gradePoint: 5, passing: true, components: [{ code: 'WRITTEN', label: 'লিখিত', score: 65, maxMarks: 70, state: 'scored' }] }] }));
+      if (url.searchParams.get('view') === 'correction-source')
+        return Promise.resolve(Response.json({ ok:true,examId,subjectId,studentId,
+          code:'WRITTEN',releaseHash:'a'.repeat(64),expectedVersion:2,
+          state:'scored',score:65,maxMarks:70 }));
       if (url.searchParams.has('studentId'))
         return Promise.resolve(
           Response.json({
@@ -276,6 +282,21 @@ describe('BASIC-31 component marks browser editor', () => {
     if (!studentSelect) throw Error('student selector missing');
     await select(studentSelect, studentId);
     expect(host.textContent).toContain('GPA: 5');
+  });
+  it('shows only a request-only correction for the assigned teacher after final release', async () => {
+    prepared=true; final=true; canApprove=false; canWrite=true;
+    await render();
+    const subjectSelect=[...host.querySelectorAll('select')].find((s)=>[...s.options].some((o)=>o.value===subjectId));
+    if (!subjectSelect) throw Error('missing subject select');
+    await select(subjectSelect,subjectId);
+    expect(findButton('চূড়ান্ত ফল প্রকাশ')).toBeUndefined();
+    expect(findButton('Component নম্বর সংরক্ষণ')).toBeUndefined();
+    const studentSelect=host.querySelector<HTMLSelectElement>('fieldset[aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন"] select');
+    if (!studentSelect) throw Error('correction student select missing');
+    await select(studentSelect,studentId);
+    expect(host.textContent).toContain('মূল নম্বর: 65 / 70');
+    expect(findButton('সংশোধনের আবেদন জমা দিন')?.disabled).toBe(true);
+    expect(writes).toHaveLength(0);
   });
   it('never offers prepare/save to role without permission or after final lock', async () => {
     prepared = true;

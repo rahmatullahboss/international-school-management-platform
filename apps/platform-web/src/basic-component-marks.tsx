@@ -42,6 +42,11 @@ type ComponentRead = {
   subject: string;
   components: ComponentAssessment[];
 };
+type CorrectionSource = {
+  ok: true; examId: string; subjectId: string; studentId: string; code: string;
+  releaseHash: string; expectedVersion: number; state: 'scored' | 'late' | 'missing';
+  score: number | null; maxMarks: number;
+};
 type PreviewRead = {
   ok: true;
   preview: {
@@ -73,6 +78,9 @@ const errors: Record<string, string> = {
   incomplete: 'সব নম্বর বা GPA নীতির তথ্য সম্পূর্ণ হয়নি।',
   'independent-approval-required': 'নিজের এন্ট্রি করা নম্বর নিজে অনুমোদন করা যাবে না।',
   'not-ready': 'পরীক্ষা এখনো ফল প্রকাশের জন্য প্রস্তুত নয়।',
+  'not-released': 'ফলাফল এখনো প্রকাশ হয়নি।',
+  'pending-correction': 'এই নম্বরের সংশোধনের আবেদন ইতোমধ্যে জমা আছে।',
+  'no-change': 'মূল নম্বর এবং সংশোধিত নম্বর একই।',
   'permission-denied': 'এই কাজ করার অনুমতি নেই।',
   'revision-conflict': 'এদিকে তথ্য বদলে গেছে বা ফল চূড়ান্ত হয়েছে। রিফ্রেশ করুন।',
   'scope-not-found': 'এই বিষয়ে বা পরীক্ষার্থীর তথ্য পাওয়া যায়নি।',
@@ -107,6 +115,11 @@ export function BasicComponentMarks({
   const [loadError, setLoadError] = useState('');
   const [releasePlan, setReleasePlan] = useState<ReleasePlan>();
   const [published, setPublished] = useState<PublishedResult>();
+  const [correctionStudent, setCorrectionStudent] = useState('');
+  const [correctionSource, setCorrectionSource] = useState<CorrectionSource>();
+  const [correctionScore, setCorrectionScore] = useState('');
+  const [correctionAbsent, setCorrectionAbsent] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
   useEffect(() => {
     setReleasePlan(undefined);
     setPublished(undefined);
@@ -178,6 +191,11 @@ export function BasicComponentMarks({
     setPreview(undefined);
     setPublished(undefined);
     setPreviewStudent('');
+    setCorrectionStudent('');
+    setCorrectionSource(undefined);
+    setCorrectionScore('');
+    setCorrectionAbsent(false);
+    setCorrectionReason('');
   }, [component]);
 
   async function send(body: string) {
@@ -206,7 +224,12 @@ export function BasicComponentMarks({
       retry.current = undefined;
       setRevision((v) => v + 1);
       setReleasePlan(undefined);
-      if (result.snapshotPublished === true) {
+      if ((JSON.parse(body) as { action?: string }).action === 'correct-request') {
+        setCorrectionSource(undefined);
+        setCorrectionStudent('');
+        setCorrectionReason('');
+        setMessage('সংশোধনের আবেদন জমা হয়েছে। প্রকাশিত ফল অপরিবর্তিত রয়েছে।');
+      } else if (result.snapshotPublished === true) {
         setMode((v) => ({ ...v, final: true }));
         setMessage('চূড়ান্ত ফল প্রকাশ সফল।');
       } else {
@@ -265,6 +288,53 @@ export function BasicComponentMarks({
     } finally {
       setBusy(false);
     }
+  }
+  async function readCorrectionSource(studentId: string) {
+    setCorrectionStudent(studentId);
+    setCorrectionSource(undefined);
+    setCorrectionScore('');
+    setCorrectionAbsent(false);
+    setCorrectionReason('');
+    if (!studentId || !component || !subjectId || !mode.final || !currentSubject?.canWrite) return;
+    setBusy(true);
+    try {
+      const response = await fetch(endpoint + '?' + new URLSearchParams({
+        examId, subjectId, studentId, code: component.code, view: 'correction-source',
+      }), { credentials: 'include', cache: 'no-store' });
+      const source = await readBasicJson<CorrectionSource>(response);
+      if (!response.ok || !source.ok || source.examId !== examId || source.subjectId !== subjectId
+        || source.studentId !== studentId || source.code !== component.code
+        || !/^[0-9a-f]{64}$/u.test(source.releaseHash)
+        || !Number.isSafeInteger(source.expectedVersion) || source.expectedVersion < 1
+        || typeof source.maxMarks !== 'number' || source.maxMarks <= 0)
+        throw Error('সংশোধনের মূল রেকর্ড পাওয়া যায়নি।');
+      setCorrectionSource(source);
+      setCorrectionScore(source.score === null ? '' : String(source.score));
+      setCorrectionAbsent(source.state === 'missing');
+    } catch {
+      setMessage('প্রকাশিত নম্বরের মূল রেকর্ড যাচাই করা যায়নি।');
+    } finally {
+      setBusy(false);
+    }
+  }
+  function requestCorrection() {
+    if (!correctionSource || busy || retry.current || !mode.final || !currentSubject?.canWrite) return;
+    const reason = correctionReason.trim();
+    const score = correctionScore.trim();
+    if (reason.length < 8 || reason.length > 500 || (!correctionAbsent &&
+      (!scorePattern.test(score) || Number(score) > correctionSource.maxMarks))) {
+      setMessage('নতুন নম্বর ও কমপক্ষে আট অক্ষরের সংশোধনের কারণ প্রয়োজন।');
+      return;
+    }
+    if (!window.confirm('মূল প্রকাশিত ফল পরিবর্তন না করে সংশোধনের আবেদন জমা দেবেন?')) return;
+    void send(JSON.stringify({
+      action: 'correct-request', examId, subjectId: correctionSource.subjectId,
+      studentId: correctionSource.studentId, code: correctionSource.code,
+      state: correctionAbsent ? 'absent' : 'scored',
+      score: correctionAbsent ? null : Number(score),
+      reason, expectedVersion: correctionSource.expectedVersion,
+      releaseHash: correctionSource.releaseHash,
+    }));
   }
   function prepare() {
     if (!mode.canApprove || mode.prepared || busy || loadError) return;
@@ -498,6 +568,53 @@ export function BasicComponentMarks({
                     >
                       Component নম্বর সংরক্ষণ
                     </button>
+                  ) : null}
+                  {mode.final && currentSubject?.canWrite ? (
+                    <fieldset className="wizard-info" aria-label="প্রকাশিত নম্বর সংশোধনের আবেদন">
+                      <legend>প্রকাশিত নম্বর সংশোধনের আবেদন</legend>
+                      <p>আবেদন করলে মূল ফল, GPA ও রিপোর্ট কার্ড অপরিবর্তিত থাকবে।</p>
+                      <label>
+                        শিক্ষার্থী
+                        <select value={correctionStudent} disabled={busy || !!retry.current}
+                          onChange={(e) => void readCorrectionSource(e.target.value)}>
+                          <option value="">নির্বাচন করুন</option>
+                          {component.rows.map((r) => (
+                            <option key={r.studentId} value={r.studentId}>{r.roll} · {r.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {correctionSource ? (
+                        <>
+                          <p>মূল নম্বর: {correctionSource.state === 'missing' ? 'অনুপস্থিত' :
+                            (correctionSource.score ?? '—')} / {correctionSource.maxMarks}</p>
+                          <label>
+                            নতুন নম্বর
+                            <input aria-label="সংশোধিত নম্বর" inputMode="decimal"
+                              disabled={busy || !!retry.current || correctionAbsent}
+                              value={correctionAbsent ? '' : correctionScore}
+                              onChange={(e) => setCorrectionScore(e.target.value)} />
+                          </label>
+                          <label>
+                            <input type="checkbox" checked={correctionAbsent} disabled={busy || !!retry.current}
+                              onChange={(e) => setCorrectionAbsent(e.target.checked)} />
+                            সংশোধিত অবস্থায় অনুপস্থিত
+                          </label>
+                          <label>
+                            সংশোধনের কারণ
+                            <textarea rows={3} maxLength={500} value={correctionReason}
+                              disabled={busy || !!retry.current}
+                              onChange={(e) => setCorrectionReason(e.target.value)} />
+                          </label>
+                          <button type="button" onClick={requestCorrection}
+                            disabled={busy || !!retry.current || !!loadError ||
+                              correctionReason.trim().length < 8 ||
+                              (!correctionAbsent && (!scorePattern.test(correctionScore.trim()) ||
+                                Number(correctionScore) > correctionSource.maxMarks))}>
+                            সংশোধনের আবেদন জমা দিন
+                          </button>
+                        </>
+                      ) : null}
+                    </fieldset>
                   ) : null}
                   <label>
                     {mode.final && mode.canApprove ? 'প্রকাশিত ফলাফল দেখুন' : 'খসড়া ফলাফল পরীক্ষা করুন'}

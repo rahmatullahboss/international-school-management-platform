@@ -83,6 +83,10 @@ The previous unmerged candidate SQL had **three** function endings/receipts and 
 
 The same signed component command now returns `correction-source` readback for a specific assigned teacher, released student, subject and component; it requires frozen canonical grade input, original version and release hash. A strict `correct-request` HTTP mutation requires exact schema, valid score/absence, reason, version, hash and idempotency; BASIC-34 stores only a pending canonical grade_change_request. Invalid forged tenant fields, malformed hashes, bogus state and unauthenticated requests have negative Vitest definitions. No approval/revision is exposed; Bengali submission UI and native PG18 test are still outstanding.
 
+## BASIC-34 teacher correction request form candidate
+
+The published component marks page now offers an assigned teacher a narrowly scoped correction-request form: choose a student, retrieve a frozen original score/version/release hash, supply a bounded new mark or explicit absence, add a reason and confirm. All requests use the existing signed mutation/idempotency retry. Submission creates only a pending request and explicitly tells the user that the published GPA/report remain unchanged; approver-only publication UI remains absent to teachers. Added mounted form-visibility/test mocks. Fresh browser/TypeScript and PostgreSQL tests remain unexecuted.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.
