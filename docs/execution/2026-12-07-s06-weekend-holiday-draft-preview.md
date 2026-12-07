@@ -35,6 +35,12 @@ No weekday is automatically selected. Institutions must explicitly select any cl
 
 The long synthetic Management browser scenario experienced one prior fixture-startup timeout and passed on rerun and full-suite rerun. Do not claim repeated stress stability. A local fixture run is **not real signed school owner UAT**.
 
+## Follow-up candidate — per-term instructional-day breakdown
+
+The existing `buildAcademicCalendarPreview` day snapshot is reused to derive each **proposed term's instructional/closed-day counts**, without adding a second calendar implementation or a server write. Dates are checked for contiguous full-year coverage, correct sequence, non-overlap, and at most 12 terms. A missing, duplicated or out-of-year term fails closed rather than displaying misleading totals. The Bengali Wizard passes its existing year/term preview boundaries into the same draft planner; its per-term list updates when weekly closures or holidays change. Empty term input remains supported by the standalone preview component.
+
+**QA for this additive follow-up candidate** (separate from merged PR #295): focused calendar engine/UI/Wizard **35/35 PASS**, full repository Vitest **1,797 PASS / 0 FAIL / 1 existing external Neon skipped**, Management Chromium **7/7**, Print Chromium **7/7**, TypeScript, ESLint, format, architecture, build and Production Web dry-run PASS. This does **not** mean the new per-term counts have been merged or deployed. No migration, new writer or authenticated real-school UAT.
+
 ## Remaining S06 engineering work — do not mark complete
 
 1. Implement protected signed campus/year calendar **authoring/publication** using canonical `academics.instructional_calendar` and `academics.calendar_day`, not a parallel school calendar master. Include AAL2 setup policy, tenant/campus checks, idempotency/CAS, immutable published snapshot/versioning, holiday and weekday persistence, scoped readback, direct runtime access denial, audit evidence and PostgreSQL 18 negative security tests.

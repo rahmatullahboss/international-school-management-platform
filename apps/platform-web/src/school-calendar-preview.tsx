@@ -1,5 +1,14 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { buildAcademicCalendarPreview, type CalendarHoliday } from './school-calendar-plan';
+import {
+  buildAcademicCalendarPreview,
+  summarizeAcademicCalendarTerms,
+  type AcademicCalendarPreview,
+  type CalendarTermInterval,
+  type CalendarTermSummary,
+  type CalendarHoliday,
+} from './school-calendar-plan';
+
+const EMPTY_TERMS: readonly CalendarTermInterval[] = [];
 
 const WEEKDAYS = [
   'রবিবার',
@@ -18,28 +27,37 @@ const WEEKDAYS = [
 export function SchoolCalendarPreview({
   startsOn,
   endsOn,
+  terms = EMPTY_TERMS,
 }: {
   startsOn: string;
   endsOn: string;
+  terms?: readonly CalendarTermInterval[];
 }): ReactElement {
   const [weekends, setWeekends] = useState<number[]>([]);
   const [holidays, setHolidays] = useState<CalendarHoliday[]>([]);
   const [date, setDate] = useState('');
   const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
-  const { preview, error } = useMemo(() => {
+  const { preview, termSummaries, error } = useMemo((): {
+    preview: AcademicCalendarPreview | undefined;
+    termSummaries: readonly CalendarTermSummary[];
+    error: string;
+  } => {
     try {
+      const plan = buildAcademicCalendarPreview(startsOn, endsOn, weekends, holidays);
       return {
-        preview: buildAcademicCalendarPreview(startsOn, endsOn, weekends, holidays),
+        preview: plan,
+        termSummaries: summarizeAcademicCalendarTerms(plan, terms),
         error: '',
       };
     } catch (cause) {
       return {
         preview: undefined,
+        termSummaries: [],
         error: cause instanceof Error ? cause.message : 'ক্যালেন্ডারের তারিখ যাচাই করুন।',
       };
     }
-  }, [startsOn, endsOn, weekends, holidays]);
+  }, [startsOn, endsOn, weekends, holidays, terms]);
 
   function addHoliday(): void {
     try {
@@ -153,6 +171,17 @@ export function SchoolCalendarPreview({
             সাপ্তাহিক বন্ধ {preview.weekendClosures.toLocaleString('bn-BD')} দিন · বিশেষ ছুটি{' '}
             {preview.holidayClosures.toLocaleString('bn-BD')} দিন (একই দিনে দুটো হলে একবার গণনা)
           </p>
+          {termSummaries.length ? (
+            <ul className="wizard-calendar-terms" aria-label="টার্মভিত্তিক পাঠদানের দিন">
+              {termSummaries.map((term) => (
+                <li key={term.sequence}>
+                  টার্ম {term.sequence.toLocaleString('bn-BD')}: পাঠদান{' '}
+                  {term.instructionalDays.toLocaleString('bn-BD')} দিন · বন্ধ{' '}
+                  {term.closedDays.toLocaleString('bn-BD')} দিন
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <p className="wizard-note">
             এই খসড়া ফল দিয়ে উপস্থিতি, পরীক্ষার সময়সূচি বা বিদ্যমান শিক্ষা-রেকর্ড পরিবর্তন করা হবে
             না।

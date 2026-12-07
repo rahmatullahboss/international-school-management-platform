@@ -12,6 +12,19 @@ export type CalendarPlanDay = Readonly<{
   label: string | null;
 }>;
 
+export type CalendarTermInterval = Readonly<{
+  sequence: number;
+  startsOn: string;
+  endsOn: string;
+}>;
+
+export type CalendarTermSummary = Readonly<{
+  sequence: number;
+  totalDays: number;
+  instructionalDays: number;
+  closedDays: number;
+}>;
+
 export type AcademicCalendarPreview = Readonly<{
   start: string;
   end: string;
@@ -112,4 +125,39 @@ export function buildAcademicCalendarPreview(
     holidayClosures,
     days,
   };
+}
+
+/** Calculate a term-by-term breakdown from the *same* calendar-day snapshot. */
+export function summarizeAcademicCalendarTerms(
+  preview: AcademicCalendarPreview,
+  terms: readonly CalendarTermInterval[],
+): readonly CalendarTermSummary[] {
+  if (terms.length > 12) throw Error('সর্বোচ্চ ১২টি টার্ম প্রিভিউ করা যাবে।');
+  if (terms.length === 0) return [];
+  const ordered = [...terms].sort((a, b) => a.sequence - b.sequence);
+  const yearEnd = parseDay(preview.end);
+  let expectedStart = parseDay(preview.start);
+  const result: CalendarTermSummary[] = [];
+  for (const [index, term] of ordered.entries()) {
+    if (!term || term.sequence !== index + 1) throw Error('টার্ম ক্রম ঠিক নেই।');
+    const start = parseDay(term.startsOn);
+    const end = parseDay(term.endsOn);
+    if (start !== expectedStart || end < start || end > yearEnd)
+      throw Error('টার্মের তারিখে ফাঁক, মিল বা শিক্ষাবর্ষের বাইরের দিন রয়েছে।');
+    const matchedDays = preview.days.filter(
+      (day) => day.date >= term.startsOn && day.date <= term.endsOn,
+    );
+    const instructionalDays = matchedDays.filter((day) => day.instructional).length;
+    const totalDays = matchedDays.length;
+    result.push({
+      sequence: term.sequence,
+      totalDays,
+      instructionalDays,
+      closedDays: totalDays - instructionalDays,
+    });
+    expectedStart = end + MS_PER_DAY;
+  }
+  if (expectedStart !== yearEnd + MS_PER_DAY)
+    throw Error('টার্ম পরিকল্পনায় শিক্ষাবর্ষের কিছু দিন বাদ পড়েছে।');
+  return result;
 }
