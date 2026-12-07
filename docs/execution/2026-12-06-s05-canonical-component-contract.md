@@ -79,6 +79,10 @@ The draft-to-published allocation trigger now verifies that every existing secti
 
 The previous unmerged candidate SQL had **three** function endings/receipts and an unterminated evidence-hash regular expression. This is a migration-blocking syntax fault; earlier BASIC-31 QA cannot be applied to it. Rebuilt the file from the last valid approval-preflight revision (`d7c884b1`) with exactly one canonical function and one migration receipt. Restored strict BASIC-33 release-plan/finalize/readback and BASIC-34 teacher correction-request dispatch, maintaining legacy/component separation. Added automated source-level integrity assertions. No PostgreSQL run has passed on this repaired candidate yet.
 
+## Signed teacher correction-read and request-only HTTP API
+
+The same signed component command now returns `correction-source` readback for a specific assigned teacher, released student, subject and component; it requires frozen canonical grade input, original version and release hash. A strict `correct-request` HTTP mutation requires exact schema, valid score/absence, reason, version, hash and idempotency; BASIC-34 stores only a pending canonical grade_change_request. Invalid forged tenant fields, malformed hashes, bogus state and unauthenticated requests have negative Vitest definitions. No approval/revision is exposed; Bengali submission UI and native PG18 test are still outstanding.
+
 ## Candidate QA
 
 Isolated PG18 native fixture exercises signed exam selection/publication and old `basic_exam_marks.prepare`; canonical category/assessment/results; exact weighted scores; component-pass override; explicit absence vs unknown missing; over-max rejection; cross-tenant/student denial; append-only mapping; locked-period insert denial; and no new calculated snapshot/publication. Run the established native login/ACL/RLS gate, two cold restores, TypeScript + test/build gates and authenticated browser UAT before release.

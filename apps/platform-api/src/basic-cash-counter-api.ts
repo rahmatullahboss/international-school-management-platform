@@ -746,7 +746,7 @@ export function parseBasicStaffMutation(
 }
 export function parseComponentMarksMutation(
   value: unknown,
-): { action: 'prepare' | 'save' | 'finalize'; payload: Record<string, unknown> } | undefined {
+): { action: 'prepare' | 'save' | 'finalize' | 'correct-request'; payload: Record<string, unknown> } | undefined {
   if (!record(value)) return undefined;
   const { action, ...payload } = value;
   const exact = (...keys: string[]) =>
@@ -760,6 +760,21 @@ export function parseComponentMarksMutation(
   if (action === 'finalize') {
     if (!exact('examId', 'evidenceHash') || typeof payload.evidenceHash !== 'string' ||
       !/^[0-9a-f]{64}$/u.test(payload.evidenceHash)) return undefined;
+    return { action, payload };
+  }
+  if (action === 'correct-request') {
+    if (!exact('examId','subjectId','studentId','code','state','score','reason','expectedVersion','releaseHash')
+      || !uuid(payload.subjectId) || !uuid(payload.studentId)
+      || typeof payload.code !== 'string' || !/^[A-Z][A-Z0-9_-]{1,19}$/u.test(payload.code)
+      || typeof payload.reason !== 'string'
+      || payload.reason.trim().length < 8 || payload.reason.trim().length > 500
+      || typeof payload.releaseHash !== 'string' || !/^[0-9a-f]{64}$/u.test(payload.releaseHash)
+      || !version(payload.expectedVersion) || Number(payload.expectedVersion) < 1
+      || !((payload.state === 'absent' && payload.score === null) ||
+        (payload.state === 'scored' && typeof payload.score === 'number' &&
+          Number.isFinite(payload.score) && payload.score >= 0 && payload.score <= 100000000 &&
+          /^\d{1,8}(?:\.\d{1,2})?$/u.test(String(payload.score)))))
+      return undefined;
     return { action, payload };
   }
   if (
@@ -1225,6 +1240,11 @@ export async function handleBasicCashCounter(
     if (url.searchParams.size === 2 && uuid(examId) && url.searchParams.get('view') === 'release-plan') {
       action = 'release-plan';
       payload = { examId };
+    } else if (url.searchParams.size === 5 && uuid(examId) && uuid(subjectId) && uuid(studentId) &&
+      url.searchParams.get('view') === 'correction-source' &&
+      /^[A-Z][A-Z0-9_-]{1,19}$/u.test(url.searchParams.get('code') ?? '')) {
+      action = 'correction-source';
+      payload = { examId, subjectId, studentId, code: url.searchParams.get('code') };
     } else if (url.searchParams.size === 3 && uuid(examId) && uuid(studentId) && url.searchParams.get('view') === 'published-result') {
       action = 'published-result';
       payload = { examId, studentId };
