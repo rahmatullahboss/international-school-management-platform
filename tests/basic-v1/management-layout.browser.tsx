@@ -975,6 +975,16 @@ it('exercises the built management SPA using isolated synthetic reads and no rea
       true,
     );
     await page.setViewportSize({ width: 320, height: 844 });
+    const rolloverPreview = page.locator('details.wizard-rollover');
+    await rolloverPreview.locator('summary').click();
+    expect(
+      await rolloverPreview
+        .getByText('অন্তত দুটি সংরক্ষিত শিক্ষাবর্ষ থাকলে', { exact: false })
+        .isVisible(),
+    ).toBe(true);
+    expect(
+      await rolloverPreview.getByRole('button', { name: 'শুধু শাখার কাঠামো কপি করুন' }).count(),
+    ).toBe(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
