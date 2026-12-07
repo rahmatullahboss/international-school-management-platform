@@ -48,6 +48,32 @@ CREATE TRIGGER component_correction_request_hold BEFORE UPDATE OR DELETE
  ON gradebook.grade_change_request FOR EACH ROW
  EXECUTE FUNCTION academics.basic_exam_component_correction_hold();
 
+-- Legacy decision insertion is a separate write path from request_status;
+-- protect BOTH so a component correction cannot be approved/rejected out of band.
+CREATE FUNCTION academics.basic_exam_component_decision_hold()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,academics,pg_temp AS $hold$
+BEGIN
+ IF TG_OP IN('UPDATE','DELETE') AND EXISTS(
+  SELECT 1 FROM academics.basic_exam_component_correction_link link
+  WHERE link.tenant_id=OLD.tenant_id AND link.request_id=OLD.request_id
+ ) THEN
+  RAISE EXCEPTION 'component correction decision requires atomic revised publication';
+ END IF;
+ IF TG_OP IN('INSERT','UPDATE') AND EXISTS(
+  SELECT 1 FROM academics.basic_exam_component_correction_link link
+  WHERE link.tenant_id=NEW.tenant_id AND link.request_id=NEW.request_id
+ ) THEN
+  RAISE EXCEPTION 'component correction decision requires atomic revised publication';
+ END IF;
+ RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END $hold$;
+REVOKE ALL ON FUNCTION academics.basic_exam_component_decision_hold()
+ FROM PUBLIC,app_runtime,app_production_runtime;
+CREATE TRIGGER component_correction_decision_hold BEFORE INSERT OR UPDATE OR DELETE
+ ON gradebook.grade_change_decision FOR EACH ROW
+ EXECUTE FUNCTION academics.basic_exam_component_decision_hold();
+
 -- Extend existing idempotency receipt allowlist without dropping other commands.
 DO $receipt$ DECLARE def text; expr text; BEGIN
  SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint

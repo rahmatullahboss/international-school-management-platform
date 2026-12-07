@@ -70,6 +70,18 @@ BEGIN
   IF SQLERRM<>'component correction decision requires atomic revised publication'
   THEN RAISE; END IF;
  END;
+ BEGIN
+  INSERT INTO gradebook.grade_change_decision(
+    tenant_id,request_id,decision,decision_note,decided_by
+  ) VALUES(tid,request_value,'approved','Bypass attempt',teacher);
+  RAISE EXCEPTION 'component correction decision inserted without atomic revised publication';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'component correction decision requires atomic revised publication'
+  THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT 1 FROM gradebook.grade_change_decision
+   WHERE tenant_id=tid AND request_id=request_value)
+ THEN RAISE EXCEPTION 'legacy decision bypass modified correction history'; END IF;
  IF NOT EXISTS(SELECT 1 FROM gradebook.assessment_result r
  WHERE r.tenant_id=tid AND r.assessment_id=assessment_value AND r.student_profile_id=student
  AND r.raw_score=previous_score AND r.version=previous_version)
