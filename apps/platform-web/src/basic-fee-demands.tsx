@@ -3,6 +3,8 @@ import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 import { takaToMinor } from './basic-cash-counter';
 import { newOperatorIdempotencyKey } from './production-operator-command';
+import { formatOperatorMinorAmount } from './production-operator-money';
+import { SchoolFeeCadencePreview } from './school-fee-cadence-preview';
 
 const endpoint = '/auth/v1/finance/fee-demands';
 type Action = 'fee-item' | 'fee-schedule' | 'fee-generate' | 'fee-post' | 'fee-opening';
@@ -33,10 +35,7 @@ interface FeeData {
     own: boolean;
   }[];
 }
-const money = (value: string) =>
-  new Intl.NumberFormat('bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-    Number(value) / 100,
-  );
+const money = (value: string) => formatOperatorMinorAmount('BDT', value);
 const commands = {
   'fee-item': 'finance.fee.item',
   'fee-schedule': 'finance.fee.schedule',
@@ -281,6 +280,7 @@ export function BasicFeeDemands({
               <button disabled={loading || pending || !!retry.current}>ফি খাত সংরক্ষণ</button>
             </form>
           </details>
+          <SchoolFeeCadencePreview feeItems={data.items} today={data.date} />
           <details>
             <summary>শ্রেণির ফি নির্ধারণ</summary>
             <form onSubmit={(e) => submit(e, 'fee-schedule')}>
@@ -301,7 +301,7 @@ export function BasicFeeDemands({
                   <option value="">নির্বাচন করুন</option>
                   {data.items.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.name} · ৳{money(i.amountMinor)}
+                      {i.name} · {money(i.amountMinor)}
                     </option>
                   ))}
                 </select>
@@ -338,7 +338,7 @@ export function BasicFeeDemands({
               <option value="">নির্বাচন করুন</option>
               {data.schedules.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.sectionName} · {s.name} · {s.frequency === 'monthly' ? 'মাসিক' : 'এককালীন'} · ৳
+                  {s.sectionName} · {s.name} · {s.frequency === 'monthly' ? 'মাসিক' : 'এককালীন'} ·{' '}
                   {money(s.amountMinor)}
                 </option>
               ))}
@@ -464,7 +464,7 @@ export function BasicFeeDemands({
                   <td>{i.studentName}</td>
                   <td>{i.invoiceNumber}</td>
                   <td>{i.description}</td>
-                  <td>৳{money(i.totalMinor)}</td>
+                  <td>{money(i.totalMinor)}</td>
                   <td>{i.dueDate}</td>
                   <td>
                     {canPost && !i.own ? (
