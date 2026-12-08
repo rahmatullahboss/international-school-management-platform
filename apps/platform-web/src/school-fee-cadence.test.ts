@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { previewFeeCadence, type FeeCadence } from './school-fee-cadence';
+import {
+  feeCadenceLabel,
+  feeCadenceLiveWritable,
+  previewFeeCadence,
+  type FeeCadence,
+} from './school-fee-cadence';
 
 const calc = (
   frequency: FeeCadence,
@@ -10,6 +15,20 @@ const calc = (
 ) => previewFeeCadence({ frequency, startsOn, endsOn, amountMinor, dueDays });
 
 describe('S07 fee recurrence draft-only policy calculator', () => {
+  it('shows each actual schedule frequency correctly without granting new live writes', () => {
+    expect(feeCadenceLabel('monthly')).toBe('মাসিক');
+    expect(feeCadenceLabel('one-time')).toBe('এককালীন');
+    expect(feeCadenceLabel('weekly')).toBe('সাপ্তাহিক');
+    expect(feeCadenceLabel('quarterly')).toBe('প্রতি তিন মাসে');
+    expect(feeCadenceLabel('annually')).toBe('বার্ষিক');
+    expect(feeCadenceLabel('termly')).toBe('টার্মভিত্তিক');
+    expect(feeCadenceLabel('unknown')).toBe('অপরিচিত সময়সূচি');
+    for (const frequency of ['monthly', 'one-time'])
+      expect(feeCadenceLiveWritable(frequency)).toBe(true);
+    for (const frequency of ['weekly', 'quarterly', 'annually', 'termly', 'unknown']) {
+      expect(feeCadenceLiveWritable(frequency)).toBe(false);
+    }
+  });
   it('returns one occurrence and never posts an invoice', () => {
     expect(calc('one-time', '2026-01-01', '2026-12-31')).toEqual({
       occurrences: [{ serviceOn: '2026-01-01', dueOn: '2026-01-11', amountMinor: '15000' }],

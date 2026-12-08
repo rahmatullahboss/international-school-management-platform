@@ -85,6 +85,7 @@ export function parseCashCounterMutation(
 }
 export function parseFeeDemandMutation(
   value: unknown,
+  options: Readonly<{ s07Verified?: boolean }> = {},
 ): { action: string; payload: Record<string, unknown> } | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { action, ...payload } = value as Record<string, unknown>;
@@ -118,7 +119,14 @@ export function parseFeeDemandMutation(
       !exact('feeItemId', 'sectionId', 'frequency', 'startsOn', 'endsOn', 'dueDays') ||
       !uuid(payload.feeItemId) ||
       !uuid(payload.sectionId) ||
-      (payload.frequency !== 'monthly' && payload.frequency !== 'one-time') ||
+      !(
+        payload.frequency === 'monthly' ||
+        payload.frequency === 'one-time' ||
+        (options.s07Verified === true &&
+          (payload.frequency === 'weekly' ||
+            payload.frequency === 'quarterly' ||
+            payload.frequency === 'annually'))
+      ) ||
       !date(payload.startsOn) ||
       (payload.endsOn !== null && (!date(payload.endsOn) || payload.endsOn < payload.startsOn)) ||
       typeof payload.dueDays !== 'number' ||
@@ -128,10 +136,13 @@ export function parseFeeDemandMutation(
     )
       return undefined;
   } else if (action === 'fee-generate') {
+    const legacyMonth = exact('scheduleId', 'month') || exact('scheduleId', 'month', 'studentId');
+    const advancedOccurrence =
+      exact('scheduleId', 'occurrenceOn') || exact('scheduleId', 'occurrenceOn', 'studentId');
     if (
-      !(exact('scheduleId', 'month') || exact('scheduleId', 'month', 'studentId')) ||
+      !(legacyMonth || (options.s07Verified === true && advancedOccurrence)) ||
       !uuid(payload.scheduleId) ||
-      !month(payload.month) ||
+      (legacyMonth ? !month(payload.month) : !date(payload.occurrenceOn)) ||
       (Object.hasOwn(payload, 'studentId') && !uuid(payload.studentId))
     )
       return undefined;
