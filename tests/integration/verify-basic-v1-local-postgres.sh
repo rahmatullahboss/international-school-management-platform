@@ -131,6 +131,12 @@ case "${1:-all}" in
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020014_BASIC-14_staff_lifecycle.sql
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-staff-lifecycle.sql
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020015_BASIC-15_student_lifecycle.sql
+                if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-fee-occurrence-candidate.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-fee-service-range-candidate.sql
+                  psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-weekly-signed-writer-candidate.sql
+                  python3 tests/integration/verify-s07-recurring-concurrency.py
+                fi
                 if [[ "${SCHOOL_S07_WEEKLY_SIGNED_QA:-0}" == 1 ]]; then
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-weekly-signed-candidate.sql
                 fi
