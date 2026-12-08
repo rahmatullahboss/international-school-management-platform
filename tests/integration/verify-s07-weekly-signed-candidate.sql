@@ -3,6 +3,8 @@ BEGIN;
 \ir ../../infra/database/verification/s07-fee-occurrence-candidate.sql
 \ir ../../infra/database/verification/s07-fee-service-range-candidate.sql
 \ir ../../infra/database/verification/s07-weekly-signed-writer-candidate.sql
+\ir ../../infra/database/verification/s07-fee-provenance-candidate.sql
+\ir ../../infra/database/verification/s07-fee-account-holder-candidate.sql
 SELECT set_config('basic.test_student',(SELECT profile_id::text FROM student_lifecycle.profile_identifier WHERE identifier_value='QA-001'),true);
 CREATE TEMP TABLE s07_before_ledger AS
 SELECT account_id,sum(CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END) AS net
@@ -159,5 +161,6 @@ BEGIN
  THEN RAISE EXCEPTION 'duplicate advanced invoices'; END IF;
  IF has_function_privilege('app_production_runtime','billing.s07_candidate_history_guard(uuid,uuid,uuid,uuid,date,date)','EXECUTE') THEN RAISE EXCEPTION 'private grant'; END IF;
 END $test$;
+\ir verify-s07-fee-provenance-guards.sql
 ROLLBACK;
-\echo 'S07 signed recurring candidate: weekly/quarterly/annual generation, replay, AAL2 post, overlap, cash reversal and ledger parity PASS'
+\echo 'S07 signed recurring candidate: weekly/quarterly/annual generation, replay, AAL2 post, overlap, cash reversal, canonical source and ledger parity PASS'
