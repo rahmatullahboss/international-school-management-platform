@@ -70,6 +70,41 @@ BEGIN
  result:=platform.basic_cash_counter(sid,'reverse-settle',jsonb_build_object('refundId',refund_id,'confirmedCashReturn',true),'s07-weekly-refund-settle');
  IF result->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'weekly reversal replay: %',result; END IF;
 END $test$;
+-- Both added cadences use the same signed generation and posting function.
+DO $test$
+DECLARE
+ sid constant uuid:='96000000-0000-4000-8000-000000000002';
+ approver constant uuid:='97000000-0000-4000-8000-000000000099';
+ day_value date:=(clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;
+ target_student uuid:=current_setting('basic.test_student')::uuid;
+ freq text; item_id uuid; schedule_id uuid; invoice_id uuid; r jsonb; payload jsonb;
+BEGIN
+ FOREACH freq IN ARRAY ARRAY['quarterly','annually'] LOOP
+   r:=platform.basic_fee_demands(sid,'fee-item',jsonb_build_object('code','S07-QA-'||upper(freq),'name',freq||' QA','amountMinor','20000','incomeAccountId','97000000-0000-4000-8000-000000000006'),'s07-item-'||freq);
+   IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'item %: %',freq,r; END IF;
+   item_id:=(r->>'id')::uuid;
+   payload:=jsonb_build_object('feeItemId',item_id,'sectionId','96000000-0000-4000-8000-000000000015','frequency',freq,'startsOn',day_value,'endsOn',NULL,'dueDays',5);
+   r:=platform.basic_fee_demands(sid,'fee-schedule',payload||jsonb_build_object('frequency','termly'),'s07-termly-deny-'||freq);
+   IF r->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'termly premature enablement: %',r; END IF;
+   r:=platform.basic_fee_demands(sid,'fee-schedule',payload,'s07-schedule-'||freq);
+   IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'schedule %: %',freq,r; END IF;
+   schedule_id:=(r->>'id')::uuid;
+   payload:=jsonb_build_object('scheduleId',schedule_id,'studentId',target_student,'occurrenceOn',day_value);
+   r:=platform.basic_fee_demands(sid,'fee-generate',payload||jsonb_build_object('occurrenceOn',day_value+1),'s07-future-'||freq);
+   IF r->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'future %: %',freq,r; END IF;
+   r:=platform.basic_fee_demands(sid,'fee-generate',payload||jsonb_build_object('month',to_char(day_value,'YYYY-MM')),'s07-mixed-'||freq);
+   IF r->>'reason' IS DISTINCT FROM 'invalid' THEN RAISE EXCEPTION 'mixed period %: %',freq,r; END IF;
+   r:=platform.basic_fee_demands(sid,'fee-generate',payload,'s07-generate-'||freq);
+   IF r->>'created' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'generate %: %',freq,r; END IF;
+   invoice_id:=(r->'invoiceIds'->>0)::uuid;
+   r:=platform.basic_fee_demands(sid,'fee-generate',payload,'s07-new-key-'||freq);
+   IF r->>'existing' IS DISTINCT FROM '1' OR r->'invoiceIds'->>0 IS DISTINCT FROM invoice_id::text THEN RAISE EXCEPTION 'dedupe %: %',freq,r; END IF;
+   r:=platform.basic_fee_demands(approver,'fee-post',jsonb_build_object('invoiceId',invoice_id),'s07-post-'||freq);
+   IF r->>'status' IS DISTINCT FROM 'posted' THEN RAISE EXCEPTION 'post %: %',freq,r; END IF;
+   r:=platform.basic_cash_counter(sid,'list','{"search":"QA-001"}','');
+   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'invoices') q WHERE q->>'invoiceId'=invoice_id::text AND q->>'balanceMinor'='20000') THEN RAISE EXCEPTION 'collectible %: %',freq,r; END IF;
+ END LOOP;
+END $test$;
 RESET ROLE;
 -- Inject legacy monthly schedule drift after the weekly invoice exists.
 INSERT INTO billing.fee_schedule(tenant_id,legal_entity_id,fee_schedule_id,fee_item_id,frequency,starts_on,ends_on,due_days,basic_section_id)
@@ -98,17 +133,31 @@ BEGIN
  IF EXISTS (
    SELECT 1 FROM (VALUES
      ('97000000-0000-4000-8000-000000000003'::uuid,0),
-     ('97000000-0000-4000-8000-000000000005'::uuid,15000),
-     ('97000000-0000-4000-8000-000000000006'::uuid,-15000)
+     ('97000000-0000-4000-8000-000000000005'::uuid,55000),
+     ('97000000-0000-4000-8000-000000000006'::uuid,-55000)
    ) expected(account_id,delta)
    WHERE (SELECT coalesce(sum(CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END),0)
      FROM ledger.journal_line WHERE tenant_id=t AND account_id=expected.account_id)
      - coalesce((SELECT net FROM s07_before_ledger b WHERE b.account_id=expected.account_id),0) <> expected.delta
- ) THEN RAISE EXCEPTION 'weekly cash/receivable/income net ledger mismatch'; END IF;
+ ) THEN RAISE EXCEPTION 'recurring cash/receivable/income net ledger mismatch'; END IF;
  IF (SELECT count(*) FROM billing.invoice i JOIN billing.invoice_line l USING(tenant_id,legal_entity_id,invoice_id)
      JOIN billing.fee_item f USING(tenant_id,legal_entity_id,fee_item_id)
      WHERE i.tenant_id=t AND f.code='WEEKLY-S07-QA') <> 1 THEN RAISE EXCEPTION 'duplicate weekly invoice'; END IF;
+ IF (SELECT count(*) FROM billing.invoice i JOIN billing.invoice_line l USING(tenant_id,legal_entity_id,invoice_id)
+   JOIN billing.fee_item f USING(tenant_id,legal_entity_id,fee_item_id)
+   WHERE i.tenant_id=t AND i.status='posted' AND i.total_minor=20000 AND i.balance_minor=20000
+     AND i.due_date=day_value+5 AND i.journal_entry_id IS NOT NULL
+     AND l.basic_service_starts_on=day_value
+     AND ((f.code='S07-QA-QUARTERLY' AND l.basic_service_period='quarterly:'||to_char(day_value,'YYYY-MM-DD')
+       AND l.basic_service_ends_on=(day_value+interval '3 months')::date-1)
+       OR (f.code='S07-QA-ANNUALLY' AND l.basic_service_period='annually:'||to_char(day_value,'YYYY-MM-DD')
+       AND l.basic_service_ends_on=(day_value+interval '12 months')::date-1))) <> 2
+ THEN RAISE EXCEPTION 'quarterly/annual persistence parity'; END IF;
+ IF (SELECT count(*) FROM billing.invoice i JOIN billing.invoice_line l USING(tenant_id,legal_entity_id,invoice_id)
+   JOIN billing.fee_item f USING(tenant_id,legal_entity_id,fee_item_id)
+   WHERE i.tenant_id=t AND f.code IN ('S07-QA-QUARTERLY','S07-QA-ANNUALLY')) <> 2
+ THEN RAISE EXCEPTION 'duplicate advanced invoices'; END IF;
  IF has_function_privilege('app_production_runtime','billing.s07_candidate_history_guard(uuid,uuid,uuid,uuid,date,date)','EXECUTE') THEN RAISE EXCEPTION 'private grant'; END IF;
 END $test$;
 ROLLBACK;
-\echo 'S07 signed weekly candidate: generation, replay, AAL2 post, bidirectional overlap, cash reversal and ledger parity PASS'
+\echo 'S07 signed recurring candidate: weekly/quarterly/annual generation, replay, AAL2 post, overlap, cash reversal and ledger parity PASS'

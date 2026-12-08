@@ -1,5 +1,9 @@
 -- Isolated forward-only S07 signed writer candidate derived from BASIC-15.
 -- Requires occurrence and service-range candidate SQL; not in production manifest.
+-- Extend the existing canonical schedule constraint, retaining all legacy values.
+ALTER TABLE billing.fee_schedule DROP CONSTRAINT fee_schedule_frequency_check;
+ALTER TABLE billing.fee_schedule ADD CONSTRAINT fee_schedule_frequency_check
+  CHECK (frequency IN ('one-time','weekly','monthly','termly','annually','quarterly'));
 CREATE OR REPLACE FUNCTION platform.basic_fee_demands(p_session uuid,p_action text,p_payload jsonb,p_key text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,platform,iam,tenancy,billing,ledger,student_lifecycle,academics,people,audit,pg_temp AS $fn$
 DECLARE
@@ -65,7 +69,7 @@ BEGIN
  ELSIF p_action='fee-schedule' THEN
    item_value:=(p_payload->>'feeItemId')::uuid; section_value:=(p_payload->>'sectionId')::uuid;
    frequency_value:=p_payload->>'frequency'; start_value:=(p_payload->>'startsOn')::date; end_value:=NULLIF(p_payload->>'endsOn','')::date; due_days_value:=(p_payload->>'dueDays')::integer;
-   IF frequency_value IS NULL OR frequency_value NOT IN('monthly','one-time','weekly') OR start_value IS NULL OR (end_value IS NOT NULL AND end_value<start_value) OR due_days_value IS NULL OR due_days_value NOT BETWEEN 0 AND 365 THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
+   IF frequency_value IS NULL OR frequency_value NOT IN('monthly','one-time','weekly','quarterly','annually') OR start_value IS NULL OR (end_value IS NOT NULL AND end_value<start_value) OR due_days_value IS NULL OR due_days_value NOT BETWEEN 0 AND 365 THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
    SELECT * INTO sec FROM academics.class_section s WHERE s.tenant_id=ctx.tenant_id AND s.campus_id=ctx.campus_id AND s.section_id=section_value AND s.publication_state='published' AND EXISTS(SELECT 1 FROM student_lifecycle.basic_section_placement m WHERE m.tenant_id=s.tenant_id AND m.section_id=s.section_id);
    IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM billing.fee_item f WHERE f.tenant_id=ctx.tenant_id AND f.legal_entity_id=entity AND f.fee_item_id=item_value AND f.active AND f.currency='BDT' AND f.tax_basis_points=0) THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
    PERFORM pg_advisory_xact_lock(hashtextextended(ctx.tenant_id::text||'|fee-schedule|'||section_value::text||'|'||item_value::text,0));
@@ -77,14 +81,14 @@ BEGIN
    result:=jsonb_build_object('ok',true,'id',evidence);
  ELSIF p_action IN('fee-generate','fee-opening') THEN
    sched_value:=(p_payload->>'scheduleId')::uuid; student_value:=NULLIF(p_payload->>'studentId','')::uuid;
-   -- Weekly generation selects an exact occurrence.
+   -- Advanced generation selects an exact occurrence.
    SELECT f.* INTO sched FROM billing.fee_schedule f JOIN academics.class_section s ON s.tenant_id=f.tenant_id AND s.section_id=f.basic_section_id
    WHERE f.tenant_id=ctx.tenant_id AND f.legal_entity_id=entity AND f.fee_schedule_id=sched_value AND f.active AND s.campus_id=ctx.campus_id AND s.publication_state='published' FOR UPDATE OF f;
    IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
    SELECT * INTO sec FROM academics.class_section WHERE tenant_id=ctx.tenant_id AND section_id=sched.basic_section_id;
    SELECT * INTO item FROM billing.fee_item WHERE tenant_id=ctx.tenant_id AND legal_entity_id=entity AND fee_item_id=sched.fee_item_id AND active AND currency='BDT' AND tax_basis_points=0;
-   IF NOT FOUND OR sched.frequency NOT IN('monthly','one-time','weekly') THEN RETURN jsonb_build_object('ok',false,'reason','unsupported-fee'); END IF;
-   advanced:=sched.frequency='weekly';
+   IF NOT FOUND OR sched.frequency NOT IN('monthly','one-time','weekly','quarterly','annually') THEN RETURN jsonb_build_object('ok',false,'reason','unsupported-fee'); END IF;
+   advanced:=sched.frequency IN('weekly','quarterly','annually');
    IF advanced THEN
      IF opening_mode OR NOT (p_payload ? 'occurrenceOn') OR p_payload ? 'month' OR jsonb_typeof(p_payload->'occurrenceOn') IS DISTINCT FROM 'string' OR COALESCE(p_payload->>'occurrenceOn','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' OR (p_payload - ARRAY['scheduleId','occurrenceOn','studentId']) <> '{}'::jsonb THEN RETURN jsonb_build_object('ok',false,'reason','invalid'); END IF;
      start_value:=(p_payload->>'occurrenceOn')::date;
