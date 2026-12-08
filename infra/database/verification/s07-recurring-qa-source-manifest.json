@@ -1,0 +1,37 @@
+{
+  "program": "school-s07-recurring-fee",
+  "kind": "isolated-qa-source-pin",
+  "version": 1,
+  "basedOnMain": "585e8a36555147aeaac6a483b39fe7e8b3d58850",
+  "prerequisite": "202612020015_BASIC-15_student_lifecycle",
+  "productionAuthorized": false,
+  "inProductionMigrationManifest": false,
+  "migrationApplicationSupported": false,
+  "qaFiles": [
+    {
+      "order": 1,
+      "path": "infra/database/verification/s07-fee-occurrence-candidate.sql",
+      "sha256": "f1b7230f5c75b20298f3b55d47a8add3ef6e8421461dcfc28ea37956307031a8"
+    },
+    {
+      "order": 2,
+      "path": "infra/database/verification/s07-fee-service-range-candidate.sql",
+      "sha256": "b7d301ba9ec0278cfe3088f498ac466727887231d01f4c999137fd8c1faaede4"
+    },
+    {
+      "order": 3,
+      "path": "infra/database/verification/s07-weekly-signed-writer-candidate.sql",
+      "sha256": "20f792648fe2ed7f765e993ca60d5275c270481e43558b9f378b256b06293d9c"
+    },
+    {
+      "order": 4,
+      "path": "infra/database/verification/s07-fee-provenance-candidate.sql",
+      "sha256": "072e93d4a9ec5b53d638d9e54ebd8b79125343133d4515508afea620be8d5c69"
+    },
+    {
+      "order": 5,
+      "path": "infra/database/verification/s07-fee-account-holder-candidate.sql",
+      "sha256": "bb0716da84a0e8f585fdfc7748060bd14d2075ced1cb7011b4e31e36ec8acacd"
+    }
+  ]
+}
