@@ -17,6 +17,11 @@ This review used the owner-linked **school-management PostgreSQL 17.12** project
 | Existing canonical instructional calendars | **0** |
 | Existing canonical calendar days | **0** |
 | Canonical instructional-calendar RLS / FORCE RLS | **both true** |
+| **2026-12-08** existing published year within 1–731-day S06 limit | **1/1 eligible, 365 days** |
+| **2026-12-08** published-year tenant with single campus | **1/1 eligible** |
+| **2026-12-08** missing campus timezone | **0** |
+| **2026-12-08** published-year record already carrying a calendar | **0** |
+| **2026-12-08** initial Calendar Publish source eligibility | **1/1 published academic year publishable; all eligible (not release authorization)** |
 | S06-01 `weekend_days`, immutability trigger and signed publisher | **absent** |
 | S06-02 revision/revision-day tables and signed amendment function | **absent** |
 | S06 receipt-command allowlist entries | **absent** |
@@ -55,6 +60,27 @@ RAYON_NUM_THREADS=1 bash tests/integration/verify-basic-v1-local-postgres.sh set
 **All stages PASS in isolated PostgreSQL 18.** The same signed functional QA still validates AAL2, tenant isolation, immutable calendar/day version snapshots, idempotent replay and runtime identity. The drift test is explicitly behind a synthetic-only environment flag, not a Production option.
 
 The preflight also fails on partial receipts/catalog, unexpected function counts, missing fixed SECURITY DEFINER search paths, missing FORCE RLS, missing immutable revision triggers, public/anonymous exposure and direct production-runtime revision-table grants. It never returns an authorized Production release status, even if all schema checks pass.
+
+## 2026-12-08 — live existing-academic-year compatibility check
+
+The exact SQL now includes aggregate-only `campus_source` and `year_source` sections. They evaluate the actual **already-published academic year**, not student, staff, calendar content, identifiers or credentials. The signed S06 publisher already requires a **single-campus tenant**, a nonempty campus timezone, and a published year covering **1–731 days**, with no earlier original calendar for the same year. These checks had previously only been implicit in the publisher and missing from the Production preflight report.
+
+An authorized connection to the existing School PostgreSQL 17.12 project returned **one published academic year, length 365 days, one campus, no missing timezone and zero calendar rows for that year**. New fields `source_invalid_year_spans=0`, `source_non_single_campus_years=0`, `source_missing_timezone_years=0`, `source_years_with_calendar=0`, `source_publishable_years=1`, `initial_publish_source_eligible=true` were read back from the revised query **inside an explicit read-only transaction**. The publishable count is per existing year: one incompatible multi-campus school does not conceal another school's eligibility. The aggregate all-eligible boolean remains false if any published-year source is incompatible.
+
+**Important distinction:** `initial_publish_source_eligible=true` means the existing-year configuration is compatible with the signed S06 publication contract. It **does not** mean S05/S06 migrations are applied, the user has an AAL2 Owner session, or a calendar may be published. The actual schema status remains `BLOCKED_S05_INCOMPLETE` and `production_authorized=false`. Once a calendar is published, the same source flag will correctly become `false` for **initial** publication; existing published calendars must use signed list/amend history instead of duplicate publication.
+
+Run the expanded synthetic readback together with the existing S06 migration/ACL negative case tests, **only in the network-disabled PostgreSQL 18 fixture**:
+
+```sh
+SCHOOL_NATIVE_AUTH=1 SCHOOL_S06_CANDIDATE=1 \
+SCHOOL_S06_AMENDMENT_CANDIDATE=1 SCHOOL_S06_PROD_PREFLIGHT_QA=1 \
+SCHOOL_S06_SOURCE_COMPAT_QA=1 RAYON_NUM_THREADS=1 \
+bash tests/integration/verify-basic-v1-local-postgres.sh setup
+```
+
+**Actual isolated PostgreSQL 18 QA:** the existing security fixture deliberately contains **three published academic years** across legitimate and adversarial school/campus setups. The revised preflight returned `source_publishable_years=1/3`; the other two are correctly excluded by the single-campus requirement. The complete S06 source compatibility opt-in run **PASS**, including S06-01 signed publication and immutable original days, S06-02 signed amendment v2/v3 and replay/CAS, Owner AAL2/tenant denial, all four preflight stages and the deliberately introduced/revoked PUBLIC EXECUTE drift. An initial assertion and a follow-up parser test failed during development (synthetic multi-campus years and psql BEGIN/COMMIT blank output); both were corrected before the final successful rerun. Do not count the failed runs as PASS.
+
+No new migration, schema object, writer, permission, published calendar, or API/Web deployment is part of this source-readiness work. The Owner's earlier no-manual-backup instruction remains unchanged and must not be misrepresented as a verified Supabase PITR restore point.
 
 ## Required ordered work, no Production mutations authorized yet
 
