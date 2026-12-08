@@ -84,6 +84,71 @@ describe('Basic fee demands HTTP boundary', () => {
       expect(parseFeeDemandMutation(invalid)).toBeUndefined();
   });
 
+  it('validates candidate S07 schedule and occurrence fields only with trusted verification', () => {
+    const candidate = { s07Verified: true } as const;
+    const baseSchedule = {
+      action: 'fee-schedule',
+      feeItemId: id,
+      sectionId: id,
+      frequency: 'weekly',
+      startsOn: '2028-02-29',
+      endsOn: null,
+      dueDays: 5,
+    };
+    for (const frequency of ['weekly', 'quarterly', 'annually']) {
+      expect(parseFeeDemandMutation({ ...baseSchedule, frequency }, candidate)).toBeDefined();
+      expect(parseFeeDemandMutation({ ...baseSchedule, frequency })).toBeUndefined();
+    }
+    for (const frequency of ['termly', 'daily', 'yearly']) {
+      expect(parseFeeDemandMutation({ ...baseSchedule, frequency }, candidate)).toBeUndefined();
+    }
+    const occurrence = { action: 'fee-generate', scheduleId: id, occurrenceOn: '2028-02-29' };
+    expect(parseFeeDemandMutation(occurrence, candidate)?.payload).toEqual({
+      scheduleId: id,
+      occurrenceOn: '2028-02-29',
+    });
+    expect(parseFeeDemandMutation({ ...occurrence, studentId: id }, candidate)).toBeDefined();
+    for (const invalid of [
+      occurrence,
+      { ...occurrence, occurrenceOn: '2027-02-29' },
+      { ...occurrence, occurrenceOn: '2028-02-30' },
+      { ...occurrence, occurrenceOn: '0000-01-01' },
+      { ...occurrence, occurrenceOn: 20280229 },
+      { ...occurrence, month: '2028-02' },
+      { ...occurrence, amountMinor: '1' },
+      { ...occurrence, dueDays: 1 },
+      { ...occurrence, feeItemId: id },
+      { ...occurrence, studentId: 'bad' },
+      { ...occurrence, tenantId: id },
+      { ...generate, occurrenceOn: '2028-02-29' },
+    ]) {
+      expect(parseFeeDemandMutation(invalid)).toBeUndefined();
+      if (invalid !== occurrence)
+        expect(parseFeeDemandMutation(invalid, candidate)).toBeUndefined();
+    }
+    // No environment variable, request body or user-supplied field can
+    // opt the deployed HTTP route into the isolated SQL candidate.
+    expect(parseFeeDemandMutation({ ...occurrence, s07Verified: true }, candidate)).toBeUndefined();
+  });
+
+  it('keeps actual POST advanced cadence closed while candidate payload parsing is verified', async () => {
+    const advancedSchedule = {
+      action: 'fee-schedule',
+      feeItemId: id,
+      sectionId: id,
+      frequency: 'quarterly',
+      startsOn: '2028-02-29',
+      endsOn: null,
+      dueDays: 5,
+    };
+    const advancedGenerate = { action: 'fee-generate', scheduleId: id, occurrenceOn: '2028-02-29' };
+    const untrustedFlag = { ...env, S07_RECURRING_FEES_ENABLED: 'true' };
+    for (const request of [advancedSchedule, advancedGenerate]) {
+      expect((await handleBasicCashCounter(post(request), env))?.status).toBe(400);
+      expect((await handleBasicCashCounter(post(request), untrustedFlag))?.status).toBe(400);
+    }
+  });
+
   it('rejects coerced frequencies, non-Gregorian dates and reversed fee periods', () => {
     const schedule = {
       action: 'fee-schedule',

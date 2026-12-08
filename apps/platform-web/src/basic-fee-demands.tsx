@@ -5,6 +5,7 @@ import { takaToMinor } from './basic-cash-counter';
 import { newOperatorIdempotencyKey } from './production-operator-command';
 import { formatOperatorMinorAmount } from './production-operator-money';
 import { SchoolFeeCadencePreview } from './school-fee-cadence-preview';
+import { feeCadenceLabel, feeCadenceLiveWritable } from './school-fee-cadence';
 
 const endpoint = '/auth/v1/finance/fee-demands';
 type Action = 'fee-item' | 'fee-schedule' | 'fee-generate' | 'fee-post' | 'fee-opening';
@@ -75,6 +76,7 @@ export function BasicFeeDemands({
   const [readError, setReadError] = useState('');
   const [pending, setPending] = useState(false);
   const [openingSchedule, setOpeningSchedule] = useState('');
+  const [generateSchedule, setGenerateSchedule] = useState('');
   const inFlight = useRef(false);
   const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
   const canConfigure = capabilities.includes('billing.fee.write');
@@ -191,15 +193,25 @@ export function BasicFeeDemands({
         dueDays: Number(value('dueDays')),
       };
     } else if (action === 'fee-generate') {
-      payload = { scheduleId: value('scheduleId'), month: value('month') };
+      const selected = data.schedules.find((schedule) => schedule.id === value('scheduleId'));
+      if (!selected || !feeCadenceLiveWritable(selected.frequency)) {
+        setMessage('এই ফি সময়সূচিতে এখনো লাইভ দাবি তৈরির অনুমোদন নেই।');
+        return;
+      }
+      payload = { scheduleId: selected.id, month: value('month') };
     } else if (action === 'fee-opening') {
+      const selected = data.schedules.find((schedule) => schedule.id === value('scheduleId'));
+      if (!selected || !feeCadenceLiveWritable(selected.frequency)) {
+        setMessage('এই সময়সূচিতে পুরনো বকেয়া আমদানি সমর্থিত নয়।');
+        return;
+      }
       const amountMinor = takaToMinor(value('amount'));
       if (!amountMinor || amountMinor === '0') {
         setMessage('সঠিক টাকার পরিমাণ লিখুন।');
         return;
       }
       payload = {
-        scheduleId: value('scheduleId'),
+        scheduleId: selected.id,
         studentId: value('studentId'),
         month: value('month'),
         originalDueDate: value('originalDueDate'),
@@ -334,12 +346,18 @@ export function BasicFeeDemands({
         <form onSubmit={(e) => submit(e, 'fee-generate')}>
           <label>
             নির্ধারিত ফি
-            <select name="scheduleId" required>
+            <select
+              name="scheduleId"
+              required
+              value={generateSchedule}
+              onChange={(event) => setGenerateSchedule(event.target.value)}
+            >
               <option value="">নির্বাচন করুন</option>
               {data.schedules.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.sectionName} · {s.name} · {s.frequency === 'monthly' ? 'মাসিক' : 'এককালীন'} ·{' '}
+                <option key={s.id} value={s.id} disabled={!feeCadenceLiveWritable(s.frequency)}>
+                  {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)} ·{' '}
                   {money(s.amountMinor)}
+                  {!feeCadenceLiveWritable(s.frequency) ? ' · লাইভ বিলিং বন্ধ' : ''}
                 </option>
               ))}
             </select>
@@ -376,8 +394,9 @@ export function BasicFeeDemands({
                 >
                   <option value="">নির্বাচন করুন</option>
                   {data.schedules.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.sectionName} · {s.name}
+                    <option key={s.id} value={s.id} disabled={!feeCadenceLiveWritable(s.frequency)}>
+                      {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)}
+                      {!feeCadenceLiveWritable(s.frequency) ? ' · পুরনো বকেয়ার জন্য বন্ধ' : ''}
                     </option>
                   ))}
                 </select>

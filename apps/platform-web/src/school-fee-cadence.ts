@@ -1,6 +1,31 @@
 /** S07 calculation-only planner. Never issues or adjusts an invoice. */
 export type FeeCadence = 'one-time' | 'weekly' | 'monthly' | 'quarterly' | 'annually';
 
+/** A display helper, not a financial write authorization. */
+export function feeCadenceLabel(frequency: string): string {
+  switch (frequency) {
+    case 'monthly':
+      return 'মাসিক';
+    case 'one-time':
+      return 'এককালীন';
+    case 'weekly':
+      return 'সাপ্তাহিক';
+    case 'quarterly':
+      return 'প্রতি তিন মাসে';
+    case 'annually':
+      return 'বার্ষিক';
+    case 'termly':
+      return 'টার্মভিত্তিক';
+    default:
+      return 'অপরিচিত সময়সূচি';
+  }
+}
+
+/** Only the legacy signed HTTP route is currently admitted for writes. */
+export function feeCadenceLiveWritable(frequency: string): boolean {
+  return frequency === 'monthly' || frequency === 'one-time';
+}
+
 export type FeeOccurrence = Readonly<{
   serviceOn: string;
   dueOn: string;
