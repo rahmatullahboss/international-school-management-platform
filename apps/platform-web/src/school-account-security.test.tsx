@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe('Existing native Owner account MFA activation guidance', () => {
-  it('explains AAL2 calendar publishing without exposing MFA setup secret before password verification', async () => {
+  it('explains optional MFA for the original Owner without exposing MFA secret before password verification', async () => {
     const fetchMock = vi.fn((...args: [string, RequestInit?]) => {
       if (args[0] !== '/auth/v1/native/security') throw new Error('Unexpected security endpoint');
       return Promise.resolve(Response.json({ enabled: false }));
@@ -41,7 +41,7 @@ describe('Existing native Owner account MFA activation guidance', () => {
       await Promise.resolve();
     });
     expect(host.textContent).toContain('AAL2 প্রয়োজন');
-    expect(host.textContent).toContain('ক্যালেন্ডার প্রকাশ');
+    expect(host.textContent).toContain('MFA ছাড়াই প্রকাশ');
     expect(host.textContent).toContain('নতুন অ্যাকাউন্ট তৈরি করবে না');
     expect(host.querySelector('input[name="password"][type="password"]')).not.toBeNull();
     expect(host.querySelector('.school-native-key')).toBeNull();

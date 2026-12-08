@@ -311,10 +311,10 @@ describe('S06 weekend and holiday draft screen', () => {
       await Promise.resolve();
     });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('অনুমতি নেই');
-    expect(host.textContent).toContain('MFA (AAL2)');
+    expect(host.textContent).toContain('MFA ঐচ্ছিক');
     expect(
       host.querySelector<HTMLAnchorElement>('a[href="/account-security"]')?.textContent,
-    ).toContain('Authenticator চালু করুন');
+    ).toContain('ঐচ্ছিক MFA সেটিংস');
     expect(host.textContent).toContain('অন্য');
     expect(host.textContent).not.toContain('এই শিক্ষাবর্ষের ক্যালেন্ডার প্রকাশ করুন');
     expect(request).toHaveBeenCalledTimes(1);

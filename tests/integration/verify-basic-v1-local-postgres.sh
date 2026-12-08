@@ -461,6 +461,8 @@ case "${1:-all}" in
                     if [[ "${SCHOOL_S06_AMENDMENT_CANDIDATE:-0}" == 1 ]]; then
                       psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612070002_S06-02_calendar_amendments.sql
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s06-calendar-amendments.sql
+                      # Real native AAL1 Owner exception, still scoped to their own school.
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s06-native-owner-optional-mfa.sql
                       if [[ "${SCHOOL_S05_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
                         verify_s05_admission_phase S05_WITH_S06_SCHEMA_APPLIED_NOT_AUTHORIZED
                       fi
