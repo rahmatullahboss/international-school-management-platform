@@ -46,7 +46,8 @@ node scripts/release-school-s05-s06.mjs --plan --release-scope=s05-s06
 # Offline target-identity check (no connection or SQL): validates privately supplied URI.
 node scripts/release-school-s05-s06.mjs --verify-target
 
-# Prints catalog counts and status; cannot mutate.
+# Validates the pinned School target and verify-full TLS before any read-only SQL.
+# Prints catalog counts/status and the validated target type; cannot mutate.
 node scripts/release-school-s05-s06.mjs --inspect --expected-baseline-ledger=114
 ```
 
@@ -73,7 +74,7 @@ The second invocation refuses to run if S05 has fewer than 11 receipts; it can o
 
 Before any `--apply` write, the controller checks the connection URI against the **pinned School Supabase project ref**. It accepts only the exact project direct host with user `postgres`, or the Supabase session pooler host with user `postgres.<project-ref>`, database `postgres`, port `5432`, and `sslmode=verify-full`. Unknown or duplicate URI query parameters (including `host`, `dbname`, `port`, `user` or duplicate `sslmode`), an unexpected URI fragment, or conflicting libpq environment overrides block release before a database query. Only `sslmode` and an optional `sslrootcert` parameter are accepted. Official Supabase direct connection and session pooler formats are documented at https://supabase.com/docs/guides/database/connecting-to-postgres and the verified TLS PSQL example at https://supabase.com/docs/guides/database/psql. The offline `--verify-target` mode checks this contract without contacting PostgreSQL and is **not evidence that the credentials or live server are valid**.
 
-The controller reads `SCHOOL_PRODUCTION_DATABASE_URL` or `DATABASE_URL` from the private process environment; it does **not print the URL/password or put it in the psql process argument list**. Do not put credentials in chat, Git, a shared document, issue, command example or captured log. The database login must have the authorized rights to perform migration DDL.
+The controller reads `SCHOOL_PRODUCTION_DATABASE_URL` or `DATABASE_URL` from the private process environment; it does **not print the URL/password or put it in the psql process argument list**. **Both `--inspect` and `--apply` now refuse wrong projects, missing verified TLS, URI/ambient overrides, or an unverified synthetic Docker fixture before issuing SQL.** Read-only inspection is never evidence of Owner AAL2 or permission to deploy. Do not put credentials in chat, Git, a shared document, issue, command example or captured log. The database login must have the authorized rights to perform migration DDL.
 
 Each migration uses a separate `psql --single-transaction` transaction with an advisory transaction lock, immediate receipt/count validation and milestone preflight. A failure stops further migrations. Earlier committed stages **are not automatically rolled back**; this is a forward-only release. Safe rerun after repairing the blocker resumes at the exact next receipt, only if the entire already-applied chain and required database/count state pass.
 

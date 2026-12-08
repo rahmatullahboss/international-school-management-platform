@@ -458,6 +458,10 @@ function run() {
     );
     return;
   }
+  // Inspection is release evidence: validate the same exact School target and
+  // TLS identity as writes before issuing even the first read-only query.
+  // A synthetic QA run must still prove its real isolated Docker fixture.
+  const inspectedTarget = mode === '--inspect' ? assertProductionWriteTarget(manifest) : null;
   if (mode === '--apply') {
     if (process.env.SCHOOL_RELEASE_DB_WRITE !== 'AUTHORIZED') {
       throw Error('Explicit operator production write authorization is absent.');
@@ -489,6 +493,7 @@ function run() {
           mode: 'live-read-only-inspection',
           head,
           releaseScope,
+          targetType: inspectedTarget,
           state,
           releaseAuthorized: false,
           applied: false,
