@@ -106,7 +106,8 @@ function run(args: string[], scenario = 'healthy', overrides: Record<string, str
     env: {
       ...process.env,
       PATH: fakeBin + path.delimiter + process.env.PATH,
-      SCHOOL_PRODUCTION_DATABASE_URL: 'postgresql://user:do-not-print@localhost/mock',
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@db.fzwvenbipiaqgexkpuhb.supabase.co:5432/postgres?sslmode=verify-full',
       SCHOOL_RELEASE_DB_WRITE: 'UNAUTHORIZED',
       FAKE_PSQL_LOG: log,
       FAKE_PSQL_STATE: scenario,
@@ -240,6 +241,7 @@ describe('S05-S06 source-pinned production release controller', () => {
     expect(r.calls).toHaveLength(5);
     const state = JSON.parse(r.stdout) as {
       state: { completed: number; ledger: number; signedRuntimeCount: number; next: string };
+      targetType: string;
       applied: boolean;
       releaseAuthorized: boolean;
     };
@@ -250,10 +252,34 @@ describe('S05-S06 source-pinned production release controller', () => {
       next: 'BASIC-29',
     });
     expect(state.applied).toBe(false);
+    expect(state.targetType).toBe('school-production-project');
     expect(state.releaseAuthorized).toBe(false);
     expect(r.calls.every((call) => !call.includes('--single-transaction'))).toBe(true);
     expect(r.stdout + r.stderr).not.toContain('do-not-print');
   });
+  it('rejects wrong project, TLS, and libpq redirects during inspection before any SQL', () => {
+    const badUrls = [
+      'postgresql://postgres:do-not-print@localhost:5432/postgres?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.anotherproject123.supabase.co:5432/postgres?sslmode=verify-full',
+      'postgresql://postgres:do-not-print@db.fzwvenbipiaqgexkpuhb.supabase.co:5432/postgres?sslmode=require',
+      'postgresql://postgres:do-not-print@db.fzwvenbipiaqgexkpuhb.supabase.co:5432/postgres?sslmode=verify-full&host=other.invalid',
+    ];
+    for (const url of badUrls) {
+      const denied = run(['--inspect', '--expected-baseline-ledger=114'], 'healthy', {
+        SCHOOL_PRODUCTION_DATABASE_URL: url,
+      });
+      expect(denied.status).not.toBe(0);
+      expect(denied.calls).toEqual([]);
+      expect(denied.stdout + denied.stderr).not.toContain('do-not-print');
+    }
+    const redirected = run(['--inspect'], 'healthy', {
+      PGHOST: 'other.invalid',
+    });
+    expect(redirected.status).not.toBe(0);
+    expect(redirected.stderr).toContain('conflicting libpq settings');
+    expect(redirected.calls).toEqual([]);
+  });
+
   it('blocks out-of-order receipts, unexpected signed-function counts and ledger drift', () => {
     const a = run(['--inspect'], 'out-of-order');
     expect(a.status).not.toBe(0);
