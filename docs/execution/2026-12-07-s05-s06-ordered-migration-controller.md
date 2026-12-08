@@ -17,7 +17,7 @@
 
 The opt-in executable rehearsal ran from clean commit `40e80e5b7eb3a908a8f33ff3a537242c337b95cf` using Docker `--network none`, not the Supabase production project.
 
-The canonical Basic manifest has eleven outstanding S05 migration steps, but it does not admit the S06-01/S06-02 migration candidates automatically. A generic chronological migration glob would put the timestamped S06-01 file before S05 BASIC-35, violating the SQL admission guard. The controller therefore carries one reviewed **13-step forward-only order**: BASIC-29 through BASIC-37C, then S06-01 and S06-02.
+The canonical Basic manifest has eleven outstanding S05 migration steps, but it does not admit the S06-01/S06-02 migration candidates automatically. A generic chronological migration glob would put the timestamped S06-01 file before S05 BASIC-35, violating the SQL admission guard. The controller therefore carries one reviewed **13-step forward-only order**: BASIC-29 through BASIC-37C, then S06-01 and S06-02. **The default `--apply` stops strictly after S05 (11/11).** A later S06 run requires both a separate release-scope argument and a separate S06 write-authorization flag, and is rejected until all eleven S05 migrations have already committed and passed read-only admission. Neither stage performs an API/Web deployment.
 
 ## Deterministic source and safety contract
 
@@ -39,6 +39,8 @@ From the **clean, isolated, reviewed checkout**:
 ```sh
 # No DB connection required; safe default.
 node scripts/release-school-s05-s06.mjs --plan
+# To inspect all 13 planned sources without a database connection:
+node scripts/release-school-s05-s06.mjs --plan --release-scope=s05-s06
 
 # Requires an authorized PostgreSQL URL, passed via environment only.
 # Offline target-identity check (no connection or SQL): validates privately supplied URI.
@@ -48,7 +50,7 @@ node scripts/release-school-s05-s06.mjs --verify-target
 node scripts/release-school-s05-s06.mjs --inspect --expected-baseline-ledger=114
 ```
 
-`--apply` is **not** called by CI, manifest validation or read-only inspection. When independently approved for this exact Production target/source, the operator runs it with an existing secure PostgreSQL connection and the reviewed source SHA:
+`--apply` is **not** called by CI, manifest validation or read-only inspection. When independently approved for the **S05-only** rollout on this exact Production target/source, the operator runs it with an existing secure PostgreSQL connection and the reviewed source SHA. Omitting `--release-scope` deliberately selects **`s05`**, which cannot touch S06:
 
 ```sh
 SCHOOL_RELEASE_DB_WRITE=AUTHORIZED \
@@ -56,6 +58,18 @@ node scripts/release-school-s05-s06.mjs --apply \
   --expected-head=REPLACE_WITH_EXACT_REVIEWED_40_CHAR_SHA \
   --expected-baseline-ledger=114
 ```
+
+**S06 is a separate release.** Only after S05 has actually completed 11/11, its catalog/permissions have passed postflight and the independent S06 approval/UAT prerequisites have been reviewed, authorize a second invocation:
+
+```sh
+SCHOOL_RELEASE_DB_WRITE=AUTHORIZED \
+SCHOOL_S06_RELEASE_DB_WRITE=AUTHORIZED \
+node scripts/release-school-s05-s06.mjs --apply --release-scope=s05-s06 \
+  --expected-head=REPLACE_WITH_EXACT_REVIEWED_40_CHAR_SHA \
+  --expected-baseline-ledger=114
+```
+
+The second invocation refuses to run if S05 has fewer than 11 receipts; it can only advance S06-01 and S06-02 from the independently verified S05-complete state. The extra environment flag is an *operator intent gate*, not evidence of Owner identity or authorization; real Owner AAL2 and live UAT are still required.
 
 Before any `--apply` write, the controller checks the connection URI against the **pinned School Supabase project ref**. It accepts only the exact project direct host with user `postgres`, or the Supabase session pooler host with user `postgres.<project-ref>`, database `postgres`, port `5432`, and `sslmode=verify-full`. Unknown or duplicate URI query parameters (including `host`, `dbname`, `port`, `user` or duplicate `sslmode`), an unexpected URI fragment, or conflicting libpq environment overrides block release before a database query. Only `sslmode` and an optional `sslrootcert` parameter are accepted. Official Supabase direct connection and session pooler formats are documented at https://supabase.com/docs/guides/database/connecting-to-postgres and the verified TLS PSQL example at https://supabase.com/docs/guides/database/psql. The offline `--verify-target` mode checks this contract without contacting PostgreSQL and is **not evidence that the credentials or live server are valid**.
 
@@ -79,7 +93,7 @@ SCHOOL_V1_PG_IMAGE=postgres:18 \
 bash tests/integration/verify-basic-v1-local-postgres.sh setup
 ```
 
-To rehearse a partial/resumed release instead of the clean 0→13 application, add `SCHOOL_REVIEWED_RELEASE_RESUME_QA=1`. The isolated harness first commits BASIC-29, BASIC-30 and BASIC-31, verifies the runner recognizes the precise 3-step prefix and then applies only the remaining 10 steps.
+These default runs deliberately apply **only S05 (0→11)**. Add `SCHOOL_REVIEWED_RELEASE_S06_QA=1` to a disposable run to exercise the **second, separately authorized S06 (11→13)** phase as well. To rehearse a partial/resumed release instead of the clean S05 application, add `SCHOOL_REVIEWED_RELEASE_RESUME_QA=1`. The isolated harness first commits BASIC-29, BASIC-30 and BASIC-31, verifies the runner recognizes the precise 3-step prefix and then applies only the remaining 10 steps.
 
 The Docker-only runner is allowed to use an explicit local fixture connection `postgres` **only after it inspects the actual Docker container**. The QA flag, plausible container name or environment settings alone are insufficient. Docker metadata must prove that the named fixture is running, uses an official PostgreSQL 17/18 image, has `--network none`, automatic container removal, the expected temporary filesystem, no published ports, no privileged/host PID/IPC mode, and **only the known read-only repository and private sandbox bind mounts** (plus the dedicated test HTTP socket only when explicitly configured). The official PostgreSQL 17 image creates one anonymous `/var/lib/postgresql/data` volume; that specific auto-removed local volume is permitted, but named/persistent volumes are not. Additional host sockets, bind/volume mounts, a bridge network or a stopped container are rejected before SQL connection. `--verify-target` distinguishes a permitted isolated fixture (`targetType=isolated-fixture`, `tls=local-isolation`) from an actual pinned School Production URI; neither result authorizes a write or proves live authentication. The exception never accepts a remote URI. The original independent S05/S06 synthetic signed HTTP, tenant/RLS, correction CAS and double cold-restore suites remain authoritative for functional acceptance. This new test proves that the **release controller** executes the same pinned sources in proper order, honors exact receipts/counts and passes final catalog preflight; it does not claim real Owner production acceptance.
 

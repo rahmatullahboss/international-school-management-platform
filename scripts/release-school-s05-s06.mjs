@@ -43,11 +43,19 @@ const expectedHead = argv.find((arg) => arg.startsWith('--expected-head='))?.sli
 const expectedBaseline = argv
   .find((arg) => arg.startsWith('--expected-baseline-ledger='))
   ?.slice(27);
+const scopeFlags = argv.filter((arg) => arg.startsWith('--release-scope='));
+if (scopeFlags.length > 1) throw Error('Select exactly one release scope.');
+const releaseScope = scopeFlags[0]?.slice('--release-scope='.length) ?? 's05';
+if (!['s05', 's05-s06'].includes(releaseScope)) {
+  throw Error('Release scope must be s05 or s05-s06.');
+}
+const scopeLimit = releaseScope === 's05' ? 11 : 13;
 for (const arg of argv) {
   if (
     !modes.includes(arg) &&
     !arg.startsWith('--expected-head=') &&
-    !arg.startsWith('--expected-baseline-ledger=')
+    !arg.startsWith('--expected-baseline-ledger=') &&
+    !arg.startsWith('--release-scope=')
   ) {
     throw Error('Unknown command argument: ' + arg);
   }
@@ -416,8 +424,9 @@ function run() {
         {
           mode: 'offline-read-only-plan',
           head,
+          releaseScope,
           releaseAuthorized: false,
-          migrations: manifest.migrations.map((step) => ({
+          migrations: manifest.migrations.slice(0, scopeLimit).map((step) => ({
             order: step.order,
             stream: step.stream,
             sha256: step.sha256,
@@ -453,6 +462,9 @@ function run() {
     if (process.env.SCHOOL_RELEASE_DB_WRITE !== 'AUTHORIZED') {
       throw Error('Explicit operator production write authorization is absent.');
     }
+    if (releaseScope === 's05-s06' && process.env.SCHOOL_S06_RELEASE_DB_WRITE !== 'AUTHORIZED') {
+      throw Error('Separate S06 production write authorization is absent.');
+    }
     assertProductionWriteTarget(manifest);
     if (!/^[a-f0-9]{40}$/.test(expectedHead ?? '') || head !== expectedHead) {
       throw Error('Expected reviewed source commit must match HEAD.');
@@ -462,12 +474,21 @@ function run() {
   }
   let state = snapshot(manifest);
   checkMilestone(state.completed);
+  if (mode === '--apply') {
+    if (state.completed > scopeLimit) {
+      throw Error('Database has already advanced beyond the selected release scope.');
+    }
+    if (releaseScope === 's05-s06' && state.completed < 11) {
+      throw Error('S06 release requires separately completed and admitted S05 migrations.');
+    }
+  }
   if (mode === '--inspect') {
     console.log(
       JSON.stringify(
         {
           mode: 'live-read-only-inspection',
           head,
+          releaseScope,
           state,
           releaseAuthorized: false,
           applied: false,
@@ -478,7 +499,7 @@ function run() {
     );
     return;
   }
-  for (let i = state.completed; i < manifest.migrations.length; i++) {
+  for (let i = state.completed; i < scopeLimit; i++) {
     const step = manifest.migrations[i];
     console.log('Applying verified ' + step.stream + ' in one transaction.');
     applyAtomic(step);
@@ -492,6 +513,7 @@ function run() {
       {
         mode: 'database-schema-applied',
         head,
+        releaseScope,
         state,
         apiWebDeployed: false,
         ownerAal2UatVerified: false,

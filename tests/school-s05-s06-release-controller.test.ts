@@ -27,6 +27,10 @@ beforeAll(() => {
   fakeBin = mkdtempSync(path.join(os.tmpdir(), 'school-s05-s06-cli-'));
   log = path.join(fakeBin, 'calls.log');
   const executable = path.join(fakeBin, 'psql');
+  const s05Receipts = manifest.migrations
+    .slice(0, 11)
+    .map((m) => `${m.stream}\t${m.id}`)
+    .join('\n');
   const mock =
     [
       '#!/usr/bin/env node',
@@ -40,16 +44,20 @@ beforeAll(() => {
       " if(q.includes('SELECT stream_id,migration_id')){",
       "   if(process.env.FAKE_PSQL_STATE==='out-of-order')",
       "     console.log('BASIC-31\\t202612060006_BASIC-31_component_marks_commands');",
+      "   if(process.env.FAKE_PSQL_STATE==='s05-complete') console.log(" +
+        JSON.stringify(s05Receipts) +
+        ');',
       '   process.exit(0);',
       ' }',
-      " console.log(process.env.FAKE_PSQL_STATE==='count-drift'?'114\\t1\\t55':'114\\t1\\t54');",
+      " console.log(process.env.FAKE_PSQL_STATE==='s05-complete'?'125\\t1\\t56':(process.env.FAKE_PSQL_STATE==='count-drift'?'114\\t1\\t55':'114\\t1\\t54'));",
       ' process.exit(0);',
       '}',
       "const f=args.indexOf('-f');",
       "const filename=f>=0?args[f+1]:'';",
-      "if(filename.includes('school-s05-29-35')) console.log('admission|BLOCKED_S05_NOT_APPLIED|f');",
-      "else if(filename.includes('school-s05-29-37c')) console.log('admission|BLOCKED_S05_NOT_APPLIED|f');",
-      "else if(filename.includes('school-s06-01-02')) console.log('admission|BLOCKED_S05_INCOMPLETE|f');",
+      "const s05ready=process.env.FAKE_PSQL_STATE==='s05-complete';",
+      "if(filename.includes('school-s05-29-35')) console.log('admission|'+(s05ready?'S05_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED':'BLOCKED_S05_NOT_APPLIED')+'|f');",
+      "else if(filename.includes('school-s05-29-37c')) console.log('admission|'+(s05ready?'S05_REPEAT_SCHEMA_COMPLETE_RELEASE_NOT_AUTHORIZED':'BLOCKED_S05_NOT_APPLIED')+'|f');",
+      "else if(filename.includes('school-s06-01-02')) console.log('admission|'+(s05ready?'S06_01_SCHEMA_ELIGIBLE_RELEASE_NOT_AUTHORIZED':'BLOCKED_S05_INCOMPLETE')+'|f');",
       'else process.exit(40);',
     ].join('\n') + '\n';
   writeFileSync(executable, mock, 'utf8');
@@ -150,12 +158,82 @@ describe('S05-S06 source-pinned production release controller', () => {
     const plan = JSON.parse(r.stdout) as {
       mode: string;
       releaseAuthorized: boolean;
+      releaseScope: string;
       migrations: unknown[];
     };
     expect(plan.mode).toBe('offline-read-only-plan');
-    expect(plan.migrations).toHaveLength(13);
+    expect(plan.releaseScope).toBe('s05');
+    expect(plan.migrations).toHaveLength(11);
     expect(plan.releaseAuthorized).toBe(false);
   });
+  it('requires explicit separate S06 scope and rejects invalid or duplicate scope flags offline', () => {
+    const expanded = run(['--plan', '--release-scope=s05-s06']);
+    expect(expanded.status).toBe(0);
+    expect(expanded.calls).toEqual([]);
+    const planned = JSON.parse(expanded.stdout) as {
+      releaseScope: string;
+      migrations: Array<{ stream: string }>;
+    };
+    expect(planned.releaseScope).toBe('s05-s06');
+    expect(planned.migrations).toHaveLength(13);
+    expect(planned.migrations.at(-1)?.stream).toBe('S06-02');
+    for (const args of [
+      ['--plan', '--release-scope=all'],
+      ['--plan', '--release-scope=s05', '--release-scope=s05-s06'],
+    ]) {
+      const denied = run(args);
+      expect(denied.status).not.toBe(0);
+      expect(denied.calls).toEqual([]);
+    }
+  });
+  it('refuses S06 activation without a second independent write authorization before SQL', () => {
+    const result = run(['--apply', '--release-scope=s05-s06'], 'healthy', {
+      SCHOOL_RELEASE_DB_WRITE: 'AUTHORIZED',
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@db.fzwvenbipiaqgexkpuhb.supabase.co:5432/postgres?sslmode=verify-full',
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Separate S06 production write authorization is absent');
+    expect(result.calls).toEqual([]);
+    expect(result.stdout + result.stderr).not.toContain('do-not-print');
+  });
+  it('refuses S06 on an incomplete S05 ledger and only starts at S06-01 after S05 admission', () => {
+    const head = spawnSync('git', ['rev-parse', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    }).stdout.trim();
+    const args = [
+      '--apply',
+      '--release-scope=s05-s06',
+      '--expected-head=' + head,
+      '--expected-baseline-ledger=114',
+    ];
+    const environment = {
+      SCHOOL_RELEASE_DB_WRITE: 'AUTHORIZED',
+      SCHOOL_S06_RELEASE_DB_WRITE: 'AUTHORIZED',
+      SCHOOL_PRODUCTION_DATABASE_URL:
+        'postgresql://postgres:do-not-print@db.fzwvenbipiaqgexkpuhb.supabase.co:5432/postgres?sslmode=verify-full',
+    };
+    const incomplete = run(args, 'healthy', environment);
+    expect(incomplete.status).not.toBe(0);
+    expect(incomplete.stderr).toContain('S06 release requires separately completed');
+    expect(incomplete.calls.every((call) => !call.includes('--single-transaction'))).toBe(true);
+
+    // The psql mock intentionally fails at the first attempted migration, so
+    // the sole write attempt must be S06-01, never an S05 retry or S06-02.
+    const ready = run(args, 's05-complete', environment);
+    expect(ready.status).not.toBe(0);
+    expect(ready.stderr).toContain('Atomic migration S06-01 failed');
+    const writes = ready.calls
+      .map((line) => JSON.parse(line) as string[])
+      .filter((call) => call.includes('--single-transaction'));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.some((arg) => arg.includes('S06-01_school_instructional_calendar.sql'))).toBe(
+      true,
+    );
+    expect(ready.stdout + ready.stderr).not.toContain('do-not-print');
+  });
+
   it('reads the zero-stage catalog without SQL mutations or connection secret output', () => {
     const r = run(['--inspect', '--expected-baseline-ledger=114']);
     expect(r.status).toBe(0);
@@ -204,6 +282,9 @@ describe('S05-S06 source-pinned production release controller', () => {
     );
     expect(harness).toContain('SCHOOL_REVIEWED_RELEASE_RUNNER_QA');
     expect(harness).toContain('SCHOOL_REVIEWED_RELEASE_RESUME_QA');
+    expect(harness).toContain('SCHOOL_REVIEWED_RELEASE_S06_QA');
+    expect(harness).toContain('SCHOOL_S06_RELEASE_DB_WRITE=AUTHORIZED');
+    expect(harness).toContain('--release-scope=s05-s06');
     expect(harness).toContain('SCHOOL_PRODUCTION_DATABASE_URL=postgres');
     expect(harness).toContain('no external database URL');
   });

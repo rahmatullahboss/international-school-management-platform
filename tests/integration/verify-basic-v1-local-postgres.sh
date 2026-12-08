@@ -292,7 +292,15 @@ case "${1:-all}" in
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --apply "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
-                    echo 'S05→S06 reviewed release controller isolated 13/13 migration rehearsal PASS'
+                    echo 'S05-only reviewed release controller isolated 11/11 migration rehearsal PASS'
+                    # S06 must be separately authorized, even in disposable QA.
+                    if [[ "${SCHOOL_REVIEWED_RELEASE_S06_QA:-0}" == 1 ]]; then
+                      SCHOOL_S06_RELEASE_DB_WRITE=AUTHORIZED \
+                        node scripts/release-school-s05-s06.mjs --apply --release-scope=s05-s06 \
+                          "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
+                      node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
+                      echo 'S05 then separately authorized S06 isolated 13/13 migration rehearsal PASS'
+                    fi
                     exit 0
                   fi
                   if [[ "${SCHOOL_S05_PROD_PREFLIGHT_QA:-0}" == 1 ]]; then
