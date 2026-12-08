@@ -13,7 +13,11 @@ DECLARE
   journal_lines bigint;
   trig_count bigint;
   occurrence record;
+  release_shape boolean;
 BEGIN
+  SELECT EXISTS(SELECT 1 FROM platform.schema_migration
+    WHERE migration_id='202612080001_S07-01_recurring_fee' AND stream_id='S07-01')
+    INTO release_shape;
   SELECT i.invoice_id,i.billing_account_id,i.issue_date,i.due_date,
          i.total_minor,i.balance_minor,i.allocated_minor,i.status,
          i.journal_entry_id,l.basic_service_period,l.basic_service_starts_on,
@@ -37,10 +41,17 @@ BEGIN
      OR inv.due_date IS DISTINCT FROM inv.issue_date+4
   THEN RAISE EXCEPTION 'S07 restored invoice provenance and payment mismatch'; END IF;
 
-  SELECT * INTO STRICT occurrence
-  FROM billing.basic_fee_occurrence_candidate(
-    'quarterly', inv.issue_date, NULL, inv.issue_date,
-    inv.issue_date, 4, NULL);
+  IF release_shape THEN
+    SELECT * INTO STRICT occurrence
+    FROM billing.basic_fee_occurrence(
+      'quarterly', inv.issue_date, NULL, inv.issue_date,
+      inv.issue_date, 4, NULL);
+  ELSE
+    SELECT * INTO STRICT occurrence
+    FROM billing.basic_fee_occurrence_candidate(
+      'quarterly', inv.issue_date, NULL, inv.issue_date,
+      inv.issue_date, 4, NULL);
+  END IF;
   IF inv.basic_service_ends_on IS DISTINCT FROM occurrence.service_ends_on
   THEN RAISE EXCEPTION 'S07 restored quarterly service anchor drift'; END IF;
 
@@ -67,18 +78,21 @@ BEGIN
   JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='billing' AND NOT g.tgisinternal AND g.tgenabled='O'
     AND g.tgname IN (
-      's07_candidate_keep_service_range',
-      's07_candidate_validate_advanced_line',
-      's07_candidate_keep_invoice_source',
-      's07_candidate_keep_assignment_source',
-      's07_candidate_keep_schedule_source',
-      's07_candidate_keep_account_holder'
+      CASE WHEN release_shape THEN 's07_keep_service_range' ELSE 's07_candidate_keep_service_range' END,
+      CASE WHEN release_shape THEN 's07_validate_advanced_line' ELSE 's07_candidate_validate_advanced_line' END,
+      CASE WHEN release_shape THEN 's07_keep_invoice_source' ELSE 's07_candidate_keep_invoice_source' END,
+      CASE WHEN release_shape THEN 's07_keep_assignment_source' ELSE 's07_candidate_keep_assignment_source' END,
+      CASE WHEN release_shape THEN 's07_keep_schedule_source' ELSE 's07_candidate_keep_schedule_source' END,
+      CASE WHEN release_shape THEN 's07_keep_account_holder' ELSE 's07_candidate_keep_account_holder' END
     );
   IF trig_count<>6 THEN RAISE EXCEPTION 'S07 restored provenance trigger drift'; END IF;
   IF has_function_privilege('app_production_runtime',
-     'billing.s07_candidate_history_guard(uuid,uuid,uuid,uuid,date,date)','EXECUTE')
+     CASE WHEN release_shape
+       THEN 'billing.s07_history_guard(uuid,uuid,uuid,uuid,date,date)'
+       ELSE 'billing.s07_candidate_history_guard(uuid,uuid,uuid,uuid,date,date)' END, 'EXECUTE')
      OR has_function_privilege('app_production_runtime',
-     'billing.s07_candidate_validate_advanced_line()','EXECUTE')
+       CASE WHEN release_shape THEN 'billing.s07_validate_advanced_line()'
+       ELSE 'billing.s07_candidate_validate_advanced_line()' END, 'EXECUTE')
      OR NOT has_function_privilege('app_production_runtime',
      'platform.basic_fee_demands(uuid,text,jsonb,text)','EXECUTE')
   THEN RAISE EXCEPTION 'S07 restored runtime ACL drift'; END IF;
