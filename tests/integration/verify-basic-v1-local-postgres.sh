@@ -140,13 +140,21 @@ case "${1:-all}" in
                     exit 2
                   fi
                   python3 tests/integration/verify-s07-recurring-source-pins.py
+                  if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
+                    python3 tests/integration/verify-s07-release-source.py
+                  fi
                   s07_preflight="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-recurring-readonly-preflight.sql)"
                   if [[ "$s07_preflight" != *'|BASELINE_READY_RELEASE_NOT_AUTHORIZED|f|'* ]]; then
                     echo 'S07 baseline/source mismatch; no candidate SQL applied' >&2
                     exit 2
                   fi
                   echo 'S07 read-only baseline eligible, production authorization false'
-                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/apply-s07-recurring-candidate-atomic.sql
+                  if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612080001_S07-01_recurring_fee.sql
+                    echo 'S07-01 proposed release shape applied in isolated database only'
+                  else
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/apply-s07-recurring-candidate-atomic.sql
+                  fi
                   s07_reapply="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-recurring-readonly-preflight.sql)"
                   if [[ "$s07_reapply" != *'|BLOCKED_SOURCE_OR_SCHEMA_DRIFT|f|'* ]]; then
                     echo 'S07 applied candidate unexpectedly passes pre-migration baseline; unsafe replay' >&2
@@ -155,6 +163,9 @@ case "${1:-all}" in
                   echo 'S07 already-applied baseline correctly blocks repeat admission'
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-recurring-restore-fixture.sql
                   psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-recurring-restore-postflight.sql
+                  if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-release-shape-postflight.sql
+                  fi
                 fi
                 if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ]]; then
                   python3 tests/integration/verify-s07-recurring-source-pins.py
