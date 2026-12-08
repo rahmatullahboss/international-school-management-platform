@@ -131,6 +131,31 @@ case "${1:-all}" in
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020014_BASIC-14_staff_lifecycle.sql
                 psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-basic-staff-lifecycle.sql
                 psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612020015_BASIC-15_student_lifecycle.sql
+                if [[ "${SCHOOL_S07_RECOVERY_QA:-0}" == 1 ]]; then
+                  if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ||
+                        "${SCHOOL_S07_WEEKLY_SIGNED_QA:-0}" == 1 ||
+                        "${SCHOOL_S07_SERVICE_RANGE_QA:-0}" == 1 ||
+                        "${SCHOOL_BASIC_V1_RECOVERY:-0}" != 1 ]]; then
+                    echo 'S07 cold-restore QA requires a single dedicated isolated test mode and recovery flag' >&2
+                    exit 2
+                  fi
+                  python3 tests/integration/verify-s07-recurring-source-pins.py
+                  s07_preflight="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-recurring-readonly-preflight.sql)"
+                  if [[ "$s07_preflight" != *'|BASELINE_READY_RELEASE_NOT_AUTHORIZED|f|'* ]]; then
+                    echo 'S07 baseline/source mismatch; no candidate SQL applied' >&2
+                    exit 2
+                  fi
+                  echo 'S07 read-only baseline eligible, production authorization false'
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/apply-s07-recurring-candidate-atomic.sql
+                  s07_reapply="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-recurring-readonly-preflight.sql)"
+                  if [[ "$s07_reapply" != *'|BLOCKED_SOURCE_OR_SCHEMA_DRIFT|f|'* ]]; then
+                    echo 'S07 applied candidate unexpectedly passes pre-migration baseline; unsafe replay' >&2
+                    exit 2
+                  fi
+                  echo 'S07 already-applied baseline correctly blocks repeat admission'
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-recurring-restore-fixture.sql
+                  psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-recurring-restore-postflight.sql
+                fi
                 if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ]]; then
                   python3 tests/integration/verify-s07-recurring-source-pins.py
                   psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-fee-occurrence-candidate.sql
