@@ -228,6 +228,26 @@ case "${1:-all}" in
                       echo "S06 read-only admission preflight failed: expected ${expected}" >&2
                       return 1
                     fi
+                    if [[ "${SCHOOL_S06_SOURCE_COMPAT_QA:-0}" == 1 &&
+                          "$expected" == BLOCKED_S05_INCOMPLETE ]]; then
+                      local year_source_metrics published_years publishable_years source_row
+                      # psql READ ONLY BEGIN/COMMIT can emit blank rows.
+                      # Select the exact preflight assessment before reading
+                      # positional aggregate-only columns.
+                      source_row="$(grep '^school-s06-01-02-readonly-admission-v1|' <<< "$actual")"
+                      # Synthetic QA includes deliberately ineligible
+                      # multi-campus schools alongside one legitimate school.
+                      year_source_metrics="$(awk -F '|' '{print $10 "|" $11 "|" $12 "|" $13 "|" $14 "|" $15 "|" $16}' <<< "$source_row")"
+                      published_years="$(awk -F '|' '{print $10}' <<< "$source_row")"
+                      publishable_years="$(awk -F '|' '{print $15}' <<< "$source_row")"
+                      if [[ ! "$published_years" =~ ^[0-9]+$ ||
+                            ! "$publishable_years" =~ ^[0-9]+$ ||
+                            "$publishable_years" == 0 ]]; then
+                        echo "S06 isolated published-year source has no eligible school: ${year_source_metrics}" >&2
+                        return 1
+                      fi
+                      printf 'S06 isolated year-source eligible=%s/%s PASS\n' "$publishable_years" "$published_years"
+                    fi
                     printf 'S06 read-only admission phase %s PASS (release authorization false)\n' "$expected"
                   }
                   if [[ "${SCHOOL_S06_PROD_PREFLIGHT_QA:-0}" == 1 &&

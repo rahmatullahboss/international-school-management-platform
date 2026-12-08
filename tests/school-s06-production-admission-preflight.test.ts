@@ -55,9 +55,30 @@ describe('S06 release admission: read-only fail-closed live catalog preflight', 
     expect(sql).toContain('revision_days_direct_read');
   });
 
+  it('reports aggregate existing-year/campus/timezone eligibility without turning it into release authorization', () => {
+    expect(sql).toContain('campus_source AS');
+    expect(sql).toContain('year_source AS');
+    expect(sql).toContain('source_invalid_year_spans');
+    expect(sql).toContain('source_non_single_campus_years');
+    expect(sql).toContain('source_missing_timezone_years');
+    expect(sql).toContain('source_years_with_calendar');
+    expect(sql).toContain('source_publishable_years');
+    expect(sql).toContain('initial_publish_source_eligible');
+    expect(sql).toContain('BETWEEN 1 AND 731');
+    expect(sql).toContain('coalesce(c.campus_count,0)<>1');
+    expect(sql).toContain("y.publication_state='published'");
+    expect(sql).toContain('false AS production_authorized');
+    expect(sql).not.toContain('SELECT y.tenant_id');
+    expect(sql).not.toContain('SELECT y.academic_year_id');
+    // An existing calendar means amendment/readback, not a second publication.
+    expect(sql).toContain('existing.academic_year_id=y.academic_year_id');
+  });
+
   it('rehearses four release states and explicit hostile PUBLIC ACL drift in isolated PG18 only', () => {
     const harness = read('tests/integration/verify-basic-v1-local-postgres.sh');
     expect(harness).toContain('SCHOOL_S06_PROD_PREFLIGHT_QA');
+    expect(harness).toContain('SCHOOL_S06_SOURCE_COMPAT_QA');
+    expect(harness).toContain('S06 isolated year-source eligible=');
     expect(harness).toContain('SCHOOL_S06_CANDIDATE');
     expect(harness).toContain('SCHOOL_S06_AMENDMENT_CANDIDATE');
     expect(harness).toContain('verify_s06_admission_phase BLOCKED_S05_INCOMPLETE');
