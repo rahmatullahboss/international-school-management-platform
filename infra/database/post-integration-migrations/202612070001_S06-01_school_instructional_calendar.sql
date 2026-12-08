@@ -87,8 +87,11 @@ DECLARE
 BEGIN
   SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
   IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
-  IF ctx.assurance_level<>'aal2'
-    OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
+  -- The central permission evaluator already permits the original verified
+  -- native School Owner to use school.basic.setup with optional MFA (AAL1).
+  -- All other AAL1 sessions still fail its AAL2 requirement; never grant
+  -- authority based solely on the caller-supplied role or assurance claim.
+  IF NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
   THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
   PERFORM set_config('app.tenant_id',ctx.tenant_id::text,true);
   SELECT c.time_zone INTO zone FROM tenancy.campus c

@@ -100,7 +100,7 @@
       "stream": "S06-01",
       "id": "202612070001_S06-01_school_instructional_calendar",
       "path": "infra/database/post-integration-migrations/202612070001_S06-01_school_instructional_calendar.sql",
-      "sha256": "90eae68c0e7af519a673a1b28f3e28b094238e6117c72f422aa2233c345bc5c5",
+      "sha256": "e3fadc42a96446f31fe89e58e54b97ecf4e459037512b7ed5eccbed055d0f76b",
       "signedRuntimeCountAfter": 57
     },
     {
@@ -108,7 +108,7 @@
       "stream": "S06-02",
       "id": "202612070002_S06-02_calendar_amendments",
       "path": "infra/database/post-integration-migrations/202612070002_S06-02_calendar_amendments.sql",
-      "sha256": "d2fe7ed4002568802407fd9cebf1ba09c52bf254ee347f43b232a1b3f477f816",
+      "sha256": "7289e80e1396ba5e7019713e3abcdc08b27533baf3dc784930cb597cbad39737",
       "signedRuntimeCountAfter": 58
     }
   ]

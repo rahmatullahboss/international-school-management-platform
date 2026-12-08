@@ -78,16 +78,18 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
         </a>
         <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
         <p>
-          Two-factor authentication (MFA) — সাধারণ লগইনে ঐচ্ছিক, কিন্তু ক্যালেন্ডার প্রকাশ বা সংশোধন
-          এবং দায়িত্ব/অনুমতি পরিবর্তনের মতো সংবেদনশীল কাজে AAL2 প্রয়োজন।
+          MFA ঐচ্ছিক। মূল School Owner নিজের বিদ্যালয়ের ক্যালেন্ডার MFA ছাড়াই প্রকাশ বা সংশোধন করতে
+          পারেন। অন্য Admin বা Staff-এর বিশেষ অনুমোদন এবং ভূমিকা/অনুমতি পরিবর্তনের মতো সংবেদনশীল
+          কাজে AAL2 প্রয়োজন হতে পারে।
         </p>
         {enabled === true ? (
           <p role="status">Authenticator চালু আছে।</p>
         ) : enabled === false ? (
           <>
             <p>
-              Authenticator বন্ধ আছে। অনুমোদিত Owner/Admin হিসেবে সংবেদনশীল কাজ করতে হলে চালু করুন।
-              এটি নতুন অ্যাকাউন্ট তৈরি করবে না বা অতিরিক্ত দায়িত্ব দেবে না।
+              Authenticator বন্ধ আছে। মূল Owner-এর ক্যালেন্ডারের জন্য MFA বাধ্যতামূলক নয়। অন্য
+              Admin/Staff-এর বিশেষ কাজের ক্ষেত্রে প্রয়োজন হতে পারে। এটি নতুন অ্যাকাউন্ট তৈরি করবে না
+              বা অতিরিক্ত দায়িত্ব দেবে না।
             </p>
             <form className="school-native-form" onSubmit={(event) => void submit(event)}>
               <label>

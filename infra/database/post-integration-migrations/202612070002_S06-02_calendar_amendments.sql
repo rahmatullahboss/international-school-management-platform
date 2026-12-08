@@ -91,8 +91,9 @@ DECLARE
 BEGIN
  SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
- IF ctx.assurance_level<>'aal2'
-   OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
+ -- The original verified native School Owner may use the existing AAL1
+ -- school.basic.setup exception; staff and untrusted AAL1 sessions cannot.
+ IF NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  PERFORM set_config('app.tenant_id',ctx.tenant_id::text,true);
  IF NOT EXISTS (SELECT 1 FROM tenancy.campus WHERE tenant_id=ctx.tenant_id AND campus_id=ctx.campus_id)
@@ -273,8 +274,8 @@ DECLARE
 BEGIN
   SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
   IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
-  IF ctx.assurance_level<>'aal2'
-    OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
+  -- Keep the same centralized Owner-only MFA exception for amendment readback.
+  IF NOT COALESCE((iam.evaluate_browser_permission(p_session,'school.basic.setup')->>'allowed')::boolean,false)
   THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
   PERFORM set_config('app.tenant_id',ctx.tenant_id::text,true);
   SELECT c.time_zone INTO zone FROM tenancy.campus c
