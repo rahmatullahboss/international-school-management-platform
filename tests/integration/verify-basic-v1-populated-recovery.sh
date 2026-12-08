@@ -83,6 +83,10 @@ DO $contract$ BEGIN
 END $contract$;
 SQL
  SCHOOL_V1_PG_CONTAINER="$target_container" PGDATABASE=basic_v1_restored bash tests/integration/verify-production-runtime-credential.sh >/dev/null
+ if [[ "${SCHOOL_S07_RECOVERY_QA:-0}" == 1 ]]; then
+   target_psql -d basic_v1_restored -f tests/integration/verify-s07-recurring-restore-postflight.sql >/dev/null
+   echo 'S07 restored fee, ledger, service-range, provenance and role ACL PASS'
+ fi
 }
 restore_once
 target_psql -d basic_v1_restored -c "UPDATE platform.tenant SET display_name='RESTORE-ONLY-DRIFT' WHERE tenant_id='99300000-0000-4000-8000-000000000001';" >/dev/null
