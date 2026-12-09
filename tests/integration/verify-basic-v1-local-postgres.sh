@@ -150,6 +150,35 @@ case "${1:-all}" in
                   fi
                   echo 'S07 read-only baseline eligible, production authorization false'
                   if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
+                    s07_history="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-history-readonly-admission.sql)"
+                    s07_history_row="$(grep '^school-s07-history-readonly-admission-v1|' <<< "$s07_history")"
+                    if [[ "$(wc -l <<< "$s07_history_row")" -ne 1 ||
+                          "$s07_history_row" != *'|f|'* ||
+                          ( "$s07_history_row" != *'|BASELINE_REVIEWABLE_NOT_AUTHORIZED|'* &&
+                            "$s07_history_row" != *'|HISTORY_REVIEW_REQUIRED|'* ) ]]; then
+                      echo 'S07 history preflight result is not a clean read-only baseline assessment' >&2
+                      exit 2
+                    fi
+                    echo 'S07 historical finance preflight inspected; release authorization false'
+                    psql -X -q -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-history-negative-seed.sql
+                    s07_negative="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-history-readonly-admission.sql)"
+                    s07_negative_row="$(grep '^school-s07-history-readonly-admission-v1|' <<< "$s07_negative")"
+                    if [[ "$(cut -d'|' -f 2 <<< "$s07_negative_row")" != 'HISTORY_REVIEW_REQUIRED' ||
+                          "$(cut -d'|' -f 18 <<< "$s07_negative_row")" -lt 1 ||
+                          "$(cut -d'|' -f 20 <<< "$s07_negative_row")" -lt 1 ]]; then
+                      echo 'S07 negative duplicate account / unknown period risk not flagged' >&2
+                      exit 2
+                    fi
+                    psql -X -q -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-history-negative-clean.sql
+                    s07_restored="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-history-readonly-admission.sql)"
+                    s07_restored_row="$(grep '^school-s07-history-readonly-admission-v1|' <<< "$s07_restored")"
+                    if [[ "$s07_restored_row" != "$s07_history_row" ]]; then
+                      echo 'S07 isolated historical negative fixture was not fully cleaned' >&2
+                      exit 2
+                    fi
+                    echo 'S07 historical risk negative cases and unchanged baseline PASS'
+                  fi
+                  if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612080001_S07-01_recurring_fee.sql
                     echo 'S07-01 proposed release shape applied in isolated database only'
                   else
