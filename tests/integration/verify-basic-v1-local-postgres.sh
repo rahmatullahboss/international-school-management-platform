@@ -3,6 +3,17 @@
 set -euo pipefail
 umask 077
 
+# Do not silently skip an explicitly requested original-Owner E2E. Reject
+# misconfigured QA before starting even the isolated PostgreSQL container.
+if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 &&
+      ( "${1:-}" != setup ||
+        "${SCHOOL_NATIVE_AUTH:-0}" != 1 ||
+        "${SCHOOL_REVIEWED_RELEASE_RUNNER_QA:-0}" != 1 ||
+        "${SCHOOL_S05_OWNER_MFA_QA:-0}" != 1 ) ]]; then
+  echo 'Full native Owner S05 E2E requires setup, native AUTH, isolated reviewed runner and Owner MFA QA' >&2
+  exit 2
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 sandbox="$(mktemp -d)"
@@ -381,6 +392,9 @@ case "${1:-all}" in
                       # Negative assurance-downgrade fixture runs only against the
                       # disposable isolated PG container and rolls back entirely.
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-marks-optional-mfa-assurance-drift.sql
+                      if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 ]]; then
+                        psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-original-native-owner-full-e2e.sql
+                      fi
                     fi
                     echo 'S05-only reviewed release controller isolated 11/11 migration rehearsal PASS'
                     # S06 must be separately authorized, even in disposable QA.
