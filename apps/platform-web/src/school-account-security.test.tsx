@@ -42,6 +42,7 @@ describe('Existing native Owner account MFA activation guidance', () => {
     });
     expect(host.textContent).toContain('AAL2 প্রয়োজন');
     expect(host.textContent).toContain('MFA ছাড়াই প্রকাশ');
+    expect(host.textContent).toContain('Component Result');
     expect(host.textContent).toContain('নতুন অ্যাকাউন্ট তৈরি করবে না');
     expect(host.querySelector('input[name="password"][type="password"]')).not.toBeNull();
     expect(host.querySelector('.school-native-key')).toBeNull();

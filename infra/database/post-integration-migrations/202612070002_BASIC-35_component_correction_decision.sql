@@ -155,8 +155,11 @@ DECLARE
 BEGIN
  SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
- IF ctx.assurance_level IS DISTINCT FROM 'aal2'
-  OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ -- Preserve the marks.approve role grant; only the verified original native
+ -- Owner can use AAL1 for a signed correction decision.
+ IF NOT (COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+  OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required'))
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
   OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>5
