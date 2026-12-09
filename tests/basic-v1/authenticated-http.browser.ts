@@ -495,6 +495,70 @@ async function good<T = Receipt>(
   return r.data as T;
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it.skipIf(process.env.SCHOOL_S07_RELEASE_SHAPE_QA !== '1')(
+    'keeps S07 weekly/quarterly/annual POST blocked for signed finance users even after the schema is present',
+    async () => {
+      expect(
+        await sql(
+          "SELECT count(*) FROM platform.schema_migration WHERE migration_id='202612080001_S07-01_recurring_fee' AND stream_id='S07-01';",
+        ),
+      ).toBe('1');
+      const financePage = await persona(finance);
+      const adminPage = await persona(admin);
+      const anonPage = await persona();
+      const snapshot = async () =>
+        sql(
+          'SELECT (SELECT count(*) FROM billing.fee_schedule WHERE tenant_id=' +
+            quote(tenant) +
+            ")::text||'|'||(SELECT count(*) FROM billing.invoice WHERE tenant_id=" +
+            quote(tenant) +
+            ")::text||'|'||(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id=" +
+            quote(tenant) +
+            ")::text||'|'||(SELECT count(*) FROM billing.payment_record WHERE tenant_id=" +
+            quote(tenant) +
+            ')::text;',
+        );
+      const before = await snapshot();
+      const date = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;");
+      const baseSchedule = {
+        action: 'fee-schedule',
+        feeItemId: '97000000-0000-4000-8000-000000000001',
+        sectionId: section,
+        startsOn: date,
+        endsOn: null,
+        dueDays: 2,
+      };
+      for (const frequency of ['weekly', 'quarterly', 'annually', 'termly']) {
+        const body = { ...baseSchedule, frequency };
+        expect(
+          (await request(financePage, 'finance/fee-demands', body)).status,
+          'Unadmitted signed finance ' + frequency,
+        ).toBe(400);
+        expect(
+          (await request(adminPage, 'finance/fee-demands', body)).status,
+          'Unadmitted signed admin ' + frequency,
+        ).toBe(400);
+      }
+      const generate = {
+        action: 'fee-generate',
+        scheduleId: '97000000-0000-4000-8000-000000000001',
+        occurrenceOn: date,
+      };
+      for (const body of [
+        generate,
+        { ...generate, studentId: '97000000-0000-4000-8000-000000000002' },
+        { ...generate, month: date.slice(0, 7) },
+        { ...generate, s07Verified: true },
+        { ...generate, S07_RECURRING_FEES_ENABLED: 'true' },
+        { ...generate, tenantId: tenant },
+      ]) {
+        expect((await request(financePage, 'finance/fee-demands', body)).status).toBe(400);
+        expect((await request(adminPage, 'finance/fee-demands', body)).status).toBe(400);
+      }
+      expect((await request(anonPage, 'finance/fee-demands', generate)).status).toBe(400);
+      expect(await snapshot()).toBe(before);
+    },
+  );
   it('rejects deferred Teacher, Guardian, Student management API reads with real signed isolated sessions', async () => {
     const protectedPaths = [
       'office/students',
