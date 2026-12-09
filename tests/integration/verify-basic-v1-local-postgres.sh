@@ -142,6 +142,14 @@ case "${1:-all}" in
                   python3 tests/integration/verify-s07-recurring-source-pins.py
                   if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
                     python3 tests/integration/verify-s07-release-source.py
+                    python3 tests/integration/verify-s07-runtime-query-source.py
+                    s07_expected_readiness='t|t|t|t|t|t|t|t|t'
+                    s07_initial_readiness="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
+                    if [[ "$s07_initial_readiness" == "$s07_expected_readiness" ]]; then
+                      echo 'S07 unadmitted baseline unexpectedly allowed runtime readiness' >&2
+                      exit 2
+                    fi
+                    echo 'S07 runtime schema readiness blocked before migration receipt'
                   fi
                   s07_preflight="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-recurring-readonly-preflight.sql)"
                   if [[ "$s07_preflight" != *'|BASELINE_READY_RELEASE_NOT_AUTHORIZED|f|'* ]]; then
@@ -181,6 +189,12 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612080001_S07-01_recurring_fee.sql
                     echo 'S07-01 proposed release shape applied in isolated database only'
+                    s07_final_readiness="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
+                    if [[ "$s07_final_readiness" != "$s07_expected_readiness" ]]; then
+                      echo 'S07 proposed schema lacks trusted runtime readiness prerequisites' >&2
+                      exit 2
+                    fi
+                    echo 'S07 runtime schema readiness after pinned migration receipt PASS (no HTTP activation)'
                   else
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/apply-s07-recurring-candidate-atomic.sql
                   fi
