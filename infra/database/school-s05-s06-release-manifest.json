@@ -28,7 +28,7 @@
       "stream": "BASIC-31",
       "id": "202612060006_BASIC-31_component_marks_commands",
       "path": "infra/database/post-integration-migrations/202612060006_BASIC-31_component_marks_commands.sql",
-      "sha256": "b79142d8a6e99c6d9c372f8439dfa3ff39a96a82a3f2408e0d0058b3b7be3419",
+      "sha256": "ee71e019771c3cc0c95a5e7024413b62bc3415018142f80926c8bb2dfd692138",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -44,7 +44,7 @@
       "stream": "BASIC-33",
       "id": "202612060008_BASIC-33_atomic_component_publication",
       "path": "infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql",
-      "sha256": "b8895630fb87d98d2264af66826837005a29d54579fbda2a063e94c800042029",
+      "sha256": "7ae42c77ecf66561b277eb207bf4ae07854b05aca119b2783aac5c7cab12d292",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -60,7 +60,7 @@
       "stream": "BASIC-35",
       "id": "202612070002_BASIC-35_component_correction_decision",
       "path": "infra/database/post-integration-migrations/202612070002_BASIC-35_component_correction_decision.sql",
-      "sha256": "3c69c9e190ef3e9a1551ae5f0806040b74001f120f3c959c45858608917e7f18",
+      "sha256": "8f923214a130fbb16a78f24d7b97f39a9df7861e3e3c0d1527e90278cc34e6cc",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -92,7 +92,7 @@
       "stream": "BASIC-37C",
       "id": "202612070006_BASIC-37C_atomic_repeat_correction",
       "path": "infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql",
-      "sha256": "5ee989a8fa345f8a13eeb7f21b98232b2e40dc8a30cc64a9cc0efbfa366a67e4",
+      "sha256": "20acee05be7c162a2041980859496816dacf75dd8c1c667dda0923e23238b152",
       "signedRuntimeCountAfter": 56
     },
     {
