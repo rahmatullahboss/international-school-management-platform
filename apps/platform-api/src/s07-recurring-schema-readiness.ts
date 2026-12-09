@@ -22,8 +22,11 @@ SELECT
       AND pg_get_function_identity_arguments(p.oid)
         = 'p_session uuid, p_action text, p_payload jsonb, p_key text'
       AND p.prosecdef
-      AND p.prosrc LIKE '%billing.s07_history_guard%'
-      AND p.prosrc LIKE '%billing.basic_fee_occurrence%'
+      AND array_length(p.proconfig,1) = 1
+      AND regexp_replace(p.proconfig[1], '[[:space:]]+', '', 'g')
+        = 'search_path=pg_catalog,platform,iam,tenancy,billing,ledger,student_lifecycle,academics,people,audit,pg_temp'
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')
+        = 'e6701bdeba0207e2e50c5324410b5ba710cc6d46420ea42c4f0b250d65361ef6'
       AND has_function_privilege('app_production_runtime',p.oid,'EXECUTE')
   ) AS canonical_writer,
   (
@@ -31,17 +34,23 @@ SELECT
       NOT has_function_privilege('app_production_runtime',p.oid,'EXECUTE')
       AND NOT has_function_privilege('app_runtime',p.oid,'EXECUTE')
     )
-    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'billing' AND p.proname IN (
-      'basic_fee_occurrence',
-      's07_keep_service_range',
-      's07_history_guard',
-      's07_validate_advanced_line',
-      's07_keep_invoice_source',
-      's07_keep_assignment_source',
-      's07_keep_schedule_source',
-      's07_keep_account_holder'
-    )
+    FROM (VALUES
+      ('basic_fee_occurrence','c8611ac8dfc69fd66a07302f6a79e4146db6a6031d638307e3ae96645ad437c4'),
+      ('s07_keep_service_range','af70b23996d5abbe33ce2032b97685f488dd39880cf6572c914039789552f1c2'),
+      ('s07_history_guard','4d1afe7b5f2917c539358c07dd9dfface00450eb6c51d759725391df60802b30'),
+      ('s07_validate_advanced_line','ef9cc4bdb928c1ae8c9423485ee5a4146f43aa7cf0e2debbe600f8d9e5c89096'),
+      ('s07_keep_invoice_source','3613de69a4d181599ee3c6980f0a41cab88d0217a3f5b8b150ba7e8cdb665e7c'),
+      ('s07_keep_assignment_source','2cd5d10fe48d6cd572b714205b2d24a95ad286e52f4076e61ea61d8829bf195b'),
+      ('s07_keep_schedule_source','223860cb2091dc7c5f69a23103d8d38b80042c88c54ade54c7acb131cbe21b80'),
+      ('s07_keep_account_holder','17db3d9e93ecc2ca52c85eda793d3d8c153c6ff08d6ead7753c473cd66587d45')
+    ) AS expected(name,digest)
+    JOIN pg_proc p ON p.proname=expected.name
+    JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname = 'billing'
+      AND p.proconfig = ARRAY['search_path=pg_catalog']::text[]
+      AND p.prosecdef = (expected.name NOT IN ('basic_fee_occurrence','s07_keep_service_range','s07_history_guard'))
+      AND p.provolatile = CASE WHEN expected.name='basic_fee_occurrence' THEN 'i' ELSE 'v' END
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=expected.digest
   ) AS private_helpers,
   (
     SELECT count(*) = 6
