@@ -178,6 +178,26 @@ BEGIN
   res:=platform.basic_exams(admin,'publish',jsonb_build_object('examId',exam,'version',ver,
        'studentIds',jsonb_build_array(student)),'s05-full-admin-exam-publish-001');
   IF res->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'independent AAL2 exam publish: %',res; END IF;
+  -- The old raw-marks navigation denies Owner AAL1 even for a correctly
+  -- permitted S05 component exam. The Web must use the scoped Exams reader.
+  res:=platform.basic_exam_marks(own,'list','{}','');
+  IF res->>'reason' IS DISTINCT FROM 'permission-denied'
+  THEN RAISE EXCEPTION 'Owner legacy marks list did not deny AAL1: %',res; END IF;
+  res:=platform.basic_exams(own,'list','{}','');
+  IF res->>'ok' IS DISTINCT FROM 'true'
+     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(res->'exams') item
+       WHERE item->>'id'=exam::text AND item->>'state'='published')
+  THEN RAISE EXCEPTION 'Owner signed published Exams navigation unavailable: %',res; END IF;
+  res:=platform.basic_exams(own,'detail',jsonb_build_object('examId',exam),'');
+  IF res->>'ok' IS DISTINCT FROM 'true'
+     OR res->>'state' IS DISTINCT FROM 'published'
+     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(res->'subjects') item
+       WHERE item->>'id'=subject_id::text AND item->>'canWrite'='false')
+  THEN RAISE EXCEPTION 'Owner signed Exam subject detail unavailable: %',res; END IF;
+  res:=platform.basic_exam_component_marks(own,'mode',jsonb_build_object('examId',exam),'');
+  IF res->>'ok' IS DISTINCT FROM 'true' OR res->>'mode' IS DISTINCT FROM 'component'
+     OR res->>'canApprove' IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'Original Owner S05 component approval gate unavailable: %',res; END IF;
   res:=platform.basic_exam_component_marks(own,'prepare',jsonb_build_object(
     'examId',exam,'expectedVersion',ver+1),'s05-full-owner-prepare-001');
   IF res->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Owner AAL1 prepare: %',res; END IF;

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { SchoolPrintHeader, usePrintBrand, type PrintBrand } from './basic-school-branding';
 import './basic-exam-marks.css';
 const endpoint = '/auth/v1/academics/marks';
+const examsEndpoint = '/auth/v1/academics/exams';
 type Row = {
   studentId: string;
   name: string;
@@ -51,6 +52,18 @@ type Listing = {
   canApprove: boolean;
   exams: { id: string; title: string; section: string; prepared: boolean }[];
 };
+type AuthorizedExamListing = {
+  ok: true;
+  canManage: boolean;
+  exams: { id: string; title: string; section: string; state: string }[];
+};
+type AuthorizedExamDetail = {
+  ok: true;
+  examId: string;
+  state: string;
+  subjects: { id: string; name: string; canWrite: boolean }[];
+};
+type SubjectOption = { id: string; name: string; canWrite: boolean };
 export function ExamMarksheet({
   detail,
   student,
@@ -120,6 +133,7 @@ export function BasicExamMarks(): ReactElement {
   const [list, setList] = useState<Listing>();
   const [exam, setExam] = useState('');
   const [detail, setDetail] = useState<Detail>();
+  const [componentSubjects, setComponentSubjects] = useState<SubjectOption[]>();
   const [examMode, setExamMode] = useState<'idle' | 'loading' | 'legacy' | 'component' | 'error'>(
     'idle',
   );
@@ -137,35 +151,106 @@ export function BasicExamMarks(): ReactElement {
   const { brand, error: brandError } = usePrintBrand();
   useEffect(() => {
     const c = new AbortController();
-    void fetch(endpoint, { credentials: 'include', cache: 'no-store', signal: c.signal })
-      .then(async (r) => {
-        const v = await readBasicJson<Listing>(r);
-        if (!r.ok || !v.ok) throw Error();
-        if (!c.signal.aborted) setList(v);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) setMessage('পরীক্ষার তালিকা পাওয়া যায়নি।');
-      });
+    setList(undefined);
+    void (async () => {
+      const options: RequestInit = { credentials: 'include', cache: 'no-store', signal: c.signal };
+      const response = await fetch(endpoint, options);
+      const data = await readBasicJson<Listing & { reason?: string }>(response);
+      if (response.ok && data.ok && Array.isArray(data.exams)) {
+        if (!c.signal.aborted) setList(data);
+        return;
+      }
+      // The legacy raw-marks reader requires AAL2; its denial must not hide
+      // exams that an original native Owner can approve in the S05 component path.
+      // Fall back only to the separately authorized exam-management reader.
+      if (response.status !== 403 || data.reason !== 'permission-denied') throw Error();
+      const fallback = await fetch(examsEndpoint, options);
+      const published = await readBasicJson<AuthorizedExamListing>(fallback);
+      if (
+        !fallback.ok ||
+        !published.ok ||
+        !published.canManage ||
+        !Array.isArray(published.exams) ||
+        !published.exams.every(
+          (exam) =>
+            typeof exam.id === 'string' &&
+            typeof exam.title === 'string' &&
+            typeof exam.section === 'string' &&
+            typeof exam.state === 'string',
+        )
+      )
+        throw Error();
+      if (!c.signal.aborted)
+        setList({
+          ok: true,
+          // The component endpoint, never this fallback, decides canApprove.
+          canApprove: false,
+          exams: published.exams
+            .filter((exam) => exam.state === 'published')
+            .map((exam) => ({
+              id: exam.id,
+              title: exam.title,
+              section: exam.section,
+              prepared: false,
+            })),
+        });
+    })().catch(() => {
+      if (!c.signal.aborted) setMessage('পরীক্ষার তালিকা পাওয়া যায়নি।');
+    });
     return () => c.abort();
   }, [revision]);
   useEffect(() => {
     setDetail(undefined);
+    setComponentSubjects(undefined);
     setValues({});
     if (!exam) return;
     const c = new AbortController();
-    void fetch(endpoint + '?' + new URLSearchParams({ examId: exam }).toString(), {
-      credentials: 'include',
-      cache: 'no-store',
-      signal: c.signal,
-    })
-      .then(async (r) => {
-        const v = await readBasicJson<Detail>(r);
-        if (!r.ok || !v.ok) throw Error();
-        if (!c.signal.aborted) setDetail(v);
-      })
-      .catch(() => {
-        if (!c.signal.aborted) setMessage('নম্বরের তথ্য পাওয়া যায়নি।');
-      });
+    void (async () => {
+      const options: RequestInit = { credentials: 'include', cache: 'no-store', signal: c.signal };
+      const response = await fetch(
+        endpoint + '?' + new URLSearchParams({ examId: exam }).toString(),
+        options,
+      );
+      const data = await readBasicJson<Detail & { reason?: string }>(response);
+      if (response.ok && data.ok && Array.isArray(data.subjects)) {
+        if (!c.signal.aborted) {
+          setDetail(data);
+          setComponentSubjects(
+            data.subjects.map(({ id, name, canWrite }) => ({ id, name, canWrite })),
+          );
+        }
+        return;
+      }
+      if (response.status !== 403 || data.reason !== 'permission-denied') throw Error();
+      // This fallback only supplies the authorized subject choices. A legacy
+      // marks response is still mandatory for the legacy UI; component mode
+      // and every approval command remain protected by the component API.
+      const fallback = await fetch(
+        examsEndpoint + '?' + new URLSearchParams({ view: 'detail', examId: exam }).toString(),
+        options,
+      );
+      const detailResponse = await readBasicJson<AuthorizedExamDetail>(fallback);
+      if (
+        !fallback.ok ||
+        !detailResponse.ok ||
+        detailResponse.examId !== exam ||
+        detailResponse.state !== 'published' ||
+        !Array.isArray(detailResponse.subjects) ||
+        !detailResponse.subjects.every(
+          (subject) =>
+            typeof subject.id === 'string' &&
+            typeof subject.name === 'string' &&
+            typeof subject.canWrite === 'boolean',
+        )
+      )
+        throw Error();
+      if (!c.signal.aborted)
+        setComponentSubjects(
+          detailResponse.subjects.map(({ id, name, canWrite }) => ({ id, name, canWrite })),
+        );
+    })().catch(() => {
+      if (!c.signal.aborted) setMessage('নম্বরের তথ্য পাওয়া যায়নি।');
+    });
     return () => c.abort();
   }, [exam, revision]);
   useEffect(() => {
@@ -331,13 +416,13 @@ export function BasicExamMarks(): ReactElement {
           পরীক্ষার নম্বরের ধরন যাচাই করা যায়নি; কোনো পরিবর্তন করা যাবে না। রিফ্রেশ করুন।
         </p>
       ) : null}
-      {examMode === 'component' && componentMode && detail ? (
+      {examMode === 'component' && componentMode && componentSubjects ? (
         <BasicComponentMarks
           key={exam}
           examId={exam}
           initial={componentMode}
           brand={brand}
-          subjects={detail.subjects.map(({ id, name, canWrite }) => ({ id, name, canWrite }))}
+          subjects={componentSubjects}
         />
       ) : null}
       {examMode === 'legacy' && detail ? (
