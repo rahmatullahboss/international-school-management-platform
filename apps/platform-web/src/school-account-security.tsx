@@ -79,8 +79,10 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
         <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
         <p>
           MFA ঐচ্ছিক। মূল School Owner নিজের বিদ্যালয়ের ক্যালেন্ডার MFA ছাড়াই প্রকাশ বা সংশোধন করতে
-          পারেন। অন্য Admin বা Staff-এর বিশেষ অনুমোদন এবং ভূমিকা/অনুমতি পরিবর্তনের মতো সংবেদনশীল
-          কাজে AAL2 প্রয়োজন হতে পারে।
+          পারেন। S05-এ নিজের বিদ্যালয়ের Grade Policy নির্বাচন ও অনুমোদিত Component Result বা
+          Correction-এও মূল Owner-এর জন্য সীমিত AAL1 সুবিধা আছে। অন্য Admin বা Staff-এর বিশেষ
+          অনুমোদন, অন্যান্য পরীক্ষা প্রকাশ এবং ভূমিকা/অনুমতি পরিবর্তনের মতো সংবেদনশীল কাজে AAL2
+          প্রয়োজন হতে পারে।
         </p>
         {enabled === true ? (
           <p role="status">Authenticator চালু আছে।</p>

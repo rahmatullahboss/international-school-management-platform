@@ -138,7 +138,10 @@ BEGIN
         AND v.policy_key LIKE 'school-config:%'),'[]'::jsonb)
     ELSE '[]'::jsonb END);
  END IF;
- IF ctx.assurance_level<>'aal2'
+ -- Original verified native Owner can select their own school policy at AAL1.
+ -- All other sessions continue to require AAL2; the exam.manage grant above
+ -- and tenant/campus/immutable receipt checks remain mandatory.
+ IF ctx.assurance_level<>'aal2' AND NOT iam.is_native_school_owner_session(p_session)
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF p_key IS NULL OR p_key !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$'
   OR jsonb_typeof(p_payload->'policyId') IS DISTINCT FROM 'string'

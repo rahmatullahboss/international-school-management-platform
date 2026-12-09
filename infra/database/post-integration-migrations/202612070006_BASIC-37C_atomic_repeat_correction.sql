@@ -351,8 +351,10 @@ DECLARE
 BEGIN
  SELECT * INTO ctx FROM platform.resolve_operator_domain_command_session(p_session);
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
- IF ctx.assurance_level IS DISTINCT FROM 'aal2'
-  OR NOT COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ -- Revoked marks.approve grants and other AAL1 sessions remain denied.
+ IF NOT (COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+  OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required'))
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
   OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>5
@@ -714,8 +716,10 @@ BEGIN
  WHERE tenant_id=ctx.tenant_id AND campus_id=ctx.campus_id;
  IF zone IS NULL THEN RETURN jsonb_build_object('ok',false,'reason','scope-not-found'); END IF;
  today:=(clock_timestamp() AT TIME ZONE zone)::date;
- can_approve:=ctx.assurance_level='aal2' AND
- COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false);
+ -- The original native Owner may use AAL1 only with an existing marks.approve grant.
+ can_approve:=COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+  OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required');
  can_write:=COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.write')->>'allowed')::boolean,false);
  IF can_write THEN
   SELECT h.staff_id INTO staff_value

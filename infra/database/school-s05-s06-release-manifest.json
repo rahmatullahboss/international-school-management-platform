@@ -12,7 +12,7 @@
       "stream": "BASIC-29",
       "id": "202612060004_BASIC-29_exam_policy_binding",
       "path": "infra/database/post-integration-migrations/202612060004_BASIC-29_exam_policy_binding.sql",
-      "sha256": "46213127644e60316819b374ebcfedca8a7949d9f12c98e4b8ea2f7720f828e6",
+      "sha256": "e78d38a1810b566827105904cb3ac3a11e6b359918975884870fcd294979fab8",
       "signedRuntimeCountAfter": 55
     },
     {
@@ -28,7 +28,7 @@
       "stream": "BASIC-31",
       "id": "202612060006_BASIC-31_component_marks_commands",
       "path": "infra/database/post-integration-migrations/202612060006_BASIC-31_component_marks_commands.sql",
-      "sha256": "5e346bb7d23e1d6fcc6b903f2e22417aab53aaefd9e59361dbfff636d8bfecc7",
+      "sha256": "b79142d8a6e99c6d9c372f8439dfa3ff39a96a82a3f2408e0d0058b3b7be3419",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -44,7 +44,7 @@
       "stream": "BASIC-33",
       "id": "202612060008_BASIC-33_atomic_component_publication",
       "path": "infra/database/post-integration-migrations/202612060008_BASIC-33_atomic_component_publication.sql",
-      "sha256": "dbabe19bbe37909730d8bf610047dcc2800139349369a6588b10367ba760f051",
+      "sha256": "b8895630fb87d98d2264af66826837005a29d54579fbda2a063e94c800042029",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -60,7 +60,7 @@
       "stream": "BASIC-35",
       "id": "202612070002_BASIC-35_component_correction_decision",
       "path": "infra/database/post-integration-migrations/202612070002_BASIC-35_component_correction_decision.sql",
-      "sha256": "795e3c02ec6e74b11a78b7bc2c42abee581bc14e1543a0d7f1eca0a8dc3172e7",
+      "sha256": "3c69c9e190ef3e9a1551ae5f0806040b74001f120f3c959c45858608917e7f18",
       "signedRuntimeCountAfter": 56
     },
     {
@@ -92,7 +92,7 @@
       "stream": "BASIC-37C",
       "id": "202612070006_BASIC-37C_atomic_repeat_correction",
       "path": "infra/database/post-integration-migrations/202612070006_BASIC-37C_atomic_repeat_correction.sql",
-      "sha256": "ee4b8e39f686a4ebdb6036699b016b3e339d996b0a4601ba4941f8f07f1ea388",
+      "sha256": "5ee989a8fa345f8a13eeb7f21b98232b2e40dc8a30cc64a9cc0efbfa366a67e4",
       "signedRuntimeCountAfter": 56
     },
     {

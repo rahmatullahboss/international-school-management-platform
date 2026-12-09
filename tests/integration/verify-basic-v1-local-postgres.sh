@@ -361,6 +361,10 @@ case "${1:-all}" in
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --apply "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
+                    # Native Owner MFA-optional S05 acceptance, disposable fixture only.
+                    if [[ "${SCHOOL_S05_OWNER_MFA_QA:-0}" == 1 ]]; then
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-native-owner-optional-mfa.sql
+                    fi
                     echo 'S05-only reviewed release controller isolated 11/11 migration rehearsal PASS'
                     # S06 must be separately authorized, even in disposable QA.
                     if [[ "${SCHOOL_REVIEWED_RELEASE_S06_QA:-0}" == 1 ]]; then
