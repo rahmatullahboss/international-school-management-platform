@@ -202,10 +202,41 @@ case "${1:-all}" in
                     echo 'S07-01 proposed release shape applied in isolated database only'
                     s07_final_readiness="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
                     if [[ "$s07_final_readiness" != "$s07_expected_readiness" ]]; then
-                      echo 'S07 proposed schema lacks trusted runtime readiness prerequisites' >&2
+                      echo "S07 proposed schema lacks trusted runtime readiness prerequisites: $s07_final_readiness" >&2
                       exit 2
                     fi
                     echo 'S07 runtime schema readiness after pinned migration receipt PASS (no HTTP activation)'
+                    s07_tamper_helper="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-runtime-helper-tamper.sql)"
+                    if [[ "$s07_tamper_helper" != 't|t|t|f|t|t|t|t|t' ]]; then
+                      echo 'S07 modified private helper source did not invalidate readiness' >&2
+                      exit 2
+                    fi
+                    s07_tamper_writer="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-runtime-writer-tamper.sql)"
+                    if [[ "$s07_tamper_writer" != 't|t|f|t|t|t|t|t|t' ]]; then
+                      echo 'S07 modified canonical writer source did not invalidate readiness' >&2
+                      exit 2
+                    fi
+                    s07_untampered="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
+                    if [[ "$s07_untampered" != "$s07_expected_readiness" ]]; then
+                      echo 'S07 tamper test did not rollback to exact approved source' >&2
+                      exit 2
+                    fi
+                    s07_security_tamper="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-runtime-helper-security-tamper.sql)"
+                    if [[ "$s07_security_tamper" != 't|t|t|f|t|t|t|t|t' ]]; then
+                      echo 'S07 private helper SECURITY change did not invalidate readiness' >&2
+                      exit 2
+                    fi
+                    s07_path_tamper="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-runtime-writer-path-tamper.sql)"
+                    if [[ "$s07_path_tamper" != 't|t|f|t|t|t|t|t|t' ]]; then
+                      echo 'S07 canonical writer search_path drift did not invalidate readiness' >&2
+                      exit 2
+                    fi
+                    s07_after_tamper="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
+                    if [[ "$s07_after_tamper" != "$s07_expected_readiness" ]]; then
+                      echo 'S07 function metadata tamper test did not rollback safely' >&2
+                      exit 2
+                    fi
+                    echo 'S07 function-source, SECURITY and search_path tamper denials + rollback PASS'
                   else
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/apply-s07-recurring-candidate-atomic.sql
                   fi
