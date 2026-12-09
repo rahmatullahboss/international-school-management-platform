@@ -56,9 +56,9 @@ BEGIN
  today:=(clock_timestamp() AT TIME ZONE zone)::date;
  -- The native Owner exception still requires their own marks.approve role grant.
  -- AAL1 staff and revoked grants cannot bypass the canonical evaluator.
- can_approve:=COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ can_approve:=(ctx.assurance_level IS NOT DISTINCT FROM 'aal2' AND COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false))
   OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
-   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required');
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason') IS NOT DISTINCT FROM 'step-up-required');
  can_write:=COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.write')->>'allowed')::boolean,false);
  IF can_write THEN
   SELECT h.staff_id INTO staff_value

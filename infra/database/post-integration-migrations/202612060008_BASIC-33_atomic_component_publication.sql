@@ -138,9 +138,9 @@ BEGIN
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
  -- Keep the marks.approve role grant. Only the original verified native
  -- Owner can use an AAL1 session; independent Admin/Staff must meet AAL2.
- IF NOT (COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ IF NOT ((ctx.assurance_level IS NOT DISTINCT FROM 'aal2' AND COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false))
   OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
-   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required'))
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason') IS NOT DISTINCT FROM 'step-up-required'))
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF p_hash IS NULL OR p_hash !~ '^[0-9a-f]{64}$' OR p_key IS NULL
   OR p_key !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$'
@@ -244,9 +244,9 @@ BEGIN
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
  -- Keep the marks.approve role grant. Only the original verified native
  -- Owner can use an AAL1 session; independent Admin/Staff must meet AAL2.
- IF NOT (COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ IF NOT ((ctx.assurance_level IS NOT DISTINCT FROM 'aal2' AND COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false))
   OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
-   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required'))
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason') IS NOT DISTINCT FROM 'step-up-required'))
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  SELECT jsonb_build_object('ok',true,'snapshotPublished',true,'examId',p_exam,'studentId',p_student,
   'exam',e.title,'section',sec.section_title,'student',x.student_name,'roll',x.roll,'studentNumber',x.student_number,

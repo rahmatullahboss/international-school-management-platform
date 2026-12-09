@@ -157,9 +157,9 @@ BEGIN
  IF NOT FOUND THEN RETURN jsonb_build_object('ok',false,'reason','session-inactive'); END IF;
  -- Preserve the marks.approve role grant; only the verified original native
  -- Owner can use AAL1 for a signed correction decision.
- IF NOT (COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false)
+ IF NOT ((ctx.assurance_level IS NOT DISTINCT FROM 'aal2' AND COALESCE((iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'allowed')::boolean,false))
   OR (ctx.assurance_level='aal1' AND iam.is_native_school_owner_session(p_session)
-   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason')='step-up-required'))
+   AND (iam.evaluate_browser_permission(p_session,'academics.marks.approve')->>'reason') IS NOT DISTINCT FROM 'step-up-required'))
  THEN RETURN jsonb_build_object('ok',false,'reason','permission-denied'); END IF;
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'object'
   OR (SELECT count(*) FROM jsonb_object_keys(p_payload))<>5

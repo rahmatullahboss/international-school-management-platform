@@ -378,6 +378,9 @@ case "${1:-all}" in
                     # Native Owner MFA-optional S05 acceptance, disposable fixture only.
                     if [[ "${SCHOOL_S05_OWNER_MFA_QA:-0}" == 1 ]]; then
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-native-owner-optional-mfa.sql
+                      # Negative assurance-downgrade fixture runs only against the
+                      # disposable isolated PG container and rolls back entirely.
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-marks-optional-mfa-assurance-drift.sql
                     fi
                     echo 'S05-only reviewed release controller isolated 11/11 migration rehearsal PASS'
                     # S06 must be separately authorized, even in disposable QA.
