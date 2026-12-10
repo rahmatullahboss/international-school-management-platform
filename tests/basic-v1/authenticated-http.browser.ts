@@ -533,11 +533,11 @@ describe('Signed browser requests through production Worker guards and isolated 
         expect(
           (await request(financePage, 'finance/fee-demands', body)).status,
           'Unadmitted signed finance ' + frequency,
-        ).toBe(400);
+        ).toBe(frequency === 'termly' ? 400 : 409);
         expect(
           (await request(adminPage, 'finance/fee-demands', body)).status,
           'Unadmitted signed admin ' + frequency,
-        ).toBe(400);
+        ).toBe(frequency === 'termly' ? 400 : 403);
       }
       const generate = {
         action: 'fee-generate',
@@ -552,10 +552,17 @@ describe('Signed browser requests through production Worker guards and isolated 
         { ...generate, S07_RECURRING_FEES_ENABLED: 'true' },
         { ...generate, tenantId: tenant },
       ]) {
-        expect((await request(financePage, 'finance/fee-demands', body)).status).toBe(400);
-        expect((await request(adminPage, 'finance/fee-demands', body)).status).toBe(400);
+        const expected = Object.keys(body).every((key) =>
+          ['action', 'scheduleId', 'occurrenceOn', 'studentId'].includes(key),
+        )
+          ? 409
+          : 400;
+        expect((await request(financePage, 'finance/fee-demands', body)).status).toBe(expected);
+        expect((await request(adminPage, 'finance/fee-demands', body)).status).toBe(
+          expected === 409 ? 403 : expected,
+        );
       }
-      expect((await request(anonPage, 'finance/fee-demands', generate)).status).toBe(400);
+      expect((await request(anonPage, 'finance/fee-demands', generate)).status).toBe(401);
       expect(await snapshot()).toBe(before);
     },
   );
@@ -1214,4 +1221,199 @@ describe('Signed browser requests through production Worker guards and isolated 
       });
     }
   }
+
+  it.skipIf(process.env.SCHOOL_S07_HTTP_ACTIVATION_QA !== '1')(
+    'admits S07 only for signed tenant after release and re-denies after revocation',
+    async () => {
+      expect(
+        await sql(
+          "SELECT count(*) FROM platform.schema_migration WHERE migration_id='202612100003_S07-04_signed_http_release_status';",
+        ),
+      ).toBe('1');
+      const financePage = await persona(finance);
+      const adminPage = await persona(admin);
+      const before = await good<{
+        date: string;
+        recurringAllowed: boolean;
+        accounts: { id: string }[];
+        students: { id: string; sectionId: string }[];
+      }>(financePage, 'finance/fee-demands');
+      expect(before.recurringAllowed).toBe(false);
+      const studentId = required(before.students.find((entry) => entry.sectionId === section)).id;
+      expect(
+        (
+          await request(financePage, 'finance/fee-demands', {
+            action: 'fee-schedule',
+            feeItemId: '97000000-0000-4000-8000-000000000001',
+            sectionId: section,
+            frequency: 'weekly',
+            startsOn: before.date,
+            endsOn: null,
+            dueDays: 4,
+          })
+        ).status,
+      ).toBe(409);
+
+      // Privileged isolated QA fixture: these are NOT real signed approvers.
+      await sql(
+        'INSERT INTO platform.s07_tenant_release_event' +
+          '(tenant_id,event_token,decision,proposal_sha256,operator_key,reviewer_key,reason) VALUES(' +
+          [
+            tenant,
+            's07-http-isolated-allow-001',
+            'allow',
+            '310495a90c8b5a9689539e222801e3a301e96af07de8428003fb6574c4114157',
+            'synthetic-operator-01',
+            'synthetic-reviewer-02',
+            'Isolated synthetic HTTP acceptance; never Production approval',
+          ]
+            .map(quote)
+            .join(',') +
+          ');',
+      );
+      const allowed = await good<{ recurringAllowed: boolean }>(financePage, 'finance/fee-demands');
+      expect(allowed.recurringAllowed).toBe(true);
+      const teacherPage = await persona(teacher);
+      const unauthorizedAdvanced = {
+        action: 'fee-schedule',
+        feeItemId: '97000000-0000-4000-8000-000000000001',
+        sectionId: section,
+        frequency: 'weekly',
+        startsOn: before.date,
+        endsOn: null,
+        dueDays: 4,
+      };
+      expect((await request(teacherPage, 'finance/fee-demands', unauthorizedAdvanced)).status).toBe(
+        403,
+      );
+      expect(
+        (
+          await request(financePage, 'finance/fee-demands', {
+            ...unauthorizedAdvanced,
+            tenantId: tenant,
+          })
+        ).status,
+      ).toBe(400);
+      const opened = await good<{ cashierSession: { id: string } }>(
+        financePage,
+        'finance/cash-counter',
+      );
+      expect(opened.cashierSession.id).toBeTruthy();
+      let previouslyAccepted: { invoiceId: string; payload: object; key: string } | undefined;
+      for (const frequency of ['weekly', 'quarterly', 'annually']) {
+        const item = await good(
+          financePage,
+          'finance/fee-demands',
+          {
+            action: 'fee-item',
+            code: 'S07-HTTP-' + frequency.toUpperCase(),
+            name: 'Isolated ' + frequency + ' synthetic tuition',
+            amountMinor: '17500',
+            incomeAccountId: required(before.accounts[0]).id,
+          },
+          's07-http-item-' + frequency,
+        );
+        const schedule = await good(
+          financePage,
+          'finance/fee-demands',
+          {
+            action: 'fee-schedule',
+            feeItemId: item.id,
+            sectionId: section,
+            frequency,
+            startsOn: before.date,
+            endsOn: null,
+            dueDays: 4,
+          },
+          's07-http-schedule-' + frequency,
+        );
+        const payload = {
+          action: 'fee-generate',
+          scheduleId: schedule.id,
+          occurrenceOn: before.date,
+          studentId,
+        };
+        const key = 's07-http-generate-' + frequency;
+        const invoice = await good<{ created: number; invoiceIds: string[]; replayed?: boolean }>(
+          financePage,
+          'finance/fee-demands',
+          payload,
+          key,
+        );
+        expect(invoice.created).toBe(1);
+        const invoiceId = required(invoice.invoiceIds[0]);
+        const replay = await good<{ replayed: boolean }>(
+          financePage,
+          'finance/fee-demands',
+          payload,
+          key,
+        );
+        expect(replay.replayed).toBe(true);
+        await good(
+          adminPage,
+          'finance/fee-demands',
+          { action: 'fee-post', invoiceId },
+          's07-http-post-' + frequency,
+        );
+        const collected = await good<{ balanceMinor: string }>(
+          financePage,
+          'finance/cash-counter',
+          {
+            action: 'collect',
+            invoiceId,
+            cashierSessionId: opened.cashierSession.id,
+            amountMinor: '3000',
+          },
+          's07-http-cash-' + frequency,
+        );
+        expect(collected.balanceMinor).toBe('14500');
+        previouslyAccepted = { invoiceId, payload, key };
+      }
+      expect(previouslyAccepted).toBeDefined();
+      const counts = await sql(
+        'SELECT (SELECT count(*) FROM billing.invoice WHERE tenant_id=' +
+          quote(tenant) +
+          ")::text||'|'||(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id=" +
+          quote(tenant) +
+          ')::text;',
+      );
+      await sql(
+        'INSERT INTO platform.s07_tenant_release_event' +
+          '(tenant_id,event_token,decision,proposal_sha256,operator_key,reviewer_key,reason) VALUES(' +
+          [
+            tenant,
+            's07-http-isolated-deny-002',
+            'deny',
+            '310495a90c8b5a9689539e222801e3a301e96af07de8428003fb6574c4114157',
+            'synthetic-operator-01',
+            'synthetic-reviewer-02',
+            'Isolated synthetic revocation after HTTP acceptance',
+          ]
+            .map(quote)
+            .join(',') +
+          ');',
+      );
+      const revoked = await good<{ recurringAllowed: boolean }>(financePage, 'finance/fee-demands');
+      expect(revoked.recurringAllowed).toBe(false);
+      expect(
+        (
+          await request(
+            financePage,
+            'finance/fee-demands',
+            required(previouslyAccepted).payload,
+            required(previouslyAccepted).key,
+          )
+        ).status,
+      ).toBe(409);
+      expect(
+        await sql(
+          'SELECT (SELECT count(*) FROM billing.invoice WHERE tenant_id=' +
+            quote(tenant) +
+            ")::text||'|'||(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id=" +
+            quote(tenant) +
+            ')::text;',
+        ),
+      ).toBe(counts);
+    },
+  );
 });
