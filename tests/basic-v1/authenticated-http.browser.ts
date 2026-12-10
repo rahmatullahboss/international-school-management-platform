@@ -103,6 +103,7 @@ vi.mock('@school/database', async (importOriginal) => {
   return { ...actual, createHttpDatabase: () => ({ query: adapter.query! }) };
 });
 import worker from '../../apps/platform-api/src/entry';
+import { hashSchoolPassword } from '../../apps/platform-api/src/school-password.js';
 const base = 'https://school.fixture.test';
 const tenant = '99300000-0000-4000-8000-000000000001',
   campus = '99300000-0000-4000-8000-000000000003';
@@ -157,6 +158,15 @@ const env = {
   ['AUTH_SESSION_' + 'SECRET']: signingKey,
   AUTH_SESSION_REGISTRY_SOURCE: 'database',
   AUTH_PERMISSION_SOURCE: 'database',
+  AUTH_MEMBERSHIP_SOURCE: 'database',
+  AUTH_NATIVE_ENABLED: 'true',
+  AUTH_NATIVE_PUBLIC_ORIGIN: base,
+  ['AUTH_NATIVE_MFA_' + 'KEY']: signingKey,
+  ['RESEND_API_' + 'KEY']: 'isolated-fixture-mail-disabled',
+  ['RESEND_FROM_' + 'EMAIL']: 'noreply@school.fixture.test',
+  AUTH_PRELOGIN_RATE_LIMITER: {
+    limit: () => Promise.resolve({ success: true }),
+  },
   RUNTIME_MUTATION_SOURCE: 'database',
   AUTH_ALLOWED_WEB_ORIGINS: base,
 };
@@ -171,14 +181,35 @@ beforeAll(async () => {
   loginCreated = true;
   expect(await sql('SELECT session_user;', true)).toBe('basic_v1_http_login');
   adapter.query = async (s, p = []) => {
-    if (
-      !/^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/.test(
+    const approved =
+      /^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/u.test(
         s,
       ) ||
-      s.includes(';')
-    )
-      throw Error('Unexpected fixture SQL contract');
-    const statement = s.replace(/\$(\d+)/g, (_, n) => quote(p[Number(n) - 1]));
+      s === 'SELECT * FROM iam.school_native_lookup($1::text)' ||
+      (s.startsWith('SELECT\n') &&
+        s.includes('FROM iam.resolve_oidc_memberships($1::text, $2::text)')) ||
+      s.startsWith('SELECT iam.school_native_admit_session(');
+    if (!approved || s.includes(';')) throw Error('Unexpected fixture SQL contract');
+    const statement = s.replace(/\$(\d+)/g, (_, n: string) => {
+      const value = p[Number(n) - 1];
+      if (!Array.isArray(value)) return quote(value);
+      // Only the signed Native session admission's roleIds parameter may be
+      // an array. Validate UUID syntax before serializing the PG uuid[] literal.
+      if (
+        !s.startsWith('SELECT iam.school_native_admit_session(') ||
+        n !== '10' ||
+        value.length === 0 ||
+        !value.every(
+          (role) =>
+            typeof role === 'string' &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(
+              role,
+            ),
+        )
+      )
+        throw Error('Invalid isolated Native admission role array');
+      return 'ARRAY[' + value.map(quote).join(',') + ']::uuid[]';
+    });
     const rows: unknown = JSON.parse(
       await sql("SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" + statement + ') q;', true),
     );
@@ -495,6 +526,50 @@ async function good<T = Receipt>(
   return r.data as T;
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it.skipIf(process.env.SCHOOL_NATIVE_AUTH !== '1')(
+    'uses the real Native Owner login cookie to enforce scoped AAL1 API permissions',
+    async () => {
+      const email = 'native-http-' + crypto.randomUUID() + '@example.test';
+      const phrase = crypto.randomUUID() + crypto.randomUUID();
+      const digest =
+        crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '');
+      expect(
+        await sql(
+          'SELECT iam.school_native_begin(' +
+            [email, 'Native HTTP School', 'QA Owner', digest].map(quote).join(',') +
+            ');',
+        ),
+      ).toBe('t');
+      expect(
+        await sql(
+          'SELECT iam.school_native_complete(' +
+            [digest, await hashSchoolPassword(phrase), null, null].map(quote).join(',') +
+            ');',
+        ),
+      ).toBe('t');
+      const page = await persona();
+      await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.1' });
+      expect((await request(page, 'academics/exams')).status).toBe(401);
+      const denied = await request(page, 'native/login', {
+        email,
+        ['pass' + 'word']: 'invalid',
+      });
+      expect(denied.status).toBe(401);
+      expect((await request(page, 'academics/exams')).status).toBe(401);
+      const login = await request(page, 'native/login', { email, ['pass' + 'word']: phrase });
+      expect(login.status, JSON.stringify(login.data)).toBe(200);
+      expect(isRecord(login.data) && login.data.authenticated).toBe(true);
+      const cookie = (await page.context().cookies(base)).find(
+        (value) => value.name === BROWSER_SESSION_COOKIE_NAME,
+      );
+      expect(cookie?.httpOnly).toBe(true);
+      const exams = await request(page, 'academics/exams');
+      expect(exams.status, JSON.stringify(exams.data)).toBe(200);
+      expect(isRecord(exams.data) && exams.data.canManage).toBe(true);
+      expect((await request(page, 'academics/marks')).status).toBe(403);
+    },
+  );
+
   it.skipIf(process.env.SCHOOL_S07_RELEASE_SHAPE_QA !== '1')(
     'keeps S07 weekly/quarterly/annual POST blocked for signed finance users even after the schema is present',
     async () => {
