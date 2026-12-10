@@ -251,6 +251,18 @@ case "${1:-all}" in
                   if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-release-shape-postflight.sql
                   fi
+                  if [[ "${SCHOOL_S07_TENANT_RELEASE_QA:-0}" == 1 ]]; then
+                    if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" != 1 ||
+                          "${SCHOOL_BASIC_V1_RECOVERY:-0}" != 1 ]]; then
+                      echo 'S07-02 candidate requires isolated S07-01 release-shape and cold recovery mode' >&2
+                      exit 2
+                    fi
+                    python3 tests/integration/verify-s07-tenant-release-source.py
+                    psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-tenant-release-admission-candidate.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-tenant-release-admission.sql
+                    psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-tenant-release-restore-postflight.sql
+                    echo 'S07-02 isolated tenant-specific release-decision candidate PASS; live HTTP activation remains disabled'
+                  fi
                 fi
                 if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ]]; then
                   python3 tests/integration/verify-s07-recurring-source-pins.py

@@ -88,6 +88,9 @@ SQL
    if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
      target_psql -d basic_v1_restored -f tests/integration/verify-s07-release-shape-postflight.sql >/dev/null
    fi
+   if [[ "${SCHOOL_S07_TENANT_RELEASE_QA:-0}" == 1 ]]; then
+     target_psql -d basic_v1_restored -f tests/integration/verify-s07-tenant-release-restore-postflight.sql >/dev/null
+   fi
    echo 'S07 restored fee, ledger, service-range, provenance and role ACL PASS'
  fi
 }
