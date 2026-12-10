@@ -2,10 +2,10 @@
 BEGIN;
 SET ROLE app_production_runtime;
 DO $test$
-DECLARE a text:=repeat('7',64); b text:=repeat('8',64); tok text:=repeat('9',64);
+DECLARE a text:=repeat('7',64); b text:=repeat('8',64); tok text:=repeat('9',64); teacher_tok text:=repeat('a',64);
  hash_value text:='scrypt:32768:8:3:'||repeat('e',32)||':'||repeat('f',64);
- owner1 record; owner2 record; cashier record; m1 record; m2 record; mc record;
- s1 uuid:=gen_random_uuid(); s2 uuid:=gen_random_uuid(); sc uuid:=gen_random_uuid(); staff_id uuid; result jsonb; caps text[]; cash_id uuid; today date:=(clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;
+ owner1 record; owner2 record; cashier record; teacher record; m1 record; m2 record; mc record; mt record;
+ s1 uuid:=gen_random_uuid(); s2 uuid:=gen_random_uuid(); sc uuid:=gen_random_uuid(); st uuid:=gen_random_uuid(); staff_id uuid; teacher_staff uuid; result jsonb; caps text[]; cash_id uuid; today date:=(clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;
 BEGIN
  IF NOT iam.school_native_begin('cashier-owner-one@example.test','Cashier QA One','Owner One',a) OR NOT iam.school_native_complete(a,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'owner one'; END IF;
  IF NOT iam.school_native_begin('cashier-owner-two@example.test','Cashier QA Two','Owner Two',b) OR NOT iam.school_native_complete(b,hash_value,NULL,NULL) THEN RAISE EXCEPTION 'owner two'; END IF;
@@ -43,7 +43,43 @@ BEGIN
  IF result->>'ok' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'cross school cash close %',result; END IF;
  result:=platform.basic_cash_counter(sc,'close',jsonb_build_object('cashierSessionId',cash_id,'amountMinor','0'),'native-cashier-close');
  IF result->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'cashier close %',result; END IF;
+
+  -- The same original native Owner must be able to invite an independent
+  -- Teacher without enrolling MFA. Teacher login stays AAL1 and cannot grant
+  -- marks approval, publish exams, invite staff or cross school boundaries.
+  result:=platform.basic_staff(s1,'create',
+    jsonb_build_object('number','TCHR01','name','Teacher QA','email','teacher-aal1-qa@example.test','joinedOn',current_date-1),
+    'native-teacher-aal1-create');
+  IF result->>'ok' IS DISTINCT FROM 'true'
+  THEN RAISE EXCEPTION 'teacher profile creation: %',result; END IF;
+  teacher_staff:=(result->>'id')::uuid;
+  IF iam.school_native_invitation_admin(s2,'issue',teacher_staff,'teacher',teacher_tok,NULL,NULL)->>'ok' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'other school attempted Teacher invite'; END IF;
+  IF iam.school_native_invitation_admin(s1,'issue',teacher_staff,'admin',teacher_tok,NULL,NULL)->>'ok' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'Owner used invitation to escalate Teacher to Admin'; END IF;
+  result:=iam.school_native_invitation_admin(s1,'issue',teacher_staff,'teacher',teacher_tok,NULL,NULL);
+  IF result->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'original Owner AAL1 Teacher invite: %',result; END IF;
+  IF NOT iam.school_native_invitation_accept(teacher_tok,hash_value,NULL,NULL)
+  THEN RAISE EXCEPTION 'Teacher password-only invitation acceptance'; END IF;
+  IF iam.school_native_invitation_accept(teacher_tok,hash_value,NULL,NULL)
+  THEN RAISE EXCEPTION 'Teacher invitation replay'; END IF;
+  SELECT * INTO teacher FROM iam.school_native_lookup('teacher-aal1-qa@example.test');
+  SELECT * INTO mt FROM iam.resolve_oidc_memberships('urn:ozzyl:school:identity',teacher.subject);
+  IF mt.tenant_id IS DISTINCT FROM m1.tenant_id OR mt.campus_id IS DISTINCT FROM m1.campus_id
+  THEN RAISE EXCEPTION 'invited Teacher crossed Owner school scope'; END IF;
+  IF NOT iam.school_native_admit_session(teacher.subject,hash_value,NULL,NULL,
+     st,mt.account_id,mt.tenant_id,mt.membership_id,mt.campus_id,mt.role_ids,
+     clock_timestamp(),clock_timestamp()+interval '30 minutes')
+  THEN RAISE EXCEPTION 'invited Teacher native AAL1 login'; END IF;
+  IF NOT COALESCE((iam.evaluate_browser_permission(st,'academics.marks.write')->>'allowed')::boolean,false)
+   OR COALESCE((iam.evaluate_browser_permission(st,'academics.marks.approve')->>'allowed')::boolean,false)
+   OR COALESCE((iam.evaluate_browser_permission(st,'academics.exam.approve')->>'allowed')::boolean,false)
+   OR COALESCE((iam.evaluate_browser_permission(st,'billing.refund.approve')->>'allowed')::boolean,false)
+  THEN RAISE EXCEPTION 'Teacher role grants or privileged AAL2 separation invalid'; END IF;
+  IF iam.school_native_invitation_admin(st,'list',NULL,NULL,NULL,NULL,NULL)->>'ok' IS DISTINCT FROM 'false'
+     OR platform.basic_staff(st,'list','{}',NULL)->>'ok' IS DISTINCT FROM 'false'
+  THEN RAISE EXCEPTION 'Teacher acquired staff administration access'; END IF;
 END $test$;
 RESET ROLE;
-SELECT 'Native owner AAL1 onboarding and isolated cashier invitation, login, scope and permission boundaries PASS' AS result;
+SELECT 'Native Owner AAL1 cashier and Teacher invitation, password-only Teacher login, cross-school denial and separate approval permissions PASS' AS result;
 ROLLBACK;
