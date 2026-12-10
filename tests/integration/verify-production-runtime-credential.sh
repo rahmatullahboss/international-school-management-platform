@@ -65,6 +65,29 @@ if [[ "$restored_ready" != "t" ]]; then
   exit 1
 fi
 
+# A single extra executable SECURITY DEFINER function must invalidate the
+# source-reviewed signed-function count. This is an isolated disposable DB
+# fixture only: remove the canary before finishing the credential rehearsal.
+"${PSQL[@]}" <<'SQL'
+CREATE FUNCTION platform.runtime_credential_count_drift_canary_qa()
+RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS 'SELECT true';
+REVOKE EXECUTE ON FUNCTION platform.runtime_credential_count_drift_canary_qa()
+  FROM PUBLIC, app_runtime;
+GRANT EXECUTE ON FUNCTION platform.runtime_credential_count_drift_canary_qa()
+  TO app_production_runtime;
+SQL
+signer_drift_ready="$(readiness_as_login)"
+if [[ "$signer_drift_ready" != "f" ]]; then
+  echo 'Extra signed runtime function did not invalidate credential readiness.' >&2
+  exit 1
+fi
+"${PSQL[@]}" -qc 'DROP FUNCTION platform.runtime_credential_count_drift_canary_qa();'
+signed_restored_ready="$(readiness_as_login)"
+if [[ "$signed_restored_ready" != "t" ]]; then
+  echo 'Reviewed production login role did not recover after signed-function drift removal.' >&2
+  exit 1
+fi
+
 "${PSQL[@]}" <<'SQL'
 REVOKE app_production_runtime FROM prod_runtime_login_test;
 DROP ROLE prod_runtime_login_test;

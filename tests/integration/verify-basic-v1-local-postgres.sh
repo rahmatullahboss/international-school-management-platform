@@ -429,6 +429,10 @@ case "${1:-all}" in
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --apply "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
                     node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
+                    # The reviewed controller exits before the ordinary end-of-setup
+                    # credential test. Test its exact S05 runtime login now, including
+                    # rejection of direct table privileges and broad role membership.
+                    bash tests/integration/verify-production-runtime-credential.sh
                     # Native Owner MFA-optional S05 acceptance, disposable fixture only.
                     if [[ "${SCHOOL_S05_OWNER_MFA_QA:-0}" == 1 ]]; then
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s05-native-owner-optional-mfa.sql
@@ -446,7 +450,11 @@ case "${1:-all}" in
                         node scripts/release-school-s05-s06.mjs --apply --release-scope=s05-s06 \
                           "--expected-head=$(git rev-parse HEAD)" "--expected-baseline-ledger=${baseline_receipts}"
                       node scripts/release-school-s05-s06.mjs --inspect "--expected-baseline-ledger=${baseline_receipts}"
-                      echo 'S05 then separately authorized S06 isolated 13/13 migration rehearsal PASS'
+                      # S06 adds two signed runtime functions. A successful 13/13
+                      # receipt alone does not prove the restrictive login still
+                      # passes the deployed credential gate after coactivation.
+                      bash tests/integration/verify-production-runtime-credential.sh
+                      echo 'S05 then separately authorized S06 isolated 13/13 migration and runtime credential rehearsal PASS'
                     fi
                     exit 0
                   fi
