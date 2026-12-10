@@ -11,9 +11,11 @@ BEGIN
       WHERE tenant_id=tenant_one
       AND event_token IN ('s07-qa-test-allow-001','s07-qa-test-deny-002'))<>2
   OR (SELECT count(*) FROM platform.s07_tenant_release_event
-      WHERE tenant_id=tenant_one AND decision='allow')<>1
+      WHERE tenant_id=tenant_one AND decision='allow'
+        AND event_token='s07-qa-test-allow-001')<>1
   OR (SELECT count(*) FROM platform.s07_tenant_release_event
-      WHERE tenant_id=tenant_one AND decision='deny')<>1
+      WHERE tenant_id=tenant_one AND decision='deny'
+        AND event_token='s07-qa-test-deny-002')<>1
   OR platform.s07_tenant_release_admitted(tenant_one)
   OR platform.s07_tenant_release_admitted('95000000-0000-4000-8000-000000000011')
  THEN RAISE EXCEPTION 'S07 tenant release receipt/effective denial missing after restore'; END IF;

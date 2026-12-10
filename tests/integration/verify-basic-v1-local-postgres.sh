@@ -14,6 +14,16 @@ if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_TENANT_RELEASE_QA:-0}" != 1 ||
+        "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" != 1 ||
+        "${SCHOOL_S07_RECOVERY_QA:-0}" != 1 ||
+        "${SCHOOL_BASIC_V1_RECOVERY:-0}" != 1 ||
+        "${1:-}" != setup ) ]]; then
+  echo 'S07-03 atomic QA requires source-pinned S07-01, tenant release, isolated recovery and setup' >&2
+  exit 2
+fi
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 sandbox="$(mktemp -d)"
@@ -262,6 +272,21 @@ case "${1:-all}" in
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-tenant-release-admission.sql
                     psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-tenant-release-restore-postflight.sql
                     echo 'S07-02 isolated tenant-specific release-decision candidate PASS; live HTTP activation remains disabled'
+                    if [[ "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" == 1 ]]; then
+                      python3 tests/integration/verify-s07-atomic-writer-source.py
+                      psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-atomic-writer-gate-candidate.sql
+                      s07_legacy_ready="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
+                      if [[ "$s07_legacy_ready" != 't|t|f|t|t|t|t|t|t' ]]; then
+                        echo 'S07-03 new canonical function unexpectedly passed old S07-01 source hash readiness' >&2
+                        exit 2
+                      fi
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-atomic-before-admission.sql
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-atomic-allow-positive.sql
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-atomic-revocation.sql
+                      python3 tests/integration/verify-s07-atomic-revocation-race.py
+                      psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-atomic-restore-postflight.sql
+                      echo 'S07-03 QA-only signed writer release lock, positive recurring billing and revocation PASS'
+                    fi
                   fi
                 fi
                 if [[ "${SCHOOL_S07_CONCURRENCY_QA:-0}" == 1 ]]; then
