@@ -186,6 +186,7 @@ beforeAll(async () => {
         s,
       ) ||
       s === 'SELECT * FROM iam.school_native_lookup($1::text)' ||
+      s === 'SELECT iam.revoke_browser_session($1::uuid, $2::text) AS value' ||
       (s.startsWith('SELECT\n') &&
         s.includes('FROM iam.resolve_oidc_memberships($1::text, $2::text)')) ||
       s.startsWith('SELECT iam.school_native_admit_session(');
@@ -567,6 +568,32 @@ describe('Signed browser requests through production Worker guards and isolated 
       expect(exams.status, JSON.stringify(exams.data)).toBe(200);
       expect(isRecord(exams.data) && exams.data.canManage).toBe(true);
       expect((await request(page, 'academics/marks')).status).toBe(403);
+
+      // A stolen copy of the pre-logout cookie must fail after the durable
+      // session registry revokes it. Merely clearing a browser cookie would
+      // not prevent another browser from replaying the same signed token.
+      const originalCookie = cookie?.value;
+      expect(originalCookie).toBeTruthy();
+      const logout = await request(page, 'logout', { scope: 'current' });
+      expect(logout.status).toBe(204);
+      expect((await request(page, 'academics/exams')).status).toBe(401);
+      expect(
+        (await page.context().cookies(base)).find(
+          (value) => value.name === BROWSER_SESSION_COOKIE_NAME,
+        ),
+      ).toBeUndefined();
+      if (!originalCookie) throw Error('Original native browser cookie was absent');
+      await page.context().addCookies([
+        {
+          name: BROWSER_SESSION_COOKIE_NAME,
+          value: originalCookie,
+          url: base,
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+      expect((await request(page, 'academics/exams')).status).toBe(401);
     },
   );
 
