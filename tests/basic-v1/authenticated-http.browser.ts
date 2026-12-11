@@ -102,6 +102,18 @@ vi.mock('@school/database', async (importOriginal) => {
   const actual = await importOriginal<typeof DatabaseModule>();
   return { ...actual, createHttpDatabase: () => ({ query: adapter.query! }) };
 });
+// Only the isolated test email transport is substituted. Invitation issue,
+// acceptance, native credential checks, session admission and Worker guards
+// all execute their real code. Never send synthetic invitations externally.
+const invitationOutbox = vi.hoisted(() => ({
+  messages: [] as Array<{ to: string; text: string }>,
+}));
+vi.mock('../../apps/platform-api/src/school-mail.js', () => ({
+  sendSchoolMail: (_env: unknown, mail: { to: string; text: string }) => {
+    invitationOutbox.messages.push({ to: mail.to, text: mail.text });
+    return Promise.resolve({ ok: true as const, messageId: 'isolated-mail-fixture' });
+  },
+}));
 import worker from '../../apps/platform-api/src/entry';
 import { hashSchoolPassword } from '../../apps/platform-api/src/school-password.js';
 const base = 'https://school.fixture.test';
@@ -188,6 +200,12 @@ beforeAll(async () => {
       s === 'SELECT * FROM iam.school_native_lookup($1::text)' ||
       s === 'SELECT iam.revoke_browser_session($1::uuid, $2::text) AS value' ||
       s === 'SELECT iam.revoke_account_browser_sessions($1::uuid, $2::text) AS value' ||
+      s ===
+        'SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text) AS value' ||
+      s ===
+        'SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text)' ||
+      s === 'SELECT * FROM iam.school_native_invitation_read($1::text)' ||
+      s === 'SELECT iam.school_native_invitation_accept($1,$2,$3,$4) AS value' ||
       (s.startsWith('SELECT\n') &&
         s.includes('FROM iam.resolve_oidc_memberships($1::text, $2::text)')) ||
       s.startsWith('SELECT iam.school_native_admit_session(');
@@ -631,75 +649,64 @@ describe('Signed browser requests through production Worker guards and isolated 
         expect.objectContaining({ code: 'WRITTEN', score: 65 }),
       );
 
-      // The published fixture has a separate signed Teacher AAL1 identity,
-      // membership and restricted database session. Give the Teacher a new
-      // signed browser cookie and registered session, so correction requests
-      // also traverse the same actual Worker/Chromium HTTP API as the Owner.
-      const teacherFields = await sql(
-        "SELECT s.account_id::text||'|'||s.membership_id::text||'|'||" +
-          "s.tenant_id::text||'|'||s.campus_id::text||'|'||s.role_ids[1]::text " +
-          'FROM iam.browser_session_registry s ' +
-          'JOIN iam.oidc_membership_binding b ON b.binding_id=s.binding_id ' +
-          "WHERE b.provider_issuer='https://s05-owner-e2e.test' " +
-          "AND b.provider_subject='s05-independent-teacher' " +
-          'AND s.revoked_at IS NULL ORDER BY s.issued_at DESC LIMIT 1;',
+      // The independently assigned fixture Teacher is first used for the
+      // signed 65-point source entry. Later, the isolated test onboards the
+      // same staff profile through a genuine Native invitation and login.
+
+      // Release only the historical OIDC fixture link after its signed score
+      // was recorded. The same staff profile can now accept Native onboarding.
+      const oldLink = await sql(
+        'DELETE FROM iam.person_link WHERE account_id=(SELECT account_id ' +
+          "FROM iam.account WHERE email='s05-teacher@example.test') RETURNING person_id::text;",
       );
-      const [accountId, membershipId, teacherTenantId, teacherCampusId, roleId] =
-        teacherFields.split('|');
-      if (
-        ![accountId, membershipId, teacherTenantId, teacherCampusId, roleId].every(
-          (id) => typeof id === 'string' && /^[0-9a-f-]{36}$/u.test(id),
-        )
-      )
-        throw Error('Independent Teacher signed session scope is not complete');
-      const issuedAt = Math.floor(Date.now() / 1000);
-      const teacherSession = await issueBrowserSession({
-        secret: signingKey,
-        identity: {
-          issuer: 'https://s05-owner-e2e.test',
-          subject: 's05-independent-teacher',
-          assurance: 'aal1',
-          issuedAt,
-          expiresAt: issuedAt + 1800,
-        },
-        membership: {
-          principalId: accountId!,
-          membershipId: membershipId!,
-          tenantId: teacherTenantId!,
-          campusId: teacherCampusId!,
-          roleIds: [roleId!],
-        },
+      expect(oldLink).toMatch(/^[0-9a-f-]{36}$/u);
+      const staffId = await sql(
+        "SELECT staff_id::text FROM hr.staff_profile WHERE staff_number='S05-TEACHER';",
+      );
+      expect(staffId).toMatch(/^[0-9a-f-]{36}$/u);
+      invitationOutbox.messages.length = 0;
+      const invitation = await request(owner, 'native/invitations', {
+        action: 'issue',
+        staffId,
+        role: 'teacher',
       });
-      if (!teacherSession.ok) throw Error(teacherSession.message);
-      expect(
-        await sql(
-          'SELECT iam.register_browser_session(' +
-            [
-              teacherSession.claims.sessionId,
-              accountId,
-              teacherTenantId,
-              membershipId,
-              teacherCampusId,
-              's05-http-independent-teacher',
-            ]
-              .map(quote)
-              .join(',') +
-            ',ARRAY[' +
-            quote(roleId) +
-            "::uuid],'aal1',clock_timestamp(),clock_timestamp()+interval '30 minutes');",
-        ),
-      ).toBe('t');
+      expect(invitation.status).toBe(200);
+      expect(invitation.data).toMatchObject({ ok: true, delivery: 'sent' });
+      const received = invitationOutbox.messages.find(
+        (message) => message.to === 's05-teacher-work@example.test',
+      );
+      const token = received?.text.match(/invite#token=([0-9a-f]{64})/u)?.[1];
+      expect(token).toMatch(/^[0-9a-f]{64}$/u);
+      if (!token) throw Error('Isolated Teacher invitation was not captured');
       const teacherBrowser = await persona();
-      await teacherBrowser.context().addCookies([
-        {
-          name: BROWSER_SESSION_COOKIE_NAME,
-          value: teacherSession.token,
-          url: base,
-          secure: true,
-          httpOnly: true,
-          sameSite: 'Lax',
-        },
-      ]);
+      await teacherBrowser.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.9' });
+      expect((await request(teacherBrowser, 'academics/exams')).status).toBe(401);
+      const enrollment = await request(teacherBrowser, 'native/invite-enrollment', { token });
+      expect(enrollment.status).toBe(200);
+      expect(enrollment.data).toMatchObject({
+        email: 's05-teacher-work@example.test',
+        existing: false,
+      });
+      const teacherPassword = crypto.randomUUID() + crypto.randomUUID();
+      const accepted = await request(teacherBrowser, 'native/invite-complete', {
+        token,
+        ['pass' + 'word']: teacherPassword,
+      });
+      expect(accepted.status, JSON.stringify(accepted.data)).toBe(201);
+      expect(
+        (
+          await request(teacherBrowser, 'native/invite-complete', {
+            token,
+            ['pass' + 'word']: teacherPassword,
+          })
+        ).status,
+      ).toBe(400);
+      const loggedInTeacher = await request(teacherBrowser, 'native/login', {
+        email: 's05-teacher-work@example.test',
+        ['pass' + 'word']: teacherPassword,
+      });
+      expect(loggedInTeacher.status, JSON.stringify(loggedInTeacher.data)).toBe(200);
+      expect(isRecord(loggedInTeacher.data) && loggedInTeacher.data.authenticated).toBe(true);
       const correctionSourcePath =
         basePath +
         '&view=correction-source&subjectId=' +
