@@ -187,6 +187,7 @@ beforeAll(async () => {
       ) ||
       s === 'SELECT * FROM iam.school_native_lookup($1::text)' ||
       s === 'SELECT iam.revoke_browser_session($1::uuid, $2::text) AS value' ||
+      s === 'SELECT iam.revoke_account_browser_sessions($1::uuid, $2::text) AS value' ||
       (s.startsWith('SELECT\n') &&
         s.includes('FROM iam.resolve_oidc_memberships($1::text, $2::text)')) ||
       s.startsWith('SELECT iam.school_native_admit_session(');
@@ -569,6 +570,22 @@ describe('Signed browser requests through production Worker guards and isolated 
       expect(isRecord(exams.data) && exams.data.canManage).toBe(true);
       expect((await request(page, 'academics/marks')).status).toBe(403);
 
+      // An independent browser for the same Native Owner must hold its own
+      // durable session. Revoking this device must not log out another device.
+      const second = await persona();
+      await second.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.2' });
+      const secondLogin = await request(second, 'native/login', {
+        email,
+        ['pass' + 'word']: phrase,
+      });
+      expect(secondLogin.status, JSON.stringify(secondLogin.data)).toBe(200);
+      const secondCookie = (await second.context().cookies(base)).find(
+        (value) => value.name === BROWSER_SESSION_COOKIE_NAME,
+      );
+      expect(secondCookie?.value).toBeTruthy();
+      expect(secondCookie?.value).not.toBe(cookie?.value);
+      expect((await request(second, 'academics/exams')).status).toBe(200);
+
       // A stolen copy of the pre-logout cookie must fail after the durable
       // session registry revokes it. Merely clearing a browser cookie would
       // not prevent another browser from replaying the same signed token.
@@ -577,6 +594,7 @@ describe('Signed browser requests through production Worker guards and isolated 
       const logout = await request(page, 'logout', { scope: 'current' });
       expect(logout.status).toBe(204);
       expect((await request(page, 'academics/exams')).status).toBe(401);
+      expect((await request(second, 'academics/exams')).status).toBe(200);
       expect(
         (await page.context().cookies(base)).find(
           (value) => value.name === BROWSER_SESSION_COOKIE_NAME,
@@ -594,6 +612,38 @@ describe('Signed browser requests through production Worker guards and isolated 
         },
       ]);
       expect((await request(page, 'academics/exams')).status).toBe(401);
+
+      // Now open a third browser before account-wide logout. Both remaining
+      // sessions must be revoked, including a replayed cookie held elsewhere.
+      const third = await persona();
+      await third.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.3' });
+      const thirdLogin = await request(third, 'native/login', {
+        email,
+        ['pass' + 'word']: phrase,
+      });
+      expect(thirdLogin.status, JSON.stringify(thirdLogin.data)).toBe(200);
+      const thirdCookie = (await third.context().cookies(base)).find(
+        (value) => value.name === BROWSER_SESSION_COOKIE_NAME,
+      )?.value;
+      expect(thirdCookie).toBeTruthy();
+      expect((await request(third, 'academics/exams')).status).toBe(200);
+
+      const logoutAll = await request(second, 'logout', { scope: 'all' });
+      expect(logoutAll.status).toBe(204);
+      expect((await request(second, 'academics/exams')).status).toBe(401);
+      expect((await request(third, 'academics/exams')).status).toBe(401);
+      if (!thirdCookie) throw Error('Third native browser cookie was absent');
+      await third.context().addCookies([
+        {
+          name: BROWSER_SESSION_COOKIE_NAME,
+          value: thirdCookie,
+          url: base,
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+      expect((await request(third, 'academics/exams')).status).toBe(401);
     },
   );
 
