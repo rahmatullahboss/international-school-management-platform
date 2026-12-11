@@ -13,6 +13,14 @@ if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 &&
   echo 'Full native Owner S05 E2E requires setup, native AUTH, isolated reviewed runner and Owner MFA QA' >&2
   exit 2
 fi
+if [[ "${SCHOOL_S05_OWNER_HTTP_QA:-0}" == 1 &&
+      ( "${1:-}" != setup ||
+        "${SCHOOL_NATIVE_AUTH:-0}" != 1 ||
+        "${SCHOOL_BASIC_V1_HTTP:-0}" != 1 ||
+        "${SCHOOL_REVIEWED_RELEASE_RUNNER_QA:-0}" != 1 ) ]]; then
+  echo 'Native Owner S05 HTTP QA requires isolated native AUTH, signed HTTP and reviewed S05 release' >&2
+  exit 2
+fi
 
 if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" != 1 ||
@@ -499,6 +507,13 @@ case "${1:-all}" in
                       fi
                     fi
                     echo 'S05-only reviewed release controller isolated 11/11 migration rehearsal PASS'
+                    if [[ "${SCHOOL_S05_OWNER_HTTP_QA:-0}" == 1 ]]; then
+                      # S05 schema exists only after the exact reviewed controller
+                      # finishes. Use the same disposable PostgreSQL socket and real
+                      # Worker/Chromium Native login route for owner publication QA.
+                      npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
+                      echo 'S05 original Native Owner signed Worker HTTP publication QA PASS'
+                    fi
                     # S06 must be separately authorized, even in disposable QA.
                     if [[ "${SCHOOL_REVIEWED_RELEASE_S06_QA:-0}" == 1 ]]; then
                       SCHOOL_S06_RELEASE_DB_WRITE=AUTHORIZED \

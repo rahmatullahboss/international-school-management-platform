@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer';
 import type * as DatabaseModule from '@school/database';
 import { execFileSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { Client, type QueryArrayResult } from 'pg';
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -528,6 +528,329 @@ async function good<T = Receipt>(
   return r.data as T;
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it.skipIf(process.env.SCHOOL_S05_OWNER_HTTP_QA !== '1')(
+    'publishes genuine original Native Owner AAL1 component results through signed Worker HTTP',
+    async () => {
+      // Source-pinned golden E2E provides the independent AAL2 Exam Publisher,
+      // Teacher and canonical school/score fixtures. Stop immediately after
+      // Teacher saves 65, before Owner review/finalize: those must pass through
+      // the actual Worker HTTP handler using a genuine native password login.
+      // All writes remain confined to the disconnected disposable PG fixture.
+      const ownerPassword = crypto.randomUUID() + crypto.randomUUID();
+      const seedFile = readFileSync(
+        join(process.cwd(), 'tests/integration/verify-s05-original-native-owner-full-e2e.sql'),
+        'utf8',
+      );
+      const ownerHashStatement =
+        "pw text := 'scrypt:32768:8:3:'||repeat('e',32)||':'||repeat('f',64);";
+      const marker = "  res:=platform.basic_exam_component_marks(teacher,'release-plan',";
+      if (
+        !seedFile.startsWith('\\set ON_ERROR_STOP on') ||
+        seedFile.split(ownerHashStatement).length !== 2 ||
+        seedFile.split(marker).length !== 2
+      )
+        throw Error('S05 golden SQL E2E source is not the reviewed preparation fixture');
+      const hash = await hashSchoolPassword(ownerPassword);
+      const staged = seedFile
+        .replace(/^\\set ON_ERROR_STOP on\s*/u, '')
+        .replace(ownerHashStatement, 'pw text := ' + quote(hash) + ';')
+        .split(marker)[0];
+      if (!staged?.includes('s05-full-teacher-score-001'))
+        throw Error('Independent signed Teacher score was not staged');
+      await sql(staged + '\nEND $e2e$;\nRESET ROLE;\nCOMMIT;');
+
+      const owner = await persona();
+      await owner.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.8' });
+      const examListUnauthenticated = await request(owner, 'academics/exams');
+      expect(examListUnauthenticated.status).toBe(401);
+      const loggedIn = await request(owner, 'native/login', {
+        email: 's05-owner-full-e2e@example.test',
+        ['pass' + 'word']: ownerPassword,
+      });
+      expect(loggedIn.status, JSON.stringify(loggedIn.data)).toBe(200);
+      const examList = await good<{ exams: Array<{ id: string; title: string; state: string }> }>(
+        owner,
+        'academics/exams',
+      );
+      const examId = required(
+        examList.exams.find((row) => row.title === 'S05 Native Owner AAL1 Full Result E2E'),
+      ).id;
+      const examDetail = await good<ExamDetail & { subjects: Array<{ id: string }> }>(
+        owner,
+        'academics/exams?view=detail&examId=' + examId,
+      );
+      const studentId = required(examDetail.candidates[0]).studentId;
+      const subjectId = required(examDetail.subjects[0]).id;
+      expect((await request(owner, 'academics/marks')).status).toBe(403);
+      const basePath = 'academics/component-marks?examId=' + examId;
+      const mode = await good<{
+        mode: string;
+        canApprove: boolean;
+        prepared: boolean;
+      }>(owner, basePath);
+      expect(mode.mode).toBe('component');
+      expect(mode.canApprove).toBe(true);
+      expect(mode.prepared).toBe(true);
+
+      const plan = await good<{ evidenceHash: string; snapshotPublished: boolean }>(
+        owner,
+        basePath + '&view=release-plan',
+      );
+      expect(plan.snapshotPublished).toBe(false);
+      expect(plan.evidenceHash).toMatch(/^[0-9a-f]{64}$/u);
+      const finalize = {
+        action: 'finalize',
+        examId,
+        evidenceHash: plan.evidenceHash,
+      };
+      const published = await good<{ snapshotPublished: boolean; replayed: boolean }>(
+        owner,
+        'academics/component-marks',
+        finalize,
+        's05-http-owner-finalize-001',
+      );
+      expect(published.snapshotPublished).toBe(true);
+      expect(
+        (
+          await good<{ replayed: boolean }>(
+            owner,
+            'academics/component-marks',
+            finalize,
+            's05-http-owner-finalize-001',
+          )
+        ).replayed,
+      ).toBe(true);
+      const report = await good<{
+        revision: number;
+        gpa: { status: string; gpa: number };
+        subjects: Array<{ components: Array<{ code: string; score: number }> }>;
+      }>(owner, basePath + '&view=published-result&studentId=' + studentId);
+      expect(report.revision).toBe(0);
+      expect(report.gpa).toMatchObject({ status: 'calculated', gpa: 4 });
+      expect(report.subjects.flatMap((s) => s.components)).toContainEqual(
+        expect.objectContaining({ code: 'WRITTEN', score: 65 }),
+      );
+
+      // The published fixture has a separate signed Teacher AAL1 identity,
+      // membership and restricted database session. Give the Teacher a new
+      // signed browser cookie and registered session, so correction requests
+      // also traverse the same actual Worker/Chromium HTTP API as the Owner.
+      const teacherFields = await sql(
+        "SELECT s.account_id::text||'|'||s.membership_id::text||'|'||" +
+          "s.tenant_id::text||'|'||s.campus_id::text||'|'||s.role_ids[1]::text " +
+          'FROM iam.browser_session_registry s ' +
+          'JOIN iam.oidc_membership_binding b ON b.binding_id=s.binding_id ' +
+          "WHERE b.provider_issuer='https://s05-owner-e2e.test' " +
+          "AND b.provider_subject='s05-independent-teacher' " +
+          'AND s.revoked_at IS NULL ORDER BY s.issued_at DESC LIMIT 1;',
+      );
+      const [accountId, membershipId, teacherTenantId, teacherCampusId, roleId] =
+        teacherFields.split('|');
+      if (
+        ![accountId, membershipId, teacherTenantId, teacherCampusId, roleId].every(
+          (id) => typeof id === 'string' && /^[0-9a-f-]{36}$/u.test(id),
+        )
+      )
+        throw Error('Independent Teacher signed session scope is not complete');
+      const issuedAt = Math.floor(Date.now() / 1000);
+      const teacherSession = await issueBrowserSession({
+        secret: signingKey,
+        identity: {
+          issuer: 'https://s05-owner-e2e.test',
+          subject: 's05-independent-teacher',
+          assurance: 'aal1',
+          issuedAt,
+          expiresAt: issuedAt + 1800,
+        },
+        membership: {
+          principalId: accountId!,
+          membershipId: membershipId!,
+          tenantId: teacherTenantId!,
+          campusId: teacherCampusId!,
+          roleIds: [roleId!],
+        },
+      });
+      if (!teacherSession.ok) throw Error(teacherSession.message);
+      expect(
+        await sql(
+          'SELECT iam.register_browser_session(' +
+            [
+              teacherSession.claims.sessionId,
+              accountId,
+              teacherTenantId,
+              membershipId,
+              teacherCampusId,
+              's05-http-independent-teacher',
+            ]
+              .map(quote)
+              .join(',') +
+            ',ARRAY[' +
+            quote(roleId) +
+            "::uuid],'aal1',clock_timestamp(),clock_timestamp()+interval '30 minutes');",
+        ),
+      ).toBe('t');
+      const teacherBrowser = await persona();
+      await teacherBrowser.context().addCookies([
+        {
+          name: BROWSER_SESSION_COOKIE_NAME,
+          value: teacherSession.token,
+          url: base,
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+      const correctionSourcePath =
+        basePath +
+        '&view=correction-source&subjectId=' +
+        subjectId +
+        '&studentId=' +
+        studentId +
+        '&code=WRITTEN';
+      expect((await request(teacherBrowser, basePath + '&view=release-plan')).status).toBe(403);
+      let source = await good<{
+        score: number;
+        expectedVersion: number;
+        sourceRevision: number;
+        expectedSourceHash: string;
+      }>(teacherBrowser, correctionSourcePath);
+      expect(source).toMatchObject({ ok: true, score: 65 });
+      const requestFirst = await good<{ requestId: string; status: string }>(
+        teacherBrowser,
+        'academics/component-marks',
+        {
+          action: 'correct-request',
+          examId,
+          subjectId,
+          studentId,
+          code: 'WRITTEN',
+          state: 'scored',
+          score: 66,
+          reason: 'Independent Teacher correction to 66',
+          expectedVersion: source.expectedVersion,
+          releaseHash: plan.evidenceHash,
+        },
+        's05-http-independent-request-001',
+      );
+      expect(requestFirst).toMatchObject({ ok: true, status: 'pending' });
+      expect(
+        (
+          await request(
+            teacherBrowser,
+            'academics/component-marks',
+            {
+              action: 'correct-decide',
+              examId,
+              requestId: requestFirst.requestId,
+              decision: 'approved',
+              note: 'Teacher cannot self-approve corrections',
+              expectedReleaseHash: plan.evidenceHash,
+            },
+            's05-http-teacher-self-approval-denied',
+          )
+        ).status,
+      ).toBe(403);
+      const review = await good<{ totalCount: number }>(owner, basePath + '&view=corrections');
+      expect(review.totalCount).toBe(1);
+      const decisionFirst = {
+        action: 'correct-decide',
+        examId,
+        requestId: requestFirst.requestId,
+        decision: 'approved',
+        note: 'Owner independently verified first correction',
+        expectedReleaseHash: plan.evidenceHash,
+      };
+      const approvedFirst = await good<{ revision: number; revisionHash: string }>(
+        owner,
+        'academics/component-marks',
+        decisionFirst,
+        's05-http-owner-approve-001',
+      );
+      expect(approvedFirst.revision).toBe(1);
+      expect(approvedFirst.revisionHash).toMatch(/^[0-9a-f]{64}$/u);
+      expect(
+        (
+          await good<{ replayed: boolean }>(
+            owner,
+            'academics/component-marks',
+            decisionFirst,
+            's05-http-owner-approve-001',
+          )
+        ).replayed,
+      ).toBe(true);
+
+      source = await good<{
+        score: number;
+        expectedVersion: number;
+        sourceRevision: number;
+        expectedSourceHash: string;
+      }>(teacherBrowser, correctionSourcePath);
+      expect(source).toMatchObject({
+        ok: true,
+        score: 66,
+        sourceRevision: 1,
+        expectedSourceHash: approvedFirst.revisionHash,
+      });
+      const requestSecond = await good<{ requestId: string; status: string }>(
+        teacherBrowser,
+        'academics/component-marks',
+        {
+          action: 'correct-request',
+          examId,
+          subjectId,
+          studentId,
+          code: 'WRITTEN',
+          state: 'scored',
+          score: 67,
+          reason: 'Second independent Teacher correction to 67',
+          expectedVersion: source.expectedVersion,
+          expectedSourceHash: approvedFirst.revisionHash,
+          releaseHash: plan.evidenceHash,
+        },
+        's05-http-independent-request-002',
+      );
+      expect(requestSecond).toMatchObject({ ok: true, status: 'pending' });
+      const approvedSecond = await good<{ revision: number }>(
+        owner,
+        'academics/component-marks',
+        {
+          action: 'correct-decide',
+          examId,
+          requestId: requestSecond.requestId,
+          decision: 'approved',
+          note: 'Owner independently verified repeat correction',
+          expectedReleaseHash: plan.evidenceHash,
+        },
+        's05-http-owner-approve-002',
+      );
+      expect(approvedSecond.revision).toBe(2);
+      const revised = await good<{
+        revision: number;
+        gpa: { gpa: number };
+        subjects: Array<{ components: Array<{ code: string; score: number }> }>;
+      }>(owner, basePath + '&view=published-result&studentId=' + studentId);
+      expect(revised.revision).toBe(2);
+      expect(revised.gpa.gpa).toBe(4);
+      expect(revised.subjects.flatMap((s) => s.components)).toContainEqual(
+        expect.objectContaining({ code: 'WRITTEN', score: 67 }),
+      );
+      expect(
+        await sql(
+          'SELECT count(*)::text FROM gradebook.grade_calculation_snapshot WHERE student_profile_id=' +
+            quote(studentId) +
+            ';',
+        ),
+      ).toBe('3');
+      expect(
+        await sql(
+          'SELECT count(*)::text FROM academics.basic_exam_component_correction_decision WHERE exam_id=' +
+            quote(examId) +
+            " AND decision='approved';",
+        ),
+      ).toBe('2');
+    },
+  );
+
   it.skipIf(process.env.SCHOOL_NATIVE_AUTH !== '1')(
     'uses the real Native Owner login cookie to enforce scoped AAL1 API permissions',
     async () => {
