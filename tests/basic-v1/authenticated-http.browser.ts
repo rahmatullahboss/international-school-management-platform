@@ -1665,7 +1665,7 @@ describe('Signed browser requests through production Worker guards and isolated 
         financePage,
         'finance/cash-counter',
       );
-      const paid = await good<{ balanceMinor: string }>(
+      const paid = await good<{ balanceMinor: string; paymentId: string }>(
         financePage,
         'finance/cash-counter',
         {
@@ -1677,6 +1677,84 @@ describe('Signed browser requests through production Worker guards and isolated 
         's07-http-term-cash-009',
       );
       expect(paid.balanceMinor).toBe('14500');
+
+      // S07-05 must reuse the canonical independent approval and settled
+      // payment-reversal journal, never delete or rewrite term invoice source.
+      const refund = await good<{ refundId: string }>(
+        financePage,
+        'finance/cash-counter',
+        {
+          action: 'reverse-request',
+          paymentId: paid.paymentId,
+          reason: 'Synthetic Termly receipt reversal check',
+        },
+        's07-term-refund-request-009',
+      );
+      expect(
+        (
+          await request(
+            financePage,
+            'finance/cash-counter',
+            {
+              action: 'reverse-approve',
+              refundId: refund.refundId,
+            },
+            's07-term-self-approval-denied-009',
+          )
+        ).status,
+      ).toBe(403);
+      await good(
+        adminPage,
+        'finance/cash-counter',
+        { action: 'reverse-approve', refundId: refund.refundId },
+        's07-term-refund-approve-009',
+      );
+      const reversed = await good<{ balanceMinor: string; status: string }>(
+        financePage,
+        'finance/cash-counter',
+        { action: 'reverse-settle', refundId: refund.refundId, confirmedCashReturn: true },
+        's07-term-refund-settle-009',
+      );
+      expect(reversed).toMatchObject({ status: 'settled', balanceMinor: '17500' });
+      expect(
+        await sql(
+          "SELECT p.status||'|'||i.balance_minor::text FROM billing.payment_record p" +
+            ' JOIN billing.payment_allocation a USING(tenant_id,legal_entity_id,payment_id)' +
+            ' JOIN billing.invoice i USING(tenant_id,legal_entity_id,invoice_id)' +
+            ' WHERE p.tenant_id=' +
+            quote(tenant) +
+            ' AND p.payment_id=' +
+            quote(paid.paymentId) +
+            ';',
+        ),
+      ).toBe('reversed|17500');
+      expect(
+        await sql(
+          'SELECT count(*) FROM billing.payment_allocation a' +
+            ' JOIN billing.refund r USING(tenant_id,legal_entity_id,payment_id)' +
+            ' JOIN ledger.journal_entry allocation_reversal' +
+            ' ON allocation_reversal.tenant_id=a.tenant_id' +
+            ' AND allocation_reversal.legal_entity_id=a.legal_entity_id' +
+            ' AND allocation_reversal.journal_entry_id=a.reversal_journal_entry_id' +
+            ' JOIN ledger.journal_entry payment_reversal' +
+            ' ON payment_reversal.tenant_id=r.tenant_id' +
+            ' AND payment_reversal.legal_entity_id=r.legal_entity_id' +
+            ' AND payment_reversal.journal_entry_id=r.journal_entry_id' +
+            ' JOIN billing.invoice_line l' +
+            ' ON l.tenant_id=a.tenant_id AND l.legal_entity_id=a.legal_entity_id' +
+            ' AND l.invoice_id=a.invoice_id' +
+            ' WHERE a.tenant_id=' +
+            quote(tenant) +
+            ' AND a.payment_id=' +
+            quote(paid.paymentId) +
+            " AND a.reversed_at IS NOT NULL AND r.status='settled'" +
+            ' AND allocation_reversal.journal_entry_id<>payment_reversal.journal_entry_id' +
+            ' AND l.basic_service_period=' +
+            quote('term:' + term.id) +
+            ';',
+        ),
+      ).toBe('1');
+
       const counts = await sql(
         'SELECT (SELECT count(*) FROM billing.invoice WHERE tenant_id=' +
           quote(tenant) +
