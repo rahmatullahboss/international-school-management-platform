@@ -15,6 +15,8 @@ interface FeeData {
   date: string;
   openingCutover: string | null;
   recurringAllowed?: boolean;
+  termlyEnabled?: boolean;
+  terms?: { id: string; sectionId: string; name: string; startsOn: string; endsOn: string }[];
   students: (BasicOption & { sectionId: string; roll: number | null })[];
   sections: BasicOption[];
   items: (BasicOption & { code: string; amountMinor: string })[];
@@ -79,16 +81,30 @@ export function BasicFeeDemands({
   const [pending, setPending] = useState(false);
   const [openingSchedule, setOpeningSchedule] = useState('');
   const [generateSchedule, setGenerateSchedule] = useState('');
+  const [scheduleSection, setScheduleSection] = useState('');
+  const [scheduleFrequency, setScheduleFrequency] = useState('monthly');
   const inFlight = useRef(false);
   const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
   const canConfigure = capabilities.includes('billing.fee.write');
   const canGenerate = capabilities.includes('billing.invoice.write');
   const canPost = capabilities.includes('billing.invoice.post') && assurance === 'aal2';
   const recurringAllowed = data?.recurringAllowed === true;
+  const termlyAllowed = recurringAllowed && data?.termlyEnabled === true;
+  const terms = data?.terms ?? [];
   const selectedGenerate = data?.schedules.find((schedule) => schedule.id === generateSchedule);
+  const publishedGenerateTerm = terms.find(
+    (term) =>
+      term.sectionId === selectedGenerate?.sectionId &&
+      term.startsOn === selectedGenerate.startsOn &&
+      (selectedGenerate.endsOn === null || term.endsOn <= selectedGenerate.endsOn),
+  );
+  const writable = (schedule: NonNullable<typeof selectedGenerate>) =>
+    feeCadenceLiveWritable(schedule.frequency, recurringAllowed, termlyAllowed) &&
+    (schedule.frequency !== 'termly' ||
+      (publishedGenerateTerm !== undefined && schedule.id === selectedGenerate?.id));
   const generatingRecurring =
     selectedGenerate !== undefined &&
-    ['weekly', 'quarterly', 'annually'].includes(selectedGenerate.frequency);
+    ['weekly', 'quarterly', 'annually', 'termly'].includes(selectedGenerate.frequency);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -105,7 +121,21 @@ export function BasicFeeDemands({
           !Array.isArray(value.schedules) ||
           !Array.isArray(value.drafts) ||
           !Array.isArray(value.students) ||
-          (value.recurringAllowed !== undefined && typeof value.recurringAllowed !== 'boolean')
+          (value.recurringAllowed !== undefined && typeof value.recurringAllowed !== 'boolean') ||
+          (value.termlyEnabled !== undefined && typeof value.termlyEnabled !== 'boolean') ||
+          (value.terms !== undefined &&
+            (!Array.isArray(value.terms) ||
+              !value.terms.every(
+                (term) =>
+                  typeof term.id === 'string' &&
+                  typeof term.sectionId === 'string' &&
+                  typeof term.name === 'string' &&
+                  typeof term.startsOn === 'string' &&
+                  /^\d{4}-\d{2}-\d{2}$/.test(term.startsOn) &&
+                  typeof term.endsOn === 'string' &&
+                  /^\d{4}-\d{2}-\d{2}$/.test(term.endsOn) &&
+                  term.endsOn >= term.startsOn,
+              )))
         )
           throw new Error();
         if (!controller.signal.aborted) setData(value);
@@ -192,21 +222,30 @@ export function BasicFeeDemands({
         incomeAccountId: value('incomeAccountId'),
       };
     } else if (action === 'fee-schedule') {
+      const frequency = value('frequency');
+      const term =
+        frequency === 'termly' && termlyAllowed
+          ? terms.find((row) => row.id === value('termId') && row.sectionId === value('sectionId'))
+          : undefined;
+      if (frequency === 'termly' && !term) {
+        setMessage('এই শ্রেণির প্রকাশিত টার্ম ও অনুমোদিত সময়সূচি নির্বাচন করুন।');
+        return;
+      }
       payload = {
         feeItemId: value('feeItemId'),
         sectionId: value('sectionId'),
-        frequency: value('frequency'),
-        startsOn: value('startsOn'),
-        endsOn: value('endsOn') || null,
+        frequency,
+        startsOn: term?.startsOn ?? value('startsOn'),
+        endsOn: term?.endsOn ?? (value('endsOn') || null),
         dueDays: Number(value('dueDays')),
       };
     } else if (action === 'fee-generate') {
       const selected = data.schedules.find((schedule) => schedule.id === value('scheduleId'));
-      if (!selected || !feeCadenceLiveWritable(selected.frequency, recurringAllowed)) {
+      if (!selected || !writable(selected)) {
         setMessage('এই ফি সময়সূচিতে এখনো লাইভ দাবি তৈরির অনুমোদন নেই।');
         return;
       }
-      payload = ['weekly', 'quarterly', 'annually'].includes(selected.frequency)
+      payload = ['weekly', 'quarterly', 'annually', 'termly'].includes(selected.frequency)
         ? { scheduleId: selected.id, occurrenceOn: value('occurrenceOn') }
         : { scheduleId: selected.id, month: value('month') };
     } else if (action === 'fee-opening') {
@@ -312,7 +351,12 @@ export function BasicFeeDemands({
             <form onSubmit={(e) => submit(e, 'fee-schedule')}>
               <label>
                 শ্রেণি / শাখা
-                <select name="sectionId" required>
+                <select
+                  name="sectionId"
+                  required
+                  value={scheduleSection}
+                  onChange={(event) => setScheduleSection(event.target.value)}
+                >
                   <option value="">নির্বাচন করুন</option>
                   {data.sections.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -334,7 +378,11 @@ export function BasicFeeDemands({
               </label>
               <label>
                 ধরন
-                <select name="frequency">
+                <select
+                  name="frequency"
+                  value={scheduleFrequency}
+                  onChange={(event) => setScheduleFrequency(event.target.value)}
+                >
                   <option value="monthly">মাসিক</option>
                   <option value="one-time">এককালীন</option>
                   <option value="weekly" disabled={!recurringAllowed}>
@@ -346,16 +394,43 @@ export function BasicFeeDemands({
                   <option value="annually" disabled={!recurringAllowed}>
                     বার্ষিক
                   </option>
+                  <option
+                    value="termly"
+                    disabled={
+                      !termlyAllowed || !terms.some((term) => term.sectionId === scheduleSection)
+                    }
+                  >
+                    টার্মভিত্তিক (প্রকাশিত শিক্ষাবর্ষ)
+                  </option>
                 </select>
               </label>
-              <label>
-                শুরুর তারিখ
-                <input name="startsOn" type="date" defaultValue={data.date} required />
-              </label>
-              <label>
-                শেষ তারিখ (ঐচ্ছিক)
-                <input name="endsOn" type="date" />
-              </label>
+              {scheduleFrequency === 'termly' ? (
+                <label>
+                  প্রকাশিত একাডেমিক টার্ম
+                  <select name="termId" required key={scheduleSection}>
+                    <option value="">টার্ম নির্বাচন করুন</option>
+                    {terms
+                      .filter((term) => term.sectionId === scheduleSection)
+                      .map((term) => (
+                        <option key={term.id} value={term.id}>
+                          {term.name} · {term.startsOn} — {term.endsOn}
+                        </option>
+                      ))}
+                  </select>
+                  <small>তারিখগুলো অনুমোদিত একাডেমিক ক্যালেন্ডার থেকে নেওয়া হবে।</small>
+                </label>
+              ) : (
+                <>
+                  <label>
+                    শুরুর তারিখ
+                    <input name="startsOn" type="date" defaultValue={data.date} required />
+                  </label>
+                  <label>
+                    শেষ তারিখ (ঐচ্ছিক)
+                    <input name="endsOn" type="date" />
+                  </label>
+                </>
+              )}
               <label>
                 মাসের শুরু থেকে পরিশোধের সময় (দিন)
                 <input name="dueDays" type="number" min={0} max={365} defaultValue={10} required />
@@ -380,11 +455,27 @@ export function BasicFeeDemands({
                 <option
                   key={s.id}
                   value={s.id}
-                  disabled={!feeCadenceLiveWritable(s.frequency, recurringAllowed)}
+                  disabled={
+                    !feeCadenceLiveWritable(s.frequency, recurringAllowed, termlyAllowed) ||
+                    (s.frequency === 'termly' &&
+                      !terms.some(
+                        (term) =>
+                          term.sectionId === s.sectionId &&
+                          term.startsOn === s.startsOn &&
+                          (s.endsOn === null || term.endsOn <= s.endsOn),
+                      ))
+                  }
                 >
                   {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)} ·{' '}
                   {money(s.amountMinor)}
-                  {!feeCadenceLiveWritable(s.frequency, recurringAllowed)
+                  {!feeCadenceLiveWritable(s.frequency, recurringAllowed, termlyAllowed) ||
+                  (s.frequency === 'termly' &&
+                    !terms.some(
+                      (term) =>
+                        term.sectionId === s.sectionId &&
+                        term.startsOn === s.startsOn &&
+                        (s.endsOn === null || term.endsOn <= s.endsOn),
+                    ))
                     ? ' · লাইভ বিলিং বন্ধ'
                     : ''}
                 </option>
@@ -398,7 +489,12 @@ export function BasicFeeDemands({
                 type="date"
                 name="occurrenceOn"
                 key={generateSchedule}
-                defaultValue={selectedGenerate?.startsOn}
+                defaultValue={
+                  selectedGenerate?.frequency === 'termly'
+                    ? publishedGenerateTerm?.startsOn
+                    : selectedGenerate?.startsOn
+                }
+                readOnly={selectedGenerate?.frequency === 'termly'}
                 min={selectedGenerate?.startsOn}
                 max={data.date}
                 required

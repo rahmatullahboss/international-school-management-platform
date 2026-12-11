@@ -25,12 +25,19 @@ export function feeCadenceLabel(frequency: string): string {
  * Server-issued signed tenant admission only. Missing/false always preserves
  * the existing monthly/one-time live behaviour. UI state grants no DB rights.
  */
-export function feeCadenceLiveWritable(frequency: string, recurringAllowed = false): boolean {
+export function feeCadenceLiveWritable(
+  frequency: string,
+  recurringAllowed = false,
+  termlyAllowed = false,
+): boolean {
   return (
     frequency === 'monthly' ||
     frequency === 'one-time' ||
     (recurringAllowed === true &&
-      (frequency === 'weekly' || frequency === 'quarterly' || frequency === 'annually'))
+      (frequency === 'weekly' ||
+        frequency === 'quarterly' ||
+        frequency === 'annually' ||
+        (frequency === 'termly' && termlyAllowed === true)))
   );
 }
 
