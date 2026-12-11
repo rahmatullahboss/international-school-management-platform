@@ -95,11 +95,11 @@ describe('Basic fee demands HTTP boundary', () => {
       endsOn: null,
       dueDays: 5,
     };
-    for (const frequency of ['weekly', 'quarterly', 'annually']) {
+    for (const frequency of ['weekly', 'quarterly', 'annually', 'termly']) {
       expect(parseFeeDemandMutation({ ...baseSchedule, frequency }, candidate)).toBeDefined();
       expect(parseFeeDemandMutation({ ...baseSchedule, frequency })).toBeUndefined();
     }
-    for (const frequency of ['termly', 'daily', 'yearly']) {
+    for (const frequency of ['daily', 'yearly']) {
       expect(parseFeeDemandMutation({ ...baseSchedule, frequency }, candidate)).toBeUndefined();
     }
     const occurrence = { action: 'fee-generate', scheduleId: id, occurrenceOn: '2028-02-29' };

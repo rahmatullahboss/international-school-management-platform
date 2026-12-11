@@ -22,6 +22,15 @@ if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_TERMLY_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" != 1 ||
+        "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" != 1 ||
+        "${SCHOOL_BASIC_V1_RECOVERY:-0}" != 1 ||
+        "${1:-}" != setup ) ]]; then
+  echo 'S07-05 Termly QA requires isolated S07-04 HTTP, S07-03 release lock and double cold recovery' >&2
+  exit 2
+fi
+
 if [[ "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_TENANT_RELEASE_QA:-0}" != 1 ||
         "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" != 1 ||
@@ -299,6 +308,13 @@ case "${1:-all}" in
                         psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-http-release-status-candidate.sql
                         psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-http-release-postflight.sql
                         echo 'S07-04 source-pinned signed release-status QA installed on isolated PostgreSQL; no live rollout'
+                        if [[ "${SCHOOL_S07_TERMLY_QA:-0}" == 1 ]]; then
+                          python3 tests/integration/verify-s07-termly-source.py
+                          psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-authoritative-termly-candidate.sql
+                          psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-positive.sql
+                          psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-restore-postflight.sql
+                          echo 'S07-05 signed academic-term invoice, source immutability and finance parity PASS'
+                        fi
                       fi
                     fi
                   fi

@@ -608,11 +608,11 @@ describe('Signed browser requests through production Worker guards and isolated 
         expect(
           (await request(financePage, 'finance/fee-demands', body)).status,
           'Unadmitted signed finance ' + frequency,
-        ).toBe(frequency === 'termly' ? 400 : 409);
+        ).toBe(409);
         expect(
           (await request(adminPage, 'finance/fee-demands', body)).status,
           'Unadmitted signed admin ' + frequency,
-        ).toBe(frequency === 'termly' ? 400 : 403);
+        ).toBe(403);
       }
       const generate = {
         action: 'fee-generate',
@@ -1479,6 +1479,203 @@ describe('Signed browser requests through production Worker guards and isolated 
             required(previouslyAccepted).key,
           )
         ).status,
+      ).toBe(409);
+      expect(
+        await sql(
+          'SELECT (SELECT count(*) FROM billing.invoice WHERE tenant_id=' +
+            quote(tenant) +
+            ")::text||'|'||(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id=" +
+            quote(tenant) +
+            ')::text;',
+        ),
+      ).toBe(counts);
+    },
+  );
+
+  it.skipIf(process.env.SCHOOL_S07_TERMLY_QA !== '1')(
+    'issues exact published academic term through signed HTTP and blocks replay after release denial',
+    async () => {
+      expect(
+        await sql(
+          "SELECT count(*) FROM platform.schema_migration WHERE migration_id='202612110001_S07-05_authoritative_academic_term';",
+        ),
+      ).toBe('1');
+      // The signed browser fixture has its own tenant, campus and section.
+      // Publish its own synthetic term/calendar rather than borrowing the
+      // unrelated S07-05 database-only QA tenant.
+      await sql(
+        'UPDATE academics.academic_term t SET starts_on=' +
+          "(clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date " +
+          'FROM academics.class_section s WHERE s.tenant_id=' +
+          quote(tenant) +
+          ' AND s.section_id=' +
+          quote(section) +
+          ' AND t.tenant_id=s.tenant_id AND t.term_id=s.term_id;',
+      );
+      await sql(
+        'INSERT INTO academics.instructional_calendar' +
+          '(tenant_id,academic_year_id,campus_id,timezone,publication_state)' +
+          ' SELECT s.tenant_id,s.academic_year_id,s.campus_id,' +
+          "'Asia/Dhaka','published' FROM academics.class_section s WHERE s.tenant_id=" +
+          quote(tenant) +
+          ' AND s.section_id=' +
+          quote(section) +
+          ' ON CONFLICT (tenant_id,academic_year_id,campus_id) DO NOTHING;',
+      );
+      const financePage = await persona(finance);
+      const adminPage = await persona(admin);
+      const before = await good<{
+        date: string;
+        recurringAllowed: boolean;
+        termlyEnabled: boolean;
+        terms: { id: string; sectionId: string; name: string; startsOn: string; endsOn: string }[];
+        accounts: { id: string }[];
+        sections: { id: string }[];
+        students: { id: string; sectionId: string }[];
+      }>(financePage, 'finance/fee-demands');
+      expect(before.recurringAllowed).toBe(false);
+      expect(before.termlyEnabled).toBe(true);
+      const term = required(before.terms.find((entry) => entry.sectionId === section));
+      expect(before.sections.map((row) => row.id)).toContain(term.sectionId);
+      const studentId = required(
+        before.students.find((entry) => entry.sectionId === term.sectionId),
+      ).id;
+      const malformedTerm = {
+        action: 'fee-schedule',
+        feeItemId: '97000000-0000-4000-8000-000000000001',
+        sectionId: term.sectionId,
+        frequency: 'termly',
+        startsOn: term.startsOn,
+        endsOn: term.endsOn,
+        dueDays: 4,
+      };
+      expect((await request(financePage, 'finance/fee-demands', malformedTerm)).status).toBe(409);
+      await sql(
+        'INSERT INTO platform.s07_tenant_release_event' +
+          '(tenant_id,event_token,decision,proposal_sha256,operator_key,reviewer_key,reason) VALUES(' +
+          [
+            tenant,
+            's07-http-termly-allow-009',
+            'allow',
+            '310495a90c8b5a9689539e222801e3a301e96af07de8428003fb6574c4114157',
+            'synthetic-termly-operator',
+            'synthetic-termly-reviewer',
+            'Isolated signed Termly browser acceptance, not Production approval',
+          ]
+            .map(quote)
+            .join(',') +
+          ');',
+      );
+      const released = await good<{ recurringAllowed: boolean; termlyEnabled: boolean }>(
+        financePage,
+        'finance/fee-demands',
+      );
+      expect(released.recurringAllowed).toBe(true);
+      expect(released.termlyEnabled).toBe(true);
+      const item = await good(
+        financePage,
+        'finance/fee-demands',
+        {
+          action: 'fee-item',
+          code: 'S07-HTTP-TERM',
+          name: 'Synthetic published academic term fees',
+          amountMinor: '17500',
+          incomeAccountId: required(before.accounts[0]).id,
+        },
+        's07-http-term-item-009',
+      );
+      const incorrectStart = await request(
+        financePage,
+        'finance/fee-demands',
+        {
+          ...malformedTerm,
+          feeItemId: item.id,
+          startsOn: before.date === term.startsOn ? '2026-12-10' : before.date,
+        },
+        's07-http-term-wrong-date-009',
+      );
+      expect(incorrectStart.status).toBe(409);
+      const schedule = await good(
+        financePage,
+        'finance/fee-demands',
+        {
+          ...malformedTerm,
+          feeItemId: item.id,
+        },
+        's07-http-term-schedule-009',
+      );
+      const payload = {
+        action: 'fee-generate',
+        scheduleId: schedule.id,
+        studentId,
+        occurrenceOn: term.startsOn,
+      };
+      const invoice = await good<{ created: number; invoiceIds: string[] }>(
+        financePage,
+        'finance/fee-demands',
+        payload,
+        's07-http-term-generate-009',
+      );
+      expect(invoice.created).toBe(1);
+      const invoiceId = required(invoice.invoiceIds[0]);
+      const replay = await good<{ replayed: boolean }>(
+        financePage,
+        'finance/fee-demands',
+        payload,
+        's07-http-term-generate-009',
+      );
+      expect(replay.replayed).toBe(true);
+      await good(
+        adminPage,
+        'finance/fee-demands',
+        {
+          action: 'fee-post',
+          invoiceId,
+        },
+        's07-http-term-post-009',
+      );
+      const cash = await good<{ cashierSession: { id: string } }>(
+        financePage,
+        'finance/cash-counter',
+      );
+      const paid = await good<{ balanceMinor: string }>(
+        financePage,
+        'finance/cash-counter',
+        {
+          action: 'collect',
+          invoiceId,
+          cashierSessionId: cash.cashierSession.id,
+          amountMinor: '3000',
+        },
+        's07-http-term-cash-009',
+      );
+      expect(paid.balanceMinor).toBe('14500');
+      const counts = await sql(
+        'SELECT (SELECT count(*) FROM billing.invoice WHERE tenant_id=' +
+          quote(tenant) +
+          ")::text||'|'||(SELECT count(*) FROM ledger.journal_entry WHERE tenant_id=" +
+          quote(tenant) +
+          ')::text;',
+      );
+      await sql(
+        'INSERT INTO platform.s07_tenant_release_event' +
+          '(tenant_id,event_token,decision,proposal_sha256,operator_key,reviewer_key,reason) VALUES(' +
+          [
+            tenant,
+            's07-http-termly-deny-010',
+            'deny',
+            '310495a90c8b5a9689539e222801e3a301e96af07de8428003fb6574c4114157',
+            'synthetic-termly-operator',
+            'synthetic-termly-reviewer',
+            'Isolated signed Termly browser revocation, not Production approval',
+          ]
+            .map(quote)
+            .join(',') +
+          ');',
+      );
+      expect(
+        (await request(financePage, 'finance/fee-demands', payload, 's07-http-term-generate-009'))
+          .status,
       ).toBe(409);
       expect(
         await sql(

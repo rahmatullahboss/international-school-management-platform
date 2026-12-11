@@ -125,7 +125,8 @@ export function parseFeeDemandMutation(
         (options.s07Verified === true &&
           (payload.frequency === 'weekly' ||
             payload.frequency === 'quarterly' ||
-            payload.frequency === 'annually'))
+            payload.frequency === 'annually' ||
+            payload.frequency === 'termly'))
       ) ||
       !date(payload.startsOn) ||
       (payload.endsOn !== null && (!date(payload.endsOn) || payload.endsOn < payload.startsOn)) ||
@@ -1352,7 +1353,7 @@ export async function handleBasicCashCounter(
       advancedFeeMutation =
         fees &&
         ((action === 'fee-schedule' &&
-          ['weekly', 'quarterly', 'annually'].includes(String(payload.frequency))) ||
+          ['weekly', 'quarterly', 'annually', 'termly'].includes(String(payload.frequency))) ||
           (action === 'fee-generate' && Object.hasOwn(payload, 'occurrenceOn')));
     } catch {
       return fail('invalid', 400);
@@ -1560,7 +1561,10 @@ export async function handleBasicCashCounter(
         statusRows.length !== 1 ||
         !record(status) ||
         status.ok !== true ||
-        status.recurringAllowed !== true
+        status.recurringAllowed !== true ||
+        (action === 'fee-schedule' &&
+          payload.frequency === 'termly' &&
+          status.termlyEnabled !== true)
       )
         return fail('release-not-authorized', 409);
     }
@@ -1666,6 +1670,7 @@ export async function handleBasicCashCounter(
                     'grade-publication-review',
                     'not-released',
                     'release-not-authorized',
+                    'academic-term-required',
                     'pending-correction',
                     'no-change',
                     'already-revised',

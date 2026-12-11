@@ -214,4 +214,104 @@ describe('S07 recurring schedule visibility without release authorization', () =
     });
     expect(network.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(1);
   });
+
+  it('takes Termly dates only from signed published academic terms and never trusts form dates', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const term = {
+      id: scheduleId(400),
+      sectionId,
+      name: 'Published QA term',
+      startsOn: '2026-12-01',
+      endsOn: '2026-12-31',
+    };
+    const posts: Record<string, unknown>[] = [];
+    const network = vi.fn((_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        if (typeof init.body !== 'string') throw Error('Expected JSON request body');
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        posts.push(body);
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            init?.method === 'POST'
+              ? { ok: true, created: 1, existing: 0 }
+              : { ...response, recurringAllowed: true, termlyEnabled: true, terms: [term] },
+          ),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', network);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <BasicFeeDemands
+          capabilities={['billing.fee.write', 'billing.invoice.write']}
+          assurance="aal1"
+        />,
+      );
+      await Promise.resolve();
+    });
+    const setup = [...host.querySelectorAll('form')].find((form) =>
+      form.querySelector('select[name="frequency"]'),
+    );
+    if (!setup) throw Error('Expected published term setup form');
+    const section = setup.querySelector<HTMLSelectElement>('select[name="sectionId"]');
+    const frequency = setup.querySelector<HTMLSelectElement>('select[name="frequency"]');
+    act(() => {
+      if (!section || !frequency) throw Error('Missing section and frequency selection');
+      section.value = sectionId;
+      // happy-dom dynamic event dispatch is only used in this isolated UI fixture.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+      section.dispatchEvent(new Event('change', { bubbles: true }));
+      frequency.value = 'termly';
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+      frequency.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const termSelect = setup.querySelector<HTMLSelectElement>('select[name="termId"]');
+    expect(termSelect).not.toBeNull();
+    expect(setup.querySelector('input[name="startsOn"]')).toBeNull();
+    expect(setup.querySelector('input[name="endsOn"]')).toBeNull();
+    await act(async () => {
+      const itemSelect = setup.querySelector<HTMLSelectElement>('select[name="feeItemId"]');
+      if (!termSelect || !itemSelect) throw Error('Signed term setup inputs missing');
+      termSelect.value = term.id;
+      itemSelect.value = itemId;
+      setup.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(posts[0]).toEqual({
+      action: 'fee-schedule',
+      feeItemId: itemId,
+      sectionId,
+      frequency: 'termly',
+      startsOn: term.startsOn,
+      endsOn: term.endsOn,
+      dueDays: 10,
+    });
+    const invoiceForm = generationForm(host);
+    const schedule = invoiceForm.querySelector<HTMLSelectElement>('select[name="scheduleId"]');
+    expect(optionById(schedule, schedules[5]!.id)?.disabled).toBe(false);
+    act(() => {
+      if (!schedule) throw Error('Missing Termly invoice selector');
+      schedule.value = schedules[5]!.id;
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+      schedule.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const occurrence = invoiceForm.querySelector<HTMLInputElement>('input[name="occurrenceOn"]');
+    expect(occurrence?.readOnly).toBe(true);
+    expect(occurrence?.value).toBe(term.startsOn);
+    await act(async () => {
+      invoiceForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(posts[1]).toEqual({
+      action: 'fee-generate',
+      scheduleId: schedules[5]!.id,
+      occurrenceOn: term.startsOn,
+    });
+  });
 });
