@@ -38,15 +38,17 @@ SCHOOL_V1_PG_IMAGE=postgres:17 SCHOOL_S07_TERMLY_QA=1 \
 | Source pin, proposed S07-01→05 schema, private privileges | PASS | PASS |
 | Term-level wrong start/short end, posted invoice amount and service-period provenance | PASS | PASS |
 | Term idempotent replay, independent AAL2 posting, partially paid invoice, collection | PASS | PASS |
+| Signed Termly refund request → separate AAL2 approval → settlement; unpaid due restored | PASS | PASS |
+| Refund allocation and payment reversal journal readback; billed Termly invoice provenance unchanged | PASS | PASS |
 | Published term and billed section mutation denied; release revocation | PASS | PASS |
 | Two-connection tenant approval/revocation and signed writer lock | PASS | PASS |
 | Two independent cold restores with all-table, role, ACL, RLS fingerprints | PASS | PASS |
 | Actual signed Finance/Admin/Cashier Chromium browser HTTP | **5 PASS, 1 SKIP** | **5 PASS, 1 SKIP** |
 
-The browser acceptance is scoped to an entirely synthetic tenant and manually published **synthetic** academic calendar, with no Production records. It verifies a term's exact signed dates, posting, partial collection, idempotency, denied unaligned term dates (HTTP 409), revoked replay and preserved invoice/journal counts. React focused API/UI tests also cover missing approval, disabled controls, unsigned terms and signed Termly form dates.
+The browser acceptance is scoped to an entirely synthetic tenant and manually published **synthetic** academic calendar, with no Production records. It verifies a term's exact signed dates, posting, partial collection, idempotency, denied unaligned term dates (HTTP 409), revoked replay and preserved invoice/journal counts. The additional Termly refund acceptance confirms Finance cannot self-approve (HTTP 403), separate Admin approves, Finance settles the refund, a synthetic 3000-minor-unit cash collection returns the invoice balance from 14500 to 17500 minor units, the payment status changes to reversed, and two distinct reversal journals preserve the immutable `term:<UUID>` invoice line. Both PostgreSQL 17/18 full setup runs independently exited 0 with two cold restores after this enhancement. React focused API/UI tests also cover missing approval, disabled controls, unsigned terms and signed Termly form dates.
 
 ## What this does **not** authorize
 
-All S07-01→05 migration candidates are deliberately **outside the Production manifest**. This proposal does not provide verifiable human identity-bound two-person release approvals: S07-02 contains operator/reviewer *strings*, not independently authenticated AAL2 release signatures. It also does not prove Production DB exact-runtime TLS identity, independent source-target recovery certification, on-target historical admission recheck, cancellation/refund clinical/financial reconciliation, and an authorized deployment/UAT sign-off.
+All S07-01→05 migration candidates are deliberately **outside the Production manifest**. This proposal does not provide verifiable human identity-bound two-person release approvals: S07-02 contains operator/reviewer *strings*, not independently authenticated AAL2 release signatures. It also does not prove Production DB exact-runtime TLS identity, independent source-target recovery certification, on-target historical admission recheck, real-tenant refund/cancellation reconciliation and an authorized deployment/UAT sign-off.
 
 **No live School PostgreSQL migration, application deployment or financial write performed.**
