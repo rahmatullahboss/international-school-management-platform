@@ -127,11 +127,11 @@ describe('Basic fee demands HTTP boundary', () => {
         expect(parseFeeDemandMutation(invalid, candidate)).toBeUndefined();
     }
     // No environment variable, request body or user-supplied field can
-    // opt the deployed HTTP route into the isolated SQL candidate.
+    // authorize signed tenant admission or bypass the financial writer.
     expect(parseFeeDemandMutation({ ...occurrence, s07Verified: true }, candidate)).toBeUndefined();
   });
 
-  it('keeps actual POST advanced cadence closed while candidate payload parsing is verified', async () => {
+  it('requires signed session for advanced POST and never trusts a feature flag', async () => {
     const advancedSchedule = {
       action: 'fee-schedule',
       feeItemId: id,
@@ -144,8 +144,8 @@ describe('Basic fee demands HTTP boundary', () => {
     const advancedGenerate = { action: 'fee-generate', scheduleId: id, occurrenceOn: '2028-02-29' };
     const untrustedFlag = { ...env, S07_RECURRING_FEES_ENABLED: 'true' };
     for (const request of [advancedSchedule, advancedGenerate]) {
-      expect((await handleBasicCashCounter(post(request), env))?.status).toBe(400);
-      expect((await handleBasicCashCounter(post(request), untrustedFlag))?.status).toBe(400);
+      expect((await handleBasicCashCounter(post(request), env))?.status).toBe(401);
+      expect((await handleBasicCashCounter(post(request), untrustedFlag))?.status).toBe(401);
     }
   });
 

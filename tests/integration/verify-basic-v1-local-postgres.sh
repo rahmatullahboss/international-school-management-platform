@@ -14,6 +14,14 @@ if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" != 1 ||
+        "${SCHOOL_BASIC_V1_HTTP:-0}" != 1 ||
+        "${1:-}" != setup ) ]]; then
+  echo 'S07-04 HTTP QA requires S07-03 source-gated database and isolated browser test' >&2
+  exit 2
+fi
+
 if [[ "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_TENANT_RELEASE_QA:-0}" != 1 ||
         "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" != 1 ||
@@ -286,6 +294,12 @@ case "${1:-all}" in
                       python3 tests/integration/verify-s07-atomic-revocation-race.py
                       psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-atomic-restore-postflight.sql
                       echo 'S07-03 QA-only signed writer release lock, positive recurring billing and revocation PASS'
+                      if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 ]]; then
+                        python3 tests/integration/verify-s07-http-release-source.py
+                        psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/verification/s07-http-release-status-candidate.sql
+                        psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-http-release-postflight.sql
+                        echo 'S07-04 source-pinned signed release-status QA installed on isolated PostgreSQL; no live rollout'
+                      fi
                     fi
                   fi
                 fi

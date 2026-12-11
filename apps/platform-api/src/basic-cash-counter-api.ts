@@ -1273,6 +1273,7 @@ export async function handleBasicCashCounter(
   )
     return fail('unavailable', 503);
   let action = 'list';
+  let advancedFeeMutation = false;
   let payload: Record<string, unknown>;
   let key = '';
   if (request.method === 'POST') {
@@ -1306,8 +1307,9 @@ export async function handleBasicCashCounter(
                     ? 8192
                     : 4096,
       );
-      const parsed = (
-        staffAttendance
+      const input: unknown = JSON.parse(body ?? '') as unknown;
+      const parsed =
+        (staffAttendance
           ? parseStaffAttendanceMutation
           : expenses
             ? parseBasicExpenseMutation
@@ -1343,10 +1345,15 @@ export async function handleBasicCashCounter(
                                           ? parseDailyAttendanceMutation
                                           : fees
                                             ? parseFeeDemandMutation
-                                            : parseCashCounterMutation
-      )(JSON.parse(body ?? ''));
+                                            : parseCashCounterMutation)(input) ??
+        (fees ? parseFeeDemandMutation(input, { s07Verified: true }) : undefined);
       if (!parsed) return fail('invalid', 400);
       ({ action, payload } = parsed);
+      advancedFeeMutation =
+        fees &&
+        ((action === 'fee-schedule' &&
+          ['weekly', 'quarterly', 'annually'].includes(String(payload.frequency))) ||
+          (action === 'fee-generate' && Object.hasOwn(payload, 'occurrenceOn')));
     } catch {
       return fail('invalid', 400);
     }
@@ -1534,7 +1541,30 @@ export async function handleBasicCashCounter(
       (id) => new DurableAuthStore(createHttpDatabase(databaseUrl)).isSessionActive(id),
     );
     if (!session.ok) return fail(session.code, session.status);
-    const rows = await createHttpDatabase(databaseUrl).query<{ value: unknown }>(
+    const database = createHttpDatabase(databaseUrl);
+    if (advancedFeeMutation) {
+      // A signed, tenant-scoped database decision—not a request field, env
+      // feature flag or independent catalog read—admits advanced parsing.
+      // S07-03 then re-checks under its tenant lock before every financial
+      // mutation or idempotency replay, preventing revocation races.
+      const statusRows = await database.query<{ value: unknown }>(
+        'SELECT platform.basic_fee_demands($1::uuid,$2::text,$3::jsonb,$4::text) AS value',
+        [session.context.sessionId, 'fee-release-status', '{}', ''],
+      );
+      const status = statusRows[0]?.value;
+      if (statusRows.length === 1 && record(status) && status.reason === 'permission-denied')
+        return fail('permission-denied', 403);
+      if (statusRows.length === 1 && record(status) && status.reason === 'session-inactive')
+        return fail('session-inactive', 401);
+      if (
+        statusRows.length !== 1 ||
+        !record(status) ||
+        status.ok !== true ||
+        status.recurringAllowed !== true
+      )
+        return fail('release-not-authorized', 409);
+    }
+    const rows = await database.query<{ value: unknown }>(
       staffAttendance
         ? 'SELECT platform.basic_staff_attendance($1::uuid,$2::text,$3::jsonb,$4::text) AS value'
         : expenses
@@ -1635,6 +1665,7 @@ export async function handleBasicCashCounter(
                     'salary-month-conflict',
                     'grade-publication-review',
                     'not-released',
+                    'release-not-authorized',
                     'pending-correction',
                     'no-change',
                     'already-revised',

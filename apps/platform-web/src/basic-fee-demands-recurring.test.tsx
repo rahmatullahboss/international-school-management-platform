@@ -147,4 +147,71 @@ describe('S07 recurring schedule visibility without release authorization', () =
     expect(host.textContent).toContain('লাইভ দাবি তৈরির অনুমোদন নেই');
     expect(network).toHaveBeenCalledTimes(1);
   });
+  it('enables exact occurrence-date billing only after signed tenant status and keeps opening balance legacy-only', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const network = vi.fn((input: string, init?: RequestInit) => {
+      expect(input).toBe('/auth/v1/finance/fee-demands');
+      const post = init?.method === 'POST';
+      if (post) {
+        if (typeof init?.body !== 'string') throw Error('Expected JSON request body');
+        const body = JSON.parse(init.body) as Record<string, unknown>;
+        expect(body).toEqual({
+          action: 'fee-generate',
+          scheduleId: schedules[2]!.id,
+          occurrenceOn: '2026-12-01',
+        });
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify(
+            post ? { ok: true, created: 1, existing: 0 } : { ...response, recurringAllowed: true },
+          ),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+    vi.stubGlobal('fetch', network);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(
+        <BasicFeeDemands
+          capabilities={[
+            'billing.invoice.write',
+            'billing.fee.write',
+            'billing.opening-balance.write',
+          ]}
+          assurance="aal1"
+        />,
+      );
+      await Promise.resolve();
+    });
+    const invoiceForm = generationForm(host);
+    const invoiceSelect = invoiceForm.querySelector<HTMLSelectElement>('select[name="scheduleId"]');
+    const optionStates = schedules.map((entry) => optionById(invoiceSelect, entry.id)?.disabled);
+    expect(optionStates).toEqual([false, false, false, false, false, true, true]);
+    const opening = [...host.querySelectorAll('form')].find((f) =>
+      f.querySelector('input[name="reference"]'),
+    );
+    const openingSelect =
+      opening?.querySelector<HTMLSelectElement>('select[name="scheduleId"]') ?? null;
+    expect(optionById(openingSelect, schedules[2]!.id)?.disabled).toBe(true);
+    act(() => {
+      if (!invoiceSelect) throw Error('Missing fee schedule selector');
+      invoiceSelect.value = schedules[2]!.id;
+      // happy-dom's dynamically typed dispatchEvent is only used in this isolated UI test.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+      invoiceSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(
+      invoiceForm.querySelector<HTMLInputElement>('input[name="occurrenceOn"]'),
+    ).not.toBeNull();
+    expect(invoiceForm.querySelector<HTMLInputElement>('input[name="month"]')).toBeNull();
+    await act(async () => {
+      invoiceForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(network.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(1);
+  });
 });

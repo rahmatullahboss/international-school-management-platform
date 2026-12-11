@@ -21,9 +21,17 @@ export function feeCadenceLabel(frequency: string): string {
   }
 }
 
-/** Only the legacy signed HTTP route is currently admitted for writes. */
-export function feeCadenceLiveWritable(frequency: string): boolean {
-  return frequency === 'monthly' || frequency === 'one-time';
+/**
+ * Server-issued signed tenant admission only. Missing/false always preserves
+ * the existing monthly/one-time live behaviour. UI state grants no DB rights.
+ */
+export function feeCadenceLiveWritable(frequency: string, recurringAllowed = false): boolean {
+  return (
+    frequency === 'monthly' ||
+    frequency === 'one-time' ||
+    (recurringAllowed === true &&
+      (frequency === 'weekly' || frequency === 'quarterly' || frequency === 'annually'))
+  );
 }
 
 export type FeeOccurrence = Readonly<{

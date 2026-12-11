@@ -94,6 +94,9 @@ SQL
    if [[ "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" == 1 ]]; then
      target_psql -d basic_v1_restored -f tests/integration/verify-s07-atomic-restore-postflight.sql >/dev/null
    fi
+   if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 ]]; then
+     target_psql -d basic_v1_restored -f tests/integration/verify-s07-http-release-postflight.sql >/dev/null
+   fi
    echo 'S07 restored fee, ledger, service-range, provenance and role ACL PASS'
  fi
 }

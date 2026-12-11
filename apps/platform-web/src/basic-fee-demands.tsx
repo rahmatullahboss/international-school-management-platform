@@ -14,6 +14,7 @@ interface FeeData {
   ok: true;
   date: string;
   openingCutover: string | null;
+  recurringAllowed?: boolean;
   students: (BasicOption & { sectionId: string; roll: number | null })[];
   sections: BasicOption[];
   items: (BasicOption & { code: string; amountMinor: string })[];
@@ -46,6 +47,7 @@ const commands = {
 } as const;
 const errors: Record<string, string> = {
   'permission-denied': 'এই কাজের অনুমতি নেই।',
+  'release-not-authorized': 'এই প্রতিষ্ঠানের পুনরাবৃত্ত ফি বিলিং অনুমোদন নেই অথবা বাতিল হয়েছে।',
   'scope-not-found': 'নির্বাচিত তথ্য এই ক্যাম্পাসের নয় অথবা যোগ্য শিক্ষার্থী নেই।',
   conflict: 'বিদ্যমান তথ্যের সঙ্গে বিরোধ রয়েছে।',
   'independent-approval-required': 'অন্য অনুমোদিত ব্যক্তিকে দিয়ে দাবি চূড়ান্ত করুন।',
@@ -82,6 +84,11 @@ export function BasicFeeDemands({
   const canConfigure = capabilities.includes('billing.fee.write');
   const canGenerate = capabilities.includes('billing.invoice.write');
   const canPost = capabilities.includes('billing.invoice.post') && assurance === 'aal2';
+  const recurringAllowed = data?.recurringAllowed === true;
+  const selectedGenerate = data?.schedules.find((schedule) => schedule.id === generateSchedule);
+  const generatingRecurring =
+    selectedGenerate !== undefined &&
+    ['weekly', 'quarterly', 'annually'].includes(selectedGenerate.frequency);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -97,7 +104,8 @@ export function BasicFeeDemands({
           !Array.isArray(value.accounts) ||
           !Array.isArray(value.schedules) ||
           !Array.isArray(value.drafts) ||
-          !Array.isArray(value.students)
+          !Array.isArray(value.students) ||
+          (value.recurringAllowed !== undefined && typeof value.recurringAllowed !== 'boolean')
         )
           throw new Error();
         if (!controller.signal.aborted) setData(value);
@@ -194,11 +202,13 @@ export function BasicFeeDemands({
       };
     } else if (action === 'fee-generate') {
       const selected = data.schedules.find((schedule) => schedule.id === value('scheduleId'));
-      if (!selected || !feeCadenceLiveWritable(selected.frequency)) {
+      if (!selected || !feeCadenceLiveWritable(selected.frequency, recurringAllowed)) {
         setMessage('এই ফি সময়সূচিতে এখনো লাইভ দাবি তৈরির অনুমোদন নেই।');
         return;
       }
-      payload = { scheduleId: selected.id, month: value('month') };
+      payload = ['weekly', 'quarterly', 'annually'].includes(selected.frequency)
+        ? { scheduleId: selected.id, occurrenceOn: value('occurrenceOn') }
+        : { scheduleId: selected.id, month: value('month') };
     } else if (action === 'fee-opening') {
       const selected = data.schedules.find((schedule) => schedule.id === value('scheduleId'));
       if (!selected || !feeCadenceLiveWritable(selected.frequency)) {
@@ -253,6 +263,10 @@ export function BasicFeeDemands({
           <div data-tone={data.drafts.length ? 'attention' : 'positive'}>
             <dt>লোড করা খসড়া দাবি</dt>
             <dd>{data.drafts.length}</dd>
+          </div>
+          <div data-tone={recurringAllowed ? 'positive' : 'attention'}>
+            <dt>সাপ্তাহিক / ত্রৈমাসিক / বার্ষিক</dt>
+            <dd>{recurringAllowed ? 'স্বাক্ষরিত অনুমোদন সক্রিয়' : 'লাইভ বিলিং বন্ধ'}</dd>
           </div>
         </dl>
       ) : null}
@@ -323,6 +337,15 @@ export function BasicFeeDemands({
                 <select name="frequency">
                   <option value="monthly">মাসিক</option>
                   <option value="one-time">এককালীন</option>
+                  <option value="weekly" disabled={!recurringAllowed}>
+                    সাপ্তাহিক
+                  </option>
+                  <option value="quarterly" disabled={!recurringAllowed}>
+                    প্রতি তিন মাসে
+                  </option>
+                  <option value="annually" disabled={!recurringAllowed}>
+                    বার্ষিক
+                  </option>
                 </select>
               </label>
               <label>
@@ -354,24 +377,46 @@ export function BasicFeeDemands({
             >
               <option value="">নির্বাচন করুন</option>
               {data.schedules.map((s) => (
-                <option key={s.id} value={s.id} disabled={!feeCadenceLiveWritable(s.frequency)}>
+                <option
+                  key={s.id}
+                  value={s.id}
+                  disabled={!feeCadenceLiveWritable(s.frequency, recurringAllowed)}
+                >
                   {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)} ·{' '}
                   {money(s.amountMinor)}
-                  {!feeCadenceLiveWritable(s.frequency) ? ' · লাইভ বিলিং বন্ধ' : ''}
+                  {!feeCadenceLiveWritable(s.frequency, recurringAllowed)
+                    ? ' · লাইভ বিলিং বন্ধ'
+                    : ''}
                 </option>
               ))}
             </select>
           </label>
-          <label>
-            দাবির মাস
-            <input
-              type="month"
-              name="month"
-              defaultValue={data.date.slice(0, 7)}
-              max={data.date.slice(0, 7)}
-              required
-            />
-          </label>
+          {generatingRecurring ? (
+            <label>
+              নির্ধারিত পুনরাবৃত্ত ফি শুরুর তারিখ
+              <input
+                type="date"
+                name="occurrenceOn"
+                key={generateSchedule}
+                defaultValue={selectedGenerate?.startsOn}
+                min={selectedGenerate?.startsOn}
+                max={data.date}
+                required
+              />
+              <small>সময়সূচির নির্ধারিত সঠিক শুরুর দিন নির্বাচন করুন।</small>
+            </label>
+          ) : (
+            <label>
+              দাবির মাস
+              <input
+                type="month"
+                name="month"
+                defaultValue={data.date.slice(0, 7)}
+                max={data.date.slice(0, 7)}
+                required
+              />
+            </label>
+          )}
           <button disabled={loading || pending || !!retry.current}>শ্রেণির দাবি তৈরি</button>
         </form>
       ) : null}
