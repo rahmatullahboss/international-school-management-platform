@@ -665,7 +665,10 @@ describe('Signed browser requests through production Worker guards and isolated 
           }),
         );
       });
-      const credential = async (subject: string) => {
+      const credential = async (
+        subject: string,
+        overrides: Readonly<Record<string, unknown>> = {},
+      ) => {
         const issuedAt = Math.floor(Date.now() / 1000);
         const head = base64Url(JSON.stringify({ alg: 'RS256', kid, typ: 'at+jwt' }));
         const claims = base64Url(
@@ -676,6 +679,7 @@ describe('Signed browser requests through production Worker guards and isolated 
             iat: issuedAt,
             exp: issuedAt + 600,
             scope: 'openid school_api',
+            ...overrides,
           }),
         );
         const signed = await crypto.subtle.sign(
@@ -704,6 +708,36 @@ describe('Signed browser requests through production Worker guards and isolated 
           familyStudent,
         );
         expect(invalidSignature.status).toBe(401);
+
+        // All of these are genuinely RS256-signed but invalid for *this*
+        // Worker's issuer/audience/required-scope/clock contract.
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        for (const claims of [
+          { iss: 'https://untrusted-issuer.fixture.test' },
+          { aud: 'wrong-audience' },
+          { scope: 'openid profile' },
+          // The verifier intentionally permits 60s clock skew; use a token
+          // older than that explicit tolerance, not a 30s-old one.
+          { iat: nowSeconds - 900, exp: nowSeconds - 300 },
+        ]) {
+          const invalidClaims = await credential('s05-signed-guardian', claims);
+          const denied = await mobileFamilyRequest(
+            guardianPage,
+            invalidClaims,
+            'guardian',
+            familyStudent,
+          );
+          expect(denied.status, JSON.stringify({ claims, response: denied.data })).toBe(401);
+          expect(JSON.stringify(denied.data)).not.toContain('publishedExamReports');
+        }
+        // Valid cryptography alone never grants a nonexistent school membership.
+        const unmapped = await mobileFamilyRequest(
+          guardianPage,
+          await credential('unmapped-s05-guardian'),
+          'guardian',
+          familyStudent,
+        );
+        expect(unmapped.status).toBe(403);
 
         const ownStudent = await mobileFamilyRequest(
           studentPage,
@@ -792,6 +826,117 @@ describe('Signed browser requests through production Worker guards and isolated 
           (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
             .status,
         ).toBe(403);
+
+        // Restore the authority for independent, account-level checks. These
+        // mutations change only the synthetic, ephemeral fixture.
+        await sql(
+          'UPDATE people.guardian_student_authority SET portal_access=true, ' +
+            "verification_status='verified' WHERE tenant_id=" +
+            quote(familyTenant) +
+            " AND guardian_person_id='97200000-0000-4000-8000-000000000009';",
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(200);
+
+        const guardianBinding = '97200000-0000-4000-8000-000000000006';
+        const guardianMembership = '97200000-0000-4000-8000-000000000004';
+        await sql(
+          'UPDATE iam.oidc_membership_binding SET status=' +
+            quote('suspended') +
+            ' WHERE binding_id=' +
+            quote(guardianBinding) +
+            ' AND tenant_id=' +
+            quote(familyTenant) +
+            ';',
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(403);
+        await sql(
+          'UPDATE iam.oidc_membership_binding SET status=' +
+            quote('active') +
+            ' WHERE binding_id=' +
+            quote(guardianBinding) +
+            ' AND tenant_id=' +
+            quote(familyTenant) +
+            ';',
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(200);
+
+        await sql(
+          'UPDATE iam.membership SET status=' +
+            quote('suspended') +
+            ' WHERE membership_id=' +
+            quote(guardianMembership) +
+            ' AND tenant_id=' +
+            quote(familyTenant) +
+            ';',
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(403);
+        await sql(
+          'UPDATE iam.membership SET status=' +
+            quote('active') +
+            ' WHERE membership_id=' +
+            quote(guardianMembership) +
+            ' AND tenant_id=' +
+            quote(familyTenant) +
+            ';',
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(200);
+
+        // A still-authorized dashboard can survive removal of grade.read;
+        // the Worker must return *no* published data rather than reusing
+        // results from an earlier request with the same valid bearer.
+        const roleId = await sql(
+          'SELECT role_id::text FROM iam.role WHERE tenant_id=' +
+            quote(familyTenant) +
+            " AND role_key='guardian';",
+        );
+        expect(roleId).toMatch(/^[0-9a-f-]{36}$/u);
+        await sql(
+          'DELETE FROM iam.role_permission WHERE tenant_id=' +
+            quote(familyTenant) +
+            ' AND role_id=' +
+            quote(roleId) +
+            " AND permission_key='grades.read.published';",
+        );
+        const withoutGrades = await mobileFamilyRequest(
+          guardianPage,
+          guardianToken,
+          'guardian',
+          familyStudent,
+        );
+        expect(withoutGrades.status, JSON.stringify(withoutGrades.data)).toBe(200);
+        expect(withoutGrades.data).toMatchObject({
+          publishedExamReports: [],
+          publishedResults: [],
+        });
+        await sql(
+          'INSERT INTO iam.role_permission(tenant_id,role_id,permission_key) VALUES (' +
+            [familyTenant, roleId, 'grades.read.published'].map(quote).join(',') +
+            ') ON CONFLICT DO NOTHING;',
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(200);
+        // Guardian account revocation may not invalidate a Student's
+        // distinct account/session with its own published result.
+        expect(
+          (await mobileFamilyRequest(studentPage, studentToken, 'student', familyStudent)).status,
+        ).toBe(200);
       } finally {
         await sql(
           'UPDATE people.guardian_student_authority SET portal_access=true, ' +
