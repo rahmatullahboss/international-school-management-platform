@@ -3,6 +3,21 @@
 set -euo pipefail
 umask 077
 
+# Family signed-bearer HTTP QA requires the real published/corrected family
+# fixture and exact preceding S04/S05 source steps, not a hand-built response.
+if [[ "${SCHOOL_S05_FAMILY_HTTP_QA:-0}" == 1 &&
+      ( "${1:-}" != setup ||
+        "${SCHOOL_BASIC_V1_HTTP:-0}" != 1 ||
+        "${SCHOOL_NATIVE_AUTH:-0}" != 1 ||
+        "${SCHOOL_S04_CANDIDATE:-0}" != 1 ||
+        "${SCHOOL_S05_BINDING_CANDIDATE:-0}" != 1 ||
+        "${SCHOOL_S05_COMPONENT_CANDIDATE:-0}" != 1 ||
+        "${SCHOOL_S05_WRITER_CANDIDATE:-0}" != 1 ||
+        "${SCHOOL_S05_RELEASE_E2E_CANDIDATE:-0}" != 1 ||
+        "${SCHOOL_S05_FAMILY_CANDIDATE:-0}" != 1 ) ]]; then
+  echo 'S05 family mobile bearer HTTP QA requires isolated signed published family fixtures' >&2
+  exit 2
+fi
 # Do not silently skip an explicitly requested original-Owner E2E. Reject
 # misconfigured QA before starting even the isolated PostgreSQL container.
 if [[ "${SCHOOL_S05_OWNER_FULL_E2E_QA:-0}" == 1 &&

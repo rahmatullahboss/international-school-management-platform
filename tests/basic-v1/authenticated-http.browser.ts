@@ -13,15 +13,18 @@ const permitted =
   process.env.SCHOOL_BASIC_V1_HTTP === '1' && /^school-v1-pg18-[a-z0-9]+$/.test(container);
 let adminClient: Client | undefined;
 let runtimeClient: Client | undefined;
+let mobileRuntimeClient: Client | undefined;
 
-async function sql(statement: string, runtime = false): Promise<string> {
+async function sql(statement: string, runtime: boolean | 'mobile' = false): Promise<string> {
   if (!permitted) throw Error('Run only in isolated Basic V1 harness');
   const args = ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres'];
   const socket = process.env.SCHOOL_V1_PG_HTTP_SOCKET;
   if (socket === undefined) {
     return execFileSync('docker', ['exec', '-i', container, 'psql', ...args], {
       input: runtime
-        ? 'SET SESSION AUTHORIZATION basic_v1_http_login; SET standard_conforming_strings=on; ' +
+        ? 'SET SESSION AUTHORIZATION ' +
+          (runtime === 'mobile' ? 'basic_v1_http_mobile_login' : 'basic_v1_http_login') +
+          '; SET standard_conforming_strings=on; ' +
           statement
         : statement,
       encoding: 'utf8',
@@ -51,19 +54,25 @@ async function sql(statement: string, runtime = false): Promise<string> {
   ) {
     throw Error('HTTP fixture socket is not private and isolated');
   }
-  let client = runtime ? runtimeClient : adminClient;
+  let client = runtime === 'mobile' ? mobileRuntimeClient : runtime ? runtimeClient : adminClient;
   if (!client) {
     client = new Client({
       host: socket,
       port: 5432,
       database: 'postgres',
-      user: runtime ? 'basic_v1_http_login' : 'postgres',
+      user:
+        runtime === 'mobile'
+          ? 'basic_v1_http_mobile_login'
+          : runtime
+            ? 'basic_v1_http_login'
+            : 'postgres',
       ssl: false,
       connectionTimeoutMillis: 5000,
       options: '-c standard_conforming_strings=on',
     });
     await client.connect();
-    if (runtime) runtimeClient = client;
+    if (runtime === 'mobile') mobileRuntimeClient = client;
+    else if (runtime) runtimeClient = client;
     else adminClient = client;
   }
   // Preserve psql's unaligned, text-only output without JS date/number coercion.
@@ -181,6 +190,13 @@ const env = {
   },
   RUNTIME_MUTATION_SOURCE: 'database',
   AUTH_ALLOWED_WEB_ORIGINS: base,
+  // Isolated S05 family bearer fixture: no external identity provider.
+  MOBILE_MEMBERSHIP_SOURCE: 'database',
+  MOBILE_OIDC_ISSUER: 'https://s05-family.synthetic.test',
+  MOBILE_OIDC_AUDIENCE: 'school-platform-api',
+  MOBILE_OIDC_JWKS_URI: 'https://mobile-oidc-fixture.test/keys',
+  MOBILE_OIDC_JWKS_ORIGIN: 'https://mobile-oidc-fixture.test',
+  MOBILE_OIDC_REQUIRED_SCOPE: 'school_api',
 };
 let browser: Browser;
 const contexts: BrowserContext[] = [];
@@ -188,12 +204,21 @@ let loginCreated = false;
 beforeAll(async () => {
   if (!permitted) throw Error('Run only through isolated Basic V1 harness');
   await sql(
-    'CREATE ROLE basic_v1_http_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; GRANT app_production_runtime TO basic_v1_http_login;',
+    'CREATE ROLE basic_v1_http_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; ' +
+      'GRANT app_production_runtime TO basic_v1_http_login; ' +
+      'CREATE ROLE basic_v1_http_mobile_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT; ' +
+      'GRANT app_runtime TO basic_v1_http_mobile_login;',
   );
   loginCreated = true;
   expect(await sql('SELECT session_user;', true)).toBe('basic_v1_http_login');
+  expect(await sql('SELECT session_user;', 'mobile')).toBe('basic_v1_http_mobile_login');
   adapter.query = async (s, p = []) => {
+    const mobileQuery =
+      s.startsWith('SELECT platform.resolve_mobile_family_dashboard(') &&
+      s.includes('FROM platform.resolve_mobile_request_scope(') &&
+      s.includes('AS "timeZoneId"');
     const approved =
+      mobileQuery ||
       /^SELECT (?:platform\.(?:production_runtime_credential_ready|basic_[a-z_]+)|iam\.is_browser_session_active)\(/u.test(
         s,
       ) ||
@@ -231,7 +256,10 @@ beforeAll(async () => {
       return 'ARRAY[' + value.map(quote).join(',') + ']::uuid[]';
     });
     const rows: unknown = JSON.parse(
-      await sql("SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" + statement + ') q;', true),
+      await sql(
+        "SELECT COALESCE(jsonb_agg(to_jsonb(q)),'[]') FROM (" + statement + ') q;',
+        mobileQuery ? 'mobile' : true,
+      ),
     );
     if (!Array.isArray(rows) || !rows.every(isRecord)) throw Error('Invalid SQL fixture rows');
     return Promise.resolve(rows);
@@ -333,9 +361,11 @@ afterAll(async () => {
   await browser?.close();
   try {
     await runtimeClient?.end();
+    await mobileRuntimeClient?.end();
     if (loginCreated)
       await sql(
-        'REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login;',
+        'REVOKE app_production_runtime FROM basic_v1_http_login; DROP ROLE basic_v1_http_login; ' +
+          'REVOKE app_runtime FROM basic_v1_http_mobile_login; DROP ROLE basic_v1_http_mobile_login;',
       );
   } finally {
     await adminClient?.end();
@@ -545,7 +575,235 @@ async function good<T = Receipt>(
   expect(r.data.ok).toBe(true);
   return r.data as T;
 }
+// Exact S05 published-family mobile contract. JWT signatures are generated by
+// the test; only JWKS fetching is stubbed to prevent any outside network access.
+// The actual Worker, bearer validation, runtime SQL and family disclosure gates run.
+const familyTenant = '95000000-0000-4000-8000-000000000001';
+const familyCampus = '95000000-0000-4000-8000-000000000003';
+function base64Url(source: string | ArrayBuffer): string {
+  const bytes =
+    typeof source === 'string' ? new TextEncoder().encode(source) : new Uint8Array(source);
+  let raw = '';
+  for (const byte of bytes) raw += String.fromCharCode(byte);
+  return btoa(raw).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/gu, '');
+}
+async function mobileFamilyRequest(
+  page: Page,
+  token: string | undefined,
+  persona: 'student' | 'guardian',
+  studentId: string,
+  tenantId = familyTenant,
+  campusId = familyCampus,
+) {
+  return page.evaluate(
+    async (params) => {
+      const response = await fetch(
+        '/v1/mobile/family/students/' + params.studentId + '/dashboard',
+        {
+          cache: 'no-store',
+          headers: {
+            ...(params.token ? { authorization: 'Bearer ' + params.token } : {}),
+            'x-tenant-id': params.tenantId,
+            'x-campus-id': params.campusId,
+            'x-persona': params.persona,
+          },
+        },
+      );
+      const data: unknown = await response.json();
+      return {
+        status: response.status,
+        cacheControl: response.headers.get('cache-control'),
+        data,
+      };
+    },
+    { token, persona, studentId, tenantId, campusId },
+  );
+}
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it.skipIf(process.env.SCHOOL_S05_FAMILY_HTTP_QA !== '1')(
+    'enforces S05 published family result scope and revocation through signed mobile bearer HTTP',
+    async () => {
+      const familyStudent = await sql(
+        'SELECT student_profile_id::text FROM academics.basic_exam_candidate ' +
+          'WHERE exam_id=(SELECT exam_id FROM academics.basic_exam ' +
+          'WHERE tenant_id=' +
+          quote(familyTenant) +
+          " AND title='S05 atomic publication E2E QA') AND roll=2;",
+      );
+      const otherStudent = await sql(
+        'SELECT student_profile_id::text FROM academics.basic_exam_candidate ' +
+          'WHERE exam_id=(SELECT exam_id FROM academics.basic_exam ' +
+          'WHERE tenant_id=' +
+          quote(familyTenant) +
+          " AND title='S05 atomic publication E2E QA') AND roll=3;",
+      );
+      expect(familyStudent).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(otherStudent).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(otherStudent).not.toBe(familyStudent);
+
+      const pair = await crypto.subtle.generateKey(
+        {
+          name: 'RSASSA-PKCS1-v1_5',
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([1, 0, 1]),
+          hash: 'SHA-256',
+        },
+        true,
+        ['sign', 'verify'],
+      );
+      const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+      const kid = 'isolated-s05-family-mobile';
+      const jwks = { keys: [{ ...jwk, kid, alg: 'RS256', use: 'sig' }] };
+      vi.stubGlobal('fetch', (uri: string | Request) => {
+        const requested = typeof uri === 'string' ? uri : uri.url;
+        if (requested !== env.MOBILE_OIDC_JWKS_URI)
+          throw Error('External network is forbidden in S05 mobile fixture');
+        return Promise.resolve(
+          new Response(JSON.stringify(jwks), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      });
+      const credential = async (subject: string) => {
+        const issuedAt = Math.floor(Date.now() / 1000);
+        const head = base64Url(JSON.stringify({ alg: 'RS256', kid, typ: 'at+jwt' }));
+        const claims = base64Url(
+          JSON.stringify({
+            iss: env.MOBILE_OIDC_ISSUER,
+            sub: subject,
+            aud: env.MOBILE_OIDC_AUDIENCE,
+            iat: issuedAt,
+            exp: issuedAt + 600,
+            scope: 'openid school_api',
+          }),
+        );
+        const signed = await crypto.subtle.sign(
+          'RSASSA-PKCS1-v1_5',
+          pair.privateKey,
+          new TextEncoder().encode(head + '.' + claims),
+        );
+        return head + '.' + claims + '.' + base64Url(signed);
+      };
+      const studentToken = await credential('s05-signed-student');
+      const guardianToken = await credential('s05-signed-guardian');
+      const studentPage = await persona();
+      const guardianPage = await persona();
+      try {
+        const unauthenticated = await mobileFamilyRequest(
+          guardianPage,
+          undefined,
+          'guardian',
+          familyStudent,
+        );
+        expect(unauthenticated.status).toBe(401);
+        const invalidSignature = await mobileFamilyRequest(
+          guardianPage,
+          guardianToken.slice(0, -3) + 'bad',
+          'guardian',
+          familyStudent,
+        );
+        expect(invalidSignature.status).toBe(401);
+
+        const ownStudent = await mobileFamilyRequest(
+          studentPage,
+          studentToken,
+          'student',
+          familyStudent,
+        );
+        expect(ownStudent.status, JSON.stringify(ownStudent.data)).toBe(200);
+        expect(ownStudent.cacheControl).toBe('no-store');
+        expect(ownStudent.data).toMatchObject({
+          publishedExamReports: [{ revision: 1, gpa: { gpa: 5 } }],
+        });
+        expect(JSON.stringify(ownStudent.data)).toContain('"score":66');
+        expect(JSON.stringify(ownStudent.data)).not.toContain('decisionNote');
+        expect(
+          (await mobileFamilyRequest(studentPage, studentToken, 'student', otherStudent)).status,
+        ).toBe(403);
+
+        const ownGuardian = await mobileFamilyRequest(
+          guardianPage,
+          guardianToken,
+          'guardian',
+          familyStudent,
+        );
+        expect(ownGuardian.status, JSON.stringify(ownGuardian.data)).toBe(200);
+        expect(ownGuardian.data).toMatchObject({
+          publishedExamReports: [{ revision: 1, gpa: { gpa: 5 } }],
+        });
+        expect(JSON.stringify(ownGuardian.data)).toContain('"score":66');
+        expect(JSON.stringify(ownGuardian.data)).not.toContain('requestedBy');
+        expect(JSON.stringify(ownGuardian.data)).not.toContain('decisionNote');
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', otherStudent)).status,
+        ).toBe(403);
+        expect(
+          (
+            await mobileFamilyRequest(
+              guardianPage,
+              guardianToken,
+              'guardian',
+              familyStudent,
+              familyTenant,
+              '95000000-0000-4000-8000-000000000009',
+            )
+          ).status,
+        ).toBe(403);
+        expect(
+          (
+            await mobileFamilyRequest(
+              guardianPage,
+              guardianToken,
+              'guardian',
+              familyStudent,
+              '99300000-0000-4000-8000-000000000001',
+              familyCampus,
+            )
+          ).status,
+        ).toBe(403);
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'student', familyStudent)).status,
+        ).toBe(403);
+
+        // Same still-valid signed bearer must be re-checked against the DB
+        // for each protected request; it must never cache former authority.
+        await sql(
+          'UPDATE people.guardian_student_authority SET portal_access=false ' +
+            'WHERE tenant_id=' +
+            quote(familyTenant) +
+            " AND guardian_person_id='97200000-0000-4000-8000-000000000009';",
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(403);
+        expect(
+          (await mobileFamilyRequest(studentPage, studentToken, 'student', familyStudent)).status,
+        ).toBe(200);
+
+        await sql(
+          'UPDATE people.guardian_student_authority SET portal_access=true, ' +
+            "verification_status='pending' WHERE tenant_id=" +
+            quote(familyTenant) +
+            " AND guardian_person_id='97200000-0000-4000-8000-000000000009';",
+        );
+        expect(
+          (await mobileFamilyRequest(guardianPage, guardianToken, 'guardian', familyStudent))
+            .status,
+        ).toBe(403);
+      } finally {
+        await sql(
+          'UPDATE people.guardian_student_authority SET portal_access=true, ' +
+            "verification_status='verified' WHERE tenant_id=" +
+            quote(familyTenant) +
+            " AND guardian_person_id='97200000-0000-4000-8000-000000000009';",
+        );
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
   it.skipIf(process.env.SCHOOL_S05_OWNER_HTTP_QA !== '1')(
     'publishes genuine original Native Owner AAL1 component results through signed Worker HTTP',
     async () => {
