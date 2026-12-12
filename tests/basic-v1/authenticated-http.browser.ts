@@ -746,6 +746,149 @@ describe('Signed browser requests through production Worker guards and isolated 
       });
       expect(replayedOtp.status).not.toBe(200);
       expect((await request(mfaOwner, 'academics/exams')).status).toBe(200);
+
+      // Exercise the independent publisher identity through the supported
+      // invitation and delegated role flow; never seed its browser session.
+      const publisherRole = await good<{ id: string }>(mfaOwner, 'school/setup', {
+        action: 'role-create',
+        code: 'custom-exam-publisher',
+        name: 'Exam Publisher QA',
+        preset: 'principal',
+      });
+      const publisherEmail = 's05-publisher-' + crypto.randomUUID() + '@example.test';
+      const publisherPassword = crypto.randomUUID() + crypto.randomUUID();
+      const joinedOn = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date;");
+      const staff = await good<{ id: string }>(mfaOwner, 'school/staff', {
+        action: 'create',
+        number: 'S05-PUBLISHER',
+        name: 'Independent Publisher QA',
+        email: publisherEmail,
+        joinedOn,
+      });
+      invitationOutbox.messages.length = 0;
+      const invitation = await request(mfaOwner, 'native/invitations', {
+        action: 'issue',
+        staffId: staff.id,
+        role: 'teacher',
+      });
+      expect(invitation.status).toBe(200);
+      const received = invitationOutbox.messages.find((message) => message.to === publisherEmail);
+      const token = received?.text.match(/invite#token=([0-9a-f]{64})/u)?.[1];
+      if (!token) throw Error('Isolated publisher invitation was not captured');
+      const invited = await persona();
+      await invited.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.31' });
+      expect((await request(invited, 'native/invite-enrollment', { token })).status).toBe(200);
+      expect(
+        (await request(invited, 'native/invite-complete', {
+          token,
+          password: publisherPassword,
+        })).status,
+      ).toBe(201);
+      expect(
+        (await request(invited, 'native/login', {
+          email: publisherEmail,
+          password: publisherPassword,
+        })).status,
+      ).toBe(200);
+
+      const staffList = await good<{
+        staff: Array<{ id: string; version: number; roleId: string }>;
+      }>(mfaOwner, 'school/staff');
+      const publisher = required(staffList.staff.find((row) => row.id === staff.id));
+      await good(mfaOwner, 'school/staff', {
+        action: 'assign-role',
+        staffId: publisher.id,
+        version: publisher.version,
+        expectedRoleId: publisher.roleId,
+        roleId: publisherRole.id,
+        reason: 'Independent exam publication QA',
+      });
+      expect((await request(invited, 'academics/exams')).status).toBe(401);
+
+      const publisherAal1 = await persona();
+      await publisherAal1.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.32' });
+      expect(
+        (await request(publisherAal1, 'native/login', {
+          email: publisherEmail,
+          password: publisherPassword,
+        })).status,
+      ).toBe(200);
+      const publisherAccount = await sql(
+        'SELECT account_id::text FROM iam.account WHERE email=' + quote(publisherEmail) + ';',
+      );
+      expect(publisherAccount).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(publisherAccount).not.toBe(accountId);
+      const activePublisherSession = (assurance: 'aal1' | 'aal2') =>
+        sql(
+          'SELECT session_id::text FROM iam.browser_session_registry WHERE account_id=' +
+            quote(publisherAccount) +
+            ' AND assurance_level=' +
+            quote(assurance) +
+            ' AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1;',
+        );
+      const permission = (session: string, key: string, field: 'allowed' | 'reason') =>
+        sql(
+          'SELECT iam.evaluate_browser_permission(' +
+            quote(session) +
+            '::uuid,' +
+            quote(key) +
+            ')->>' +
+            quote(field) +
+            ';',
+        );
+      const publisherAal1Id = await activePublisherSession('aal1');
+      expect(publisherAal1Id).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(await permission(publisherAal1Id, 'academics.exam.approve', 'reason')).toBe(
+        'step-up-required',
+      );
+
+      const publisherMfa = await request(publisherAal1, 'native/security', {
+        action: 'begin',
+        password: publisherPassword,
+      });
+      expect(publisherMfa.status).toBe(200);
+      if (
+        !isRecord(publisherMfa.data) ||
+        typeof publisherMfa.data[totpKey] !== 'string' ||
+        typeof publisherMfa.data.envelope !== 'string'
+      )
+        throw Error('Independent publisher MFA enrollment did not return required data');
+      const publisherEnrollment = schoolMfaCode(
+        publisherMfa.data[totpKey],
+        Math.floor(Date.now() / 30000) - 1,
+      );
+      expect(
+        (await request(publisherAal1, 'native/security', {
+          action: 'enable',
+          password: publisherPassword,
+          envelope: publisherMfa.data.envelope,
+          code: publisherEnrollment,
+        })).status,
+      ).toBe(200);
+      expect((await request(publisherAal1, 'academics/exams')).status).toBe(401);
+
+      const publisherAal2 = await persona();
+      await publisherAal2.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.33' });
+      const publisherOtp = schoolMfaCode(
+        publisherMfa.data[totpKey],
+        Math.floor(Date.now() / 30000),
+      );
+      expect(
+        (await request(publisherAal2, 'native/login', {
+          email: publisherEmail,
+          password: publisherPassword,
+          code: publisherOtp,
+        })).status,
+      ).toBe(200);
+      const publisherAal2Id = await activePublisherSession('aal2');
+      expect(publisherAal2Id).toMatch(/^[0-9a-f-]{36}$/u);
+      expect(publisherAal2Id).not.toBe(aal2SessionId);
+      expect(await permission(publisherAal2Id, 'academics.exam.approve', 'allowed')).toBe('true');
+      expect(await permission(publisherAal2Id, 'academics.marks.approve', 'allowed')).toBe('true');
+      expect(await permission(publisherAal2Id, 'school.basic.roles.manage', 'allowed')).toBe(
+        'false',
+      );
+      expect((await request(publisherAal2, 'academics/exams')).status).toBe(200);
     },
   );
 
