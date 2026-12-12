@@ -1726,6 +1726,39 @@ describe('Signed browser requests through production Worker guards and isolated 
         sourceRevision: 1,
         expectedSourceHash: approvedFirst.revisionHash,
       });
+      // A browser with an outdated revision must not overwrite the newly
+      // approved score, even with a fresh idempotency key.
+      const staleCorrection = {
+        action: 'correct-request',
+        examId,
+        subjectId,
+        studentId,
+        code: 'WRITTEN',
+        state: 'scored',
+        score: 68,
+        reason: 'Stale browser correction must be refused',
+        expectedVersion: source.expectedVersion,
+        expectedSourceHash: plan.evidenceHash,
+        releaseHash: plan.evidenceHash,
+      };
+      const staleResponse = await request(
+        teacherBrowser,
+        'academics/component-marks',
+        staleCorrection,
+        's05-http-stale-source-001',
+      );
+      expect(staleResponse.status).toBe(409);
+      const stillCurrent = await good<{
+        score: number;
+        sourceRevision: number;
+        expectedSourceHash: string;
+      }>(teacherBrowser, correctionSourcePath);
+      expect(stillCurrent).toMatchObject({
+        score: 66,
+        sourceRevision: 1,
+        expectedSourceHash: approvedFirst.revisionHash,
+      });
+
       const requestSecond = await good<{ requestId: string; status: string }>(
         teacherBrowser,
         'academics/component-marks',
@@ -1745,6 +1778,25 @@ describe('Signed browser requests through production Worker guards and isolated 
         's05-http-independent-request-002',
       );
       expect(requestSecond).toMatchObject({ ok: true, status: 'pending' });
+      const pendingConflict = await request(
+        teacherBrowser,
+        'academics/component-marks',
+        {
+          ...staleCorrection,
+          expectedSourceHash: approvedFirst.revisionHash,
+          reason: 'Competing pending correction must be refused',
+        },
+        's05-http-pending-conflict-001',
+      );
+      expect(pendingConflict.status).toBe(409);
+      const pendingReport = await good<{
+        revision: number;
+        subjects: Array<{ components: Array<{ code: string; score: number }> }>;
+      }>(owner, basePath + '&view=published-result&studentId=' + studentId);
+      expect(pendingReport.revision).toBe(1);
+      expect(pendingReport.subjects.flatMap((s) => s.components)).toContainEqual(
+        expect.objectContaining({ code: 'WRITTEN', score: 66 }),
+      );
       const approvedSecond = await good<{ revision: number }>(
         owner,
         'academics/component-marks',
