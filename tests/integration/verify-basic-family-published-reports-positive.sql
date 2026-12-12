@@ -101,6 +101,10 @@ BEGIN
  result:=platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value);
  IF result IS NULL OR result->'publishedExamReports'->0->>'examId'<>exam_value::text
  THEN RAISE EXCEPTION 'verified guardian result missing'; END IF;
+ IF result->'publishedExamReports'->0 ? 'requestedBy'
+ OR result->'publishedExamReports'->0 ? 'decisionNote'
+ OR result->'publishedExamReports'->0 ? 'audit'
+ THEN RAISE EXCEPTION 'guardian received private correction metadata'; END IF;
  IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-student',tid,campus,'student',other_student)
  IS NOT NULL THEN RAISE EXCEPTION 'student read another student'; END IF;
  IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',other_student)
@@ -113,5 +117,56 @@ BEGIN
  WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
  IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
  IS NOT NULL THEN RAISE EXCEPTION 'revoked guardian read existing publication'; END IF;
+ UPDATE people.guardian_student_authority SET portal_access=true
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
+ IS NULL THEN RAISE EXCEPTION 'restored verified guardian cannot read publication'; END IF;
+
+ -- A pending, no-longer-verified guardian must lose access immediately.
+ UPDATE people.guardian_student_authority SET verification_status='pending'
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
+ IS NOT NULL THEN RAISE EXCEPTION 'pending guardian regained verified publication'; END IF;
+ UPDATE people.guardian_student_authority SET verification_status='rejected'
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
+ IS NOT NULL THEN RAISE EXCEPTION 'rejected guardian retained publication'; END IF;
+ UPDATE people.guardian_student_authority SET verification_status='verified'
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+
+ -- Expired authority must be denied even if portal_access and verified remain.
+ UPDATE people.guardian_student_authority SET effective_to=current_date-1
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
+ IS NOT NULL THEN RAISE EXCEPTION 'expired guardian authority disclosed publication'; END IF;
+ UPDATE people.guardian_student_authority SET effective_to=NULL
+ WHERE tenant_id=tid AND guardian_person_id=guardian_person AND student_person_id=actor_person;
+
+ -- Unlinking the guardian must invalidate every existing family dashboard read.
+ DELETE FROM iam.person_link WHERE tenant_id=tid AND account_id=guardian_account
+ AND person_id=guardian_person;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value)
+ IS NOT NULL THEN RAISE EXCEPTION 'unlinked guardian retained publication access'; END IF;
+ INSERT INTO iam.person_link(tenant_id,account_id,person_id)
+ VALUES(tid,guardian_account,guardian_person);
+
+ -- Role capability removal must suppress grades, not accidentally reveal them
+ -- via another already-authorized timetable/attendance dashboard component.
+ DELETE FROM iam.role_permission WHERE tenant_id=tid AND role_id=guardian_role
+ AND permission_key='grades.read.published';
+ result:=platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',student_value);
+ IF result IS NULL OR result->'publishedExamReports'<>'[]'::jsonb
+ OR result->'publishedResults'<>'[]'::jsonb
+ THEN RAISE EXCEPTION 'guardian with revoked grades capability received results %',result; END IF;
+ INSERT INTO iam.role_permission(tenant_id,role_id,permission_key)
+ VALUES(tid,guardian_role,'grades.read.published') ON CONFLICT DO NOTHING;
+
+ -- A guardian's temporary revocation must never revoke the student's own
+ -- person-linked published result or disclose the unrelated student's data.
+ result:=platform.resolve_mobile_family_dashboard(issuer,'s05-signed-student',tid,campus,'student',student_value);
+ IF result IS NULL OR result->'publishedExamReports'->0->>'examId'<>exam_value::text
+ THEN RAISE EXCEPTION 'guardian changes improperly revoked student own result'; END IF;
+ IF platform.resolve_mobile_family_dashboard(issuer,'s05-signed-guardian',tid,campus,'guardian',other_student)
+ IS NOT NULL THEN RAISE EXCEPTION 'restored guardian gained unrelated student access'; END IF;
 END $family_positive$;
-SELECT 'S05 BASIC-36 signed self / verified guardian / revised GPA / revocation / cross-scope PASS' AS result;
+SELECT 'S05 BASIC-36 signed student / verified guardian / revised GPA / portal, expiry, unlink, capability revocation / cross-scope PASS' AS result;
