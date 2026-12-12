@@ -779,16 +779,20 @@ describe('Signed browser requests through production Worker guards and isolated 
       await invited.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.31' });
       expect((await request(invited, 'native/invite-enrollment', { token })).status).toBe(200);
       expect(
-        (await request(invited, 'native/invite-complete', {
-          token,
-          password: publisherPassword,
-        })).status,
+        (
+          await request(invited, 'native/invite-complete', {
+            token,
+            password: publisherPassword,
+          })
+        ).status,
       ).toBe(201);
       expect(
-        (await request(invited, 'native/login', {
-          email: publisherEmail,
-          password: publisherPassword,
-        })).status,
+        (
+          await request(invited, 'native/login', {
+            email: publisherEmail,
+            password: publisherPassword,
+          })
+        ).status,
       ).toBe(200);
 
       const staffList = await good<{
@@ -808,10 +812,12 @@ describe('Signed browser requests through production Worker guards and isolated 
       const publisherAal1 = await persona();
       await publisherAal1.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.32' });
       expect(
-        (await request(publisherAal1, 'native/login', {
-          email: publisherEmail,
-          password: publisherPassword,
-        })).status,
+        (
+          await request(publisherAal1, 'native/login', {
+            email: publisherEmail,
+            password: publisherPassword,
+          })
+        ).status,
       ).toBe(200);
       const publisherAccount = await sql(
         'SELECT account_id::text FROM iam.account WHERE email=' + quote(publisherEmail) + ';',
@@ -948,9 +954,9 @@ describe('Signed browser requests through production Worker guards and isolated 
         exams: Array<{ id: string; state: string }>;
       }>(mfaOwner, 'academics/exams');
       const draftState = required(beforePublish.exams.find((row) => row.id === draft.examId)).state;
-      expect(
-        (await request(publisherAal1, 'academics/exams', publish, publishKey)).status,
-      ).toBe(403);
+      expect((await request(publisherAal1, 'academics/exams', publish, publishKey)).status).toBe(
+        403,
+      );
       const afterDenied = await good<{ exams: Array<{ id: string; state: string }> }>(
         mfaOwner,
         'academics/exams',
@@ -975,12 +981,14 @@ describe('Signed browser requests through production Worker guards and isolated 
         Math.floor(Date.now() / 30000) - 1,
       );
       expect(
-        (await request(publisherAal1, 'native/security', {
-          action: 'enable',
-          password: publisherPassword,
-          envelope: publisherMfa.data.envelope,
-          code: publisherEnrollment,
-        })).status,
+        (
+          await request(publisherAal1, 'native/security', {
+            action: 'enable',
+            password: publisherPassword,
+            envelope: publisherMfa.data.envelope,
+            code: publisherEnrollment,
+          })
+        ).status,
       ).toBe(200);
       expect((await request(publisherAal1, 'academics/exams')).status).toBe(401);
 
@@ -991,11 +999,13 @@ describe('Signed browser requests through production Worker guards and isolated 
         Math.floor(Date.now() / 30000),
       );
       expect(
-        (await request(publisherAal2, 'native/login', {
-          email: publisherEmail,
-          password: publisherPassword,
-          code: publisherOtp,
-        })).status,
+        (
+          await request(publisherAal2, 'native/login', {
+            email: publisherEmail,
+            password: publisherPassword,
+            code: publisherOtp,
+          })
+        ).status,
       ).toBe(200);
       const publisherAal2Id = await activePublisherSession('aal2');
       expect(publisherAal2Id).toMatch(/^[0-9a-f-]{36}$/u);
@@ -1007,9 +1017,9 @@ describe('Signed browser requests through production Worker guards and isolated 
       );
       expect((await request(publisherAal2, 'academics/exams')).status).toBe(200);
       await good(publisherAal2, 'academics/exams', publish, publishKey);
-      expect(
-        (await good(publisherAal2, 'academics/exams', publish, publishKey)).replayed,
-      ).toBe(true);
+      expect((await good(publisherAal2, 'academics/exams', publish, publishKey)).replayed).toBe(
+        true,
+      );
       const afterPublish = await good<{
         exams: Array<{ id: string; state: string }>;
       }>(mfaOwner, 'academics/exams');
