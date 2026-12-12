@@ -3,6 +3,15 @@
 set -euo pipefail
 umask 077
 
+# Native MFA AAL2 browser acceptance may run only against the disposable
+# Native AUTH source and real HTTP harness; never silently skip the requested QA.
+if [[ "${SCHOOL_S05_NATIVE_MFA_HTTP_QA:-0}" == 1 &&
+      ( "${1:-}" != setup ||
+        "${SCHOOL_BASIC_V1_HTTP:-0}" != 1 ||
+        "${SCHOOL_NATIVE_AUTH:-0}" != 1 ) ]]; then
+  echo 'S05 Native MFA AAL2 HTTP QA requires isolated Native AUTH and signed HTTP setup' >&2
+  exit 2
+fi
 # Family signed-bearer HTTP QA requires the real published/corrected family
 # fixture and exact preceding S04/S05 source steps, not a hand-built response.
 if [[ "${SCHOOL_S05_FAMILY_HTTP_QA:-0}" == 1 &&

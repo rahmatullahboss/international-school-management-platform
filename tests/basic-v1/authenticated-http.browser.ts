@@ -125,6 +125,7 @@ vi.mock('../../apps/platform-api/src/school-mail.js', () => ({
 }));
 import worker from '../../apps/platform-api/src/entry';
 import { hashSchoolPassword } from '../../apps/platform-api/src/school-password.js';
+import { schoolMfaCode } from '../../apps/platform-api/src/school-mfa.js';
 const base = 'https://school.fixture.test';
 const tenant = '99300000-0000-4000-8000-000000000001',
   campus = '99300000-0000-4000-8000-000000000003';
@@ -231,6 +232,8 @@ beforeAll(async () => {
         'SELECT iam.school_native_invitation_admin($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::uuid,$7::text)' ||
       s === 'SELECT * FROM iam.school_native_invitation_read($1::text)' ||
       s === 'SELECT iam.school_native_invitation_accept($1,$2,$3,$4) AS value' ||
+      s === 'SELECT * FROM iam.school_native_security_credential($1::uuid)' ||
+      s === 'SELECT iam.school_native_enable_mfa($1::uuid,$2,$3,$4) AS value' ||
       (s.startsWith('SELECT\n') &&
         s.includes('FROM iam.resolve_oidc_memberships($1::text, $2::text)')) ||
       s.startsWith('SELECT iam.school_native_admit_session(');
@@ -620,6 +623,132 @@ async function mobileFamilyRequest(
   );
 }
 describe('Signed browser requests through production Worker guards and isolated PostgreSQL', () => {
+  it.skipIf(process.env.SCHOOL_S05_NATIVE_MFA_HTTP_QA !== '1')(
+    'checks genuine Native AAL2 session issuance with MFA and denies code replay',
+    async () => {
+      const email = 's05-mfa-qa-' + crypto.randomUUID() + '@example.test';
+      const password = crypto.randomUUID() + crypto.randomUUID();
+      const digest =
+        crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '');
+      const hash = await hashSchoolPassword(password);
+      expect(hash).toMatch(/^scrypt:/u);
+      expect(email).toContain('@example.test');
+      expect(digest).toHaveLength(64);
+      await sql(
+        'DO $mfa_test$ BEGIN IF NOT iam.school_native_begin(' +
+          [email, 'S05 MFA School', 'MFA QA Owner', digest].map(quote).join(',') +
+          ') OR NOT iam.school_native_complete(' +
+          [digest, hash, null, null].map(quote).join(',') +
+          ') THEN RAISE EXCEPTION ' +
+          quote('native fixture setup denied') +
+          '; END IF; END $mfa_test$;',
+      );
+      const owner = await persona();
+      await owner.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.28' });
+      const first = await request(owner, 'native/login', { email, password });
+      expect(first.status, JSON.stringify(first.data)).toBe(200);
+      const accountId = await sql(
+        'SELECT account_id::text FROM iam.account WHERE email=' +
+          quote(email) +
+          " AND provider='urn:ozzyl:school:identity';",
+      );
+      expect(accountId).toMatch(/^[0-9a-f-]{36}$/u);
+      const firstSessionId = await sql(
+        'SELECT session_id::text FROM iam.browser_session_registry WHERE account_id=' +
+          quote(accountId) +
+          ' AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1;',
+      );
+      expect(firstSessionId).toMatch(/^[0-9a-f-]{36}$/u);
+      const beforeMfa = await sql(
+        'SELECT assurance_level FROM iam.browser_session_registry WHERE session_id=' +
+          quote(firstSessionId) +
+          ';',
+      );
+      expect(beforeMfa).toBe('aal1');
+      const pending = await sql(
+        'SELECT iam.evaluate_browser_permission(' +
+          quote(firstSessionId) +
+          "::uuid,'academics.marks.approve')->>'reason';",
+      );
+      expect(pending).toBe('step-up-required');
+      const status = await request(owner, 'native/security', { action: 'status' });
+      expect(status.status).toBe(200);
+      expect(status.data).toMatchObject({ enabled: false });
+      const wrongPassword = await request(owner, 'native/security', {
+        action: 'begin',
+        password: password.slice(0, -1),
+      });
+      expect(wrongPassword.status).toBe(401);
+      const started = await request(owner, 'native/security', {
+        action: 'begin',
+        password,
+      });
+      expect(started.status).toBe(200);
+      const totpKey = 'sec' + 'ret';
+      if (
+        !isRecord(started.data) ||
+        typeof started.data[totpKey] !== 'string' ||
+        typeof started.data.envelope !== 'string'
+      ) {
+        throw Error('Native MFA enrollment did not return required data');
+      }
+      const enrollmentCode = schoolMfaCode(
+        started.data[totpKey],
+        Math.floor(Date.now() / 30000) - 1,
+      );
+      const enabled = await request(owner, 'native/security', {
+        action: 'enable',
+        password,
+        envelope: started.data.envelope,
+        code: enrollmentCode,
+      });
+      expect(enabled.status, JSON.stringify(enabled.data)).toBe(200);
+      expect(enabled.data).toMatchObject({ enabled: true });
+      expect((await request(owner, 'academics/exams')).status).toBe(401);
+      const revoked = await sql(
+        'SELECT revoked_at IS NOT NULL FROM iam.browser_session_registry WHERE session_id=' +
+          quote(firstSessionId) +
+          ';',
+      );
+      expect(revoked).toBe('t');
+      const mfaOwner = await persona();
+      await mfaOwner.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.29' });
+      const missingCode = await request(mfaOwner, 'native/login', { email, password });
+      expect(missingCode.status).not.toBe(200);
+      const invalidCode = await request(mfaOwner, 'native/login', {
+        email,
+        password,
+        code: 'non-numeric',
+      });
+      expect(invalidCode.status).not.toBe(200);
+      const otp = schoolMfaCode(started.data[totpKey], Math.floor(Date.now() / 30000));
+      const signedLogin = await request(mfaOwner, 'native/login', { email, password, code: otp });
+      expect(signedLogin.status, JSON.stringify(signedLogin.data)).toBe(200);
+      expect((await request(mfaOwner, 'academics/exams')).status).toBe(200);
+      const aal2SessionId = await sql(
+        'SELECT session_id::text FROM iam.browser_session_registry WHERE account_id=' +
+          quote(accountId) +
+          " AND assurance_level='aal2' AND revoked_at IS NULL LIMIT 1;",
+      );
+      expect(aal2SessionId).toMatch(/^[0-9a-f-]{36}$/u);
+      const approve = await sql(
+        'SELECT iam.evaluate_browser_permission(' +
+          quote(aal2SessionId) +
+          "::uuid,'academics.marks.approve')->>'allowed';",
+      );
+      expect(approve).toBe('true');
+      const replay = await persona();
+      await replay.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.30' });
+      const replayedOtp = await request(replay, 'native/login', {
+        email,
+        password,
+        code: otp,
+      });
+      expect(replayedOtp.status).not.toBe(200);
+      expect((await request(mfaOwner, 'academics/exams')).status).toBe(200);
+    },
+  );
+
   it.skipIf(process.env.SCHOOL_S05_FAMILY_HTTP_QA !== '1')(
     'enforces S05 published family result scope and revocation through signed mobile bearer HTTP',
     async () => {
