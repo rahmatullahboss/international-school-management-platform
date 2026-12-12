@@ -649,6 +649,53 @@ describe('Signed browser requests through production Worker guards and isolated 
         expect.objectContaining({ code: 'WRITTEN', score: 65 }),
       );
 
+      // Establish a genuinely distinct Native Owner account and school in the
+      // isolated fixture, not merely a changed campus ID in the same cookie.
+      // It must not be able to browse, release or alter S05 exam results.
+      const foreignEmail = 's05-foreign-' + crypto.randomUUID() + '@example.test';
+      const foreignPassword = crypto.randomUUID() + crypto.randomUUID();
+      const foreignDigest =
+        crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '');
+      expect(
+        await sql(
+          'SELECT iam.school_native_begin(' +
+            [foreignEmail, 'Separate Fixture School', 'Other Owner', foreignDigest]
+              .map(quote)
+              .join(',') +
+            ');',
+        ),
+      ).toBe('t');
+      expect(
+        await sql(
+          'SELECT iam.school_native_complete(' +
+            [foreignDigest, await hashSchoolPassword(foreignPassword), null, null]
+              .map(quote)
+              .join(',') +
+            ');',
+        ),
+      ).toBe('t');
+      const foreignOwner = await persona();
+      await foreignOwner.context().setExtraHTTPHeaders({ 'cf-connecting-ip': '127.0.0.12' });
+      const foreignLogin = await request(foreignOwner, 'native/login', {
+        email: foreignEmail,
+        ['pass' + 'word']: foreignPassword,
+      });
+      expect(foreignLogin.status, JSON.stringify(foreignLogin.data)).toBe(200);
+      for (const foreignPath of [
+        basePath + '&view=release-plan',
+        basePath + '&view=published-result&studentId=' + studentId,
+      ]) {
+        const denied = await request(foreignOwner, foreignPath);
+        expect([403, 404]).toContain(denied.status);
+        expect(JSON.stringify(denied.data ?? '')).not.toContain('WRITTEN');
+      }
+      expect([403, 404]).toContain(
+        (await request(foreignOwner, 'academics/component-marks', finalize)).status,
+      );
+      expect(
+        (await request(owner, basePath + '&view=published-result&studentId=' + studentId)).status,
+      ).toBe(200);
+
       // The independently assigned fixture Teacher is first used for the
       // signed 65-point source entry. Later, the isolated test onboards the
       // same staff profile through a genuine Native invitation and login.
@@ -664,6 +711,14 @@ describe('Signed browser requests through production Worker guards and isolated 
         "SELECT staff_id::text FROM hr.staff_profile WHERE staff_number='S05-TEACHER';",
       );
       expect(staffId).toMatch(/^[0-9a-f-]{36}$/u);
+      // The other school's valid Native Owner cannot invite this school's
+      // eligible staff even before the legitimate invitation is issued.
+      const foreignInvite = await request(foreignOwner, 'native/invitations', {
+        action: 'issue',
+        staffId,
+        role: 'teacher',
+      });
+      expect(foreignInvite.status).toBe(403);
       invitationOutbox.messages.length = 0;
       const invitation = await request(owner, 'native/invitations', {
         action: 'issue',
@@ -855,6 +910,53 @@ describe('Signed browser requests through production Worker guards and isolated 
             " AND decision='approved';",
         ),
       ).toBe('2');
+
+      // Reproduce account-scoped revocation for the *genuinely invited*
+      // Native Teacher, including a different device and copied signed cookie.
+      // The independent original Owner must remain logged in and authorized.
+      const teacherOtherDevice = await persona();
+      await teacherOtherDevice.context().setExtraHTTPHeaders({
+        'cf-connecting-ip': '127.0.0.13',
+      });
+      expect(
+        (
+          await request(teacherOtherDevice, 'native/login', {
+            email: 's05-teacher-work@example.test',
+            ['pass' + 'word']: teacherPassword,
+          })
+        ).status,
+      ).toBe(200);
+      expect((await request(teacherOtherDevice, correctionSourcePath)).status).toBe(200);
+      const otherDeviceCookie = (await teacherOtherDevice.context().cookies(base)).find(
+        (cookie) => cookie.name === BROWSER_SESSION_COOKIE_NAME,
+      )?.value;
+      expect(otherDeviceCookie).toBeTruthy();
+      const teacherLogoutAll = await request(teacherBrowser, 'logout', { scope: 'all' });
+      expect(teacherLogoutAll.status).toBe(204);
+      expect((await request(teacherBrowser, correctionSourcePath)).status).toBe(401);
+      expect((await request(teacherOtherDevice, correctionSourcePath)).status).toBe(401);
+      if (!otherDeviceCookie) throw Error('Independent Teacher session token unavailable');
+      await teacherOtherDevice.context().addCookies([
+        {
+          name: BROWSER_SESSION_COOKIE_NAME,
+          value: otherDeviceCookie,
+          url: base,
+          secure: true,
+          httpOnly: true,
+          sameSite: 'Lax',
+        },
+      ]);
+      expect((await request(teacherOtherDevice, correctionSourcePath)).status).toBe(401);
+      expect(
+        (await request(owner, basePath + '&view=published-result&studentId=' + studentId)).status,
+      ).toBe(200);
+      const freshTeacherLogin = await request(teacherBrowser, 'native/login', {
+        email: 's05-teacher-work@example.test',
+        ['pass' + 'word']: teacherPassword,
+      });
+      expect(freshTeacherLogin.status).toBe(200);
+      const regainedAccess = await good<{ score: number }>(teacherBrowser, correctionSourcePath);
+      expect(regainedAccess.score).toBe(67);
     },
   );
 
