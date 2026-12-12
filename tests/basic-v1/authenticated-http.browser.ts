@@ -1031,6 +1031,62 @@ describe('Signed browser requests through production Worker guards and isolated 
         'academics/exams?view=detail&examId=' + draft.examId,
       );
       expect(publishedDetail.candidates.map((row) => row.studentId)).toContain(candidate.id);
+
+      // An active AAL2 publisher is not a role administrator, and losing the
+      // delegated role must revoke the already-issued signed browser cookie.
+      expect(
+        (
+          await request(publisherAal2, 'school/setup', {
+            action: 'role-create',
+            code: 'custom-publisher-forbidden',
+            name: 'Forbidden Publisher Role',
+            preset: 'principal',
+          })
+        ).status,
+      ).toBe(403);
+      const currentStaff = await good<{
+        staff: Array<{ id: string; version: number; roleId: string }>;
+      }>(mfaOwner, 'school/staff');
+      const currentPublisher = required(currentStaff.staff.find((row) => row.id === staff.id));
+      expect(currentPublisher.roleId).toBe(publisherRole.id);
+      await good(mfaOwner, 'school/staff', {
+        action: 'assign-role',
+        staffId: currentPublisher.id,
+        version: currentPublisher.version,
+        expectedRoleId: currentPublisher.roleId,
+        roleId: publisher.roleId,
+        reason: 'Revoke delegated exam publisher QA',
+      });
+      expect((await request(publisherAal2, 'academics/exams', publish, publishKey)).status).toBe(
+        401,
+      );
+      expect(
+        (await request(publisherAal2, 'academics/exams', publish, publishKey + '-new')).status,
+      ).toBe(401);
+      expect(
+        (await request(publisherAal2, 'academics/exams?view=detail&examId=' + draft.examId)).status,
+      ).toBe(401);
+      expect(
+        await sql(
+          'SELECT revoked_at IS NOT NULL FROM iam.browser_session_registry WHERE session_id=' +
+            quote(publisherAal2Id) +
+            ';',
+        ),
+      ).toBe('t');
+      const ownerDetail = await good<ExamDetail>(
+        mfaOwner,
+        'academics/exams?view=detail&examId=' + draft.examId,
+      );
+      expect(ownerDetail.candidates.map((row) => row.studentId)).toEqual(
+        publishedDetail.candidates.map((row) => row.studentId),
+      );
+      const finalExams = await good<{ exams: Array<{ id: string; state: string }> }>(
+        mfaOwner,
+        'academics/exams',
+      );
+      expect(required(finalExams.exams.find((row) => row.id === draft.examId)).state).toBe(
+        'published',
+      );
     },
   );
 
