@@ -59,6 +59,44 @@ const browserCpuAffinity = (() => {
   return cpus.length > 0 ? cpus.join(',') : undefined;
 })();
 
+// S05's opt-in HTTP suites were previously absent from the full local release
+// plan. Use separate fixtures for reviewed Native publication and signed
+// Mobile family reads; never inherit optional SCHOOL_* flags for these gates.
+function s05HttpPlan() {
+  return [17, 18].flatMap((version) => {
+    const common = {
+      SCHOOL_V1_PG_IMAGE: 'postgres:' + version,
+      SCHOOL_BASIC_V1_HTTP: '1',
+      SCHOOL_NATIVE_AUTH: '1',
+      GOMAXPROCS: '2',
+    };
+    return [
+      {
+        ...pg('pg' + version + '-s05-native-release-http', 'setup', {
+          ...common,
+          SCHOOL_REVIEWED_RELEASE_RUNNER_QA: '1',
+          SCHOOL_S05_OWNER_HTTP_QA: '1',
+          SCHOOL_S05_NATIVE_MFA_HTTP_QA: '1',
+        }),
+        cleanSchoolEnv: true,
+      },
+      {
+        ...pg('pg' + version + '-s05-family-http', 'setup', {
+          ...common,
+          SCHOOL_S04_CANDIDATE: '1',
+          SCHOOL_S05_BINDING_CANDIDATE: '1',
+          SCHOOL_S05_COMPONENT_CANDIDATE: '1',
+          SCHOOL_S05_WRITER_CANDIDATE: '1',
+          SCHOOL_S05_RELEASE_E2E_CANDIDATE: '1',
+          SCHOOL_S05_FAMILY_CANDIDATE: '1',
+          SCHOOL_S05_FAMILY_HTTP_QA: '1',
+        }),
+        cleanSchoolEnv: true,
+      },
+    ];
+  });
+}
+
 function webPlan(quick) {
   const common = [
     npm('format', 'format:check'),
@@ -87,6 +125,7 @@ function webPlan(quick) {
       // Bound Go scheduler threads to prevent host-wide pthread exhaustion.
       GOMAXPROCS: '2',
     }),
+    ...s05HttpPlan(),
     pg('pg18-personas', 'persona'),
     pg('pg18-admissions', 'admissions'),
     pg('pg18-mobile', 'mobile'),
@@ -268,6 +307,28 @@ if (process.argv.includes('--self-test')) {
         s.env.NODE_OPTIONS === '--v8-pool-size=1',
     ),
   );
+  const s05 = s05HttpPlan();
+  assert.equal(s05.length, 4);
+  for (const version of [17, 18]) {
+    const native = all.find((s) => s.id === 'pg' + version + '-s05-native-release-http');
+    const family = all.find((s) => s.id === 'pg' + version + '-s05-family-http');
+    for (const gate of [native, family]) {
+      assert.ok(gate);
+      assert.equal(gate.cleanSchoolEnv, true);
+      assert.equal(gate.env.SCHOOL_V1_PG_IMAGE, 'postgres:' + version);
+      assert.equal(gate.env.SCHOOL_BASIC_V1_HTTP, '1');
+      assert.equal(gate.env.SCHOOL_NATIVE_AUTH, '1');
+      assert.ok(webPlan(false).some((s) => s.id === gate.id));
+      assert.ok(!webPlan(true).some((s) => s.id === gate.id));
+    }
+    assert.equal(native.env.SCHOOL_REVIEWED_RELEASE_RUNNER_QA, '1');
+    assert.equal(native.env.SCHOOL_S05_OWNER_HTTP_QA, '1');
+    assert.equal(native.env.SCHOOL_S05_NATIVE_MFA_HTTP_QA, '1');
+    assert.equal(family.env.SCHOOL_S05_FAMILY_HTTP_QA, '1');
+    assert.equal(family.env.SCHOOL_S05_RELEASE_E2E_CANDIDATE, '1');
+    assert.equal(family.env.SCHOOL_S05_FAMILY_CANDIDATE, '1');
+    assert.equal(family.env.SCHOOL_REVIEWED_RELEASE_RUNNER_QA, undefined);
+  }
   const coverageGate = all.find((s) => s.id === 'unit-coverage');
   assert.ok(coverageGate?.args.includes('--coverage'));
   assert.deepEqual(coverageGate.env, boundedJsEnv);
@@ -468,7 +529,14 @@ for (const s of steps.slice(initialCompleted)) {
   try {
     result = spawnSync(s.command, s.args, {
       cwd: resolve(root, s.cwd ?? '.'),
-      env: { ...safeEnv, ...s.env },
+      env: {
+        ...(s.cleanSchoolEnv
+          ? Object.fromEntries(
+              Object.entries(safeEnv).filter(([key]) => !key.startsWith('SCHOOL_')),
+            )
+          : safeEnv),
+        ...s.env,
+      },
       stdio: ['ignore', fd, fd],
     });
   } finally {
