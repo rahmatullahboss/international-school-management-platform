@@ -842,6 +842,123 @@ describe('Signed browser requests through production Worker guards and isolated 
         'step-up-required',
       );
 
+      // Create a real draft and candidate in the same school through the
+      // signed Owner APIs. AAL1 denial must not publish or consume the key.
+      const endsOn = await sql("SELECT (clock_timestamp() AT TIME ZONE 'Asia/Dhaka')::date+350;");
+      const year = await good(mfaOwner, 'school/setup', {
+        action: 'year',
+        code: 'S05PUB-Y',
+        name: 'Publisher QA Year',
+        startsOn: joinedOn,
+        endsOn,
+      });
+      const term = await good(mfaOwner, 'school/setup', {
+        action: 'term',
+        code: 'S05PUB-T',
+        name: 'Publisher QA Term',
+        yearId: year.id,
+        startsOn: joinedOn,
+        endsOn,
+        sequence: 1,
+      });
+      const curriculum = await good(mfaOwner, 'school/setup', {
+        action: 'curriculum',
+        code: 'S05PUB-C',
+        name: 'Publisher QA Curriculum',
+        startsOn: joinedOn,
+      });
+      const program = await good(mfaOwner, 'school/setup', {
+        action: 'program',
+        code: 'S05PUB-P',
+        name: 'Publisher QA Program',
+        curriculumId: curriculum.id,
+        grades: ['Grade 1'],
+      });
+      const course = await good(mfaOwner, 'school/setup', {
+        action: 'course',
+        code: 'S05PUB-COURSE',
+        name: 'Publisher QA Course',
+        curriculumId: curriculum.id,
+      });
+      const catalog = await good<{
+        programs: Array<{ id: string; grades: Array<{ id: string }> }>;
+      }>(mfaOwner, 'school/setup');
+      const grade = required(
+        required(catalog.programs.find((row) => row.id === program.id)).grades[0],
+      );
+      const section = await good(mfaOwner, 'school/setup', {
+        action: 'section',
+        code: 'S05PUB-S',
+        name: 'Publisher QA Section',
+        courseId: course.id,
+        termId: term.id,
+        programId: program.id,
+        gradeId: grade.id,
+        capacity: 30,
+      });
+      const teacherStaff = await good(mfaOwner, 'school/staff', {
+        action: 'create',
+        number: 'S05-PUB-TEACHER',
+        name: 'Publisher QA Separate Teacher',
+        email: 's05-pub-teacher-' + crypto.randomUUID() + '@example.test',
+        joinedOn,
+      });
+      await good(mfaOwner, 'school/setup', {
+        action: 'teacher',
+        sectionId: section.id,
+        staffId: teacherStaff.id,
+        startsOn: joinedOn,
+        role: 'teacher',
+      });
+      const candidate = await good(mfaOwner, 'office/students', {
+        sectionId: section.id,
+        admissionDate: joinedOn,
+        birthDate: '',
+        roll: 1,
+        studentNumber: 'S05-PUB-001',
+        givenName: 'Synthetic Student',
+        familyName: '',
+        guardianName: 'Synthetic Guardian',
+        phone: '01700000000',
+      });
+      const draft = await good(mfaOwner, 'academics/exams', {
+        action: 'create',
+        sectionId: section.id,
+        title: 'Independent Publisher QA Exam',
+      });
+      const subject = await good(mfaOwner, 'academics/exams', {
+        action: 'subject',
+        examId: draft.examId,
+        version: draft.version,
+        courseId: course.id,
+        teacherId: teacherStaff.id,
+        date: joinedOn,
+        startsAt: '10:00',
+        endsAt: '11:00',
+        maxMarks: 100,
+      });
+      const publish = {
+        action: 'publish',
+        examId: draft.examId,
+        version: subject.version,
+        studentIds: [candidate.id],
+      };
+      const publishKey = 's05-independent-native-publish-001';
+      const beforePublish = await good<{
+        exams: Array<{ id: string; state: string }>;
+      }>(mfaOwner, 'academics/exams');
+      const draftState = required(beforePublish.exams.find((row) => row.id === draft.examId)).state;
+      expect(
+        (await request(publisherAal1, 'academics/exams', publish, publishKey)).status,
+      ).toBe(403);
+      const afterDenied = await good<{ exams: Array<{ id: string; state: string }> }>(
+        mfaOwner,
+        'academics/exams',
+      );
+      expect(required(afterDenied.exams.find((row) => row.id === draft.examId)).state).toBe(
+        draftState,
+      );
+
       const publisherMfa = await request(publisherAal1, 'native/security', {
         action: 'begin',
         password: publisherPassword,
@@ -889,6 +1006,21 @@ describe('Signed browser requests through production Worker guards and isolated 
         'false',
       );
       expect((await request(publisherAal2, 'academics/exams')).status).toBe(200);
+      await good(publisherAal2, 'academics/exams', publish, publishKey);
+      expect(
+        (await good(publisherAal2, 'academics/exams', publish, publishKey)).replayed,
+      ).toBe(true);
+      const afterPublish = await good<{
+        exams: Array<{ id: string; state: string }>;
+      }>(mfaOwner, 'academics/exams');
+      expect(required(afterPublish.exams.find((row) => row.id === draft.examId)).state).toBe(
+        'published',
+      );
+      const publishedDetail = await good<ExamDetail>(
+        publisherAal2,
+        'academics/exams?view=detail&examId=' + draft.examId,
+      );
+      expect(publishedDetail.candidates.map((row) => row.studentId)).toContain(candidate.id);
     },
   );
 
