@@ -10,6 +10,13 @@ import {
   s07ProposalDigest,
 } from '../../scripts/validate-s07-release-attestation.mjs';
 import { prepareS07VerifiedConsumption } from '../../scripts/prepare-s07-verified-consumption.mjs';
+import {
+  activationSessionSql,
+  sessionVariables,
+  selectActivationSessions,
+  activationSql,
+  activationVariables,
+} from '../../scripts/activate-school-s07.mjs';
 
 const tenant = 'a1700000-0000-4000-8000-000000000001';
 const project = 'fzwvenbipiaqgexkpuhb';
@@ -56,7 +63,8 @@ check(
 );
 const releaseCommit = git.stdout.trim();
 const keys = [generateKeyPairSync('ed25519'), generateKeyPairSync('ed25519')];
-function preparePacket() {
+/** @param {{role:string,accountId:string,sessionId:string}[]} [currentSessions] */
+function preparePacket(currentSessions = sessions) {
   const now = Date.now();
   const review = {
     schemaVersion: 1,
@@ -81,7 +89,7 @@ function preparePacket() {
     releaseCommit,
     reviewId: review.reviewId,
     consumptionSha256: '860c05feed7f51600570fd0c3d2baef6474dbd6d3e8296096d3a7dd178ebe641',
-    sessions,
+    sessions: currentSessions,
   });
   const trustBytes = encode({
     schemaVersion: 1,
@@ -104,7 +112,7 @@ function preparePacket() {
     evidenceSha256: review.evidenceSha256,
     trustSha256: review.trustSha256,
     nowMs: now,
-    sessions: sessions.map((s) => ({ ...s })),
+    sessions: currentSessions.map((s) => ({ ...s })),
   };
   for (const [i, a] of review.approvals.entries()) {
     a.signature = sign(
@@ -196,6 +204,126 @@ check(
     record(negative[1]).reason === 'permission-denied',
   'Revoked signed session was not rejected',
 );
+// Test the production controller's actual SQL against a committed disposable
+// clone, not against the baseline database used by other recovery gates.
+if (process.env.SCHOOL_S07_ATOMIC_MIGRATION_QA === '1') {
+  const clone = 's07_activation_controller_qa';
+  /** @param {string} database @param {string} sql @param {Record<string,unknown>} [vars] */
+  function named(database, sql, vars = {}) {
+    const params = Object.entries(vars).flatMap(([key, value]) => {
+      if (typeof value !== 'string') throw Error('Invalid SQL variable');
+      return ['-v', key + '=' + value];
+    });
+    return spawnSync(
+      'docker',
+      [
+        'exec',
+        '-i',
+        process.env.SCHOOL_V1_PG_CONTAINER ?? '',
+        'psql',
+        '-X',
+        '-qAt',
+        '-U',
+        'postgres',
+        '-d',
+        database,
+        '-v',
+        'ON_ERROR_STOP=1',
+        ...params,
+        '-f',
+        '-',
+      ],
+      { input: sql, encoding: 'utf8', timeout: 30000, maxBuffer: 65536 },
+    );
+  }
+  /** @param {string} database @param {string} sql @param {Record<string,unknown>} [vars] */
+  function checked(database, sql, vars = {}) {
+    const r = named(database, sql, vars);
+    check(r.status === 0, 'Activation controller QA failed: ' + String(r.stderr).slice(-600));
+    return r.stdout.trim();
+  }
+  /** @param {string} sql @param {Record<string,unknown>} vars @returns {unknown[]} */
+  function jsonRows(sql, vars) {
+    return checked(clone, sql, vars)
+      .split('\n')
+      .filter((v) => v.startsWith('{'))
+      .map((v) => {
+        /** @type {unknown} */
+        const row = JSON.parse(v);
+        return row;
+      });
+  }
+  checked('postgres', 'CREATE DATABASE ' + clone + ' TEMPLATE postgres;');
+  try {
+    const signers = sessions.map(({ role, accountId }) => ({
+      role,
+      accountId,
+      validUntil: Date.now() + 300000,
+    }));
+    const vars = sessionVariables(tenant, releaseCommit, signers);
+    const missing = named(clone, activationSessionSql(), vars);
+    check(
+      missing.status !== 0 && missing.stderr.includes('S07_ACTIVATION_SCHEMA_RECEIPT_REQUIRED'),
+      'Missing schema receipt was accepted',
+    );
+    // Only this disposable clone receives synthetic evidence; the preceding
+    // S07-10 test separately exercised the real signed schema receipt insert.
+    checked(
+      clone,
+      `INSERT INTO platform.schema_migration(migration_id,stream_id,description)
+      VALUES('202612140001_S07-07_verified_review_consumption','S07-07',
+      'Schema only; bundle='||:'bundle'||'; review=a1700000-0000-4000-8000-000000000099; evidence='||
+      repeat('a',64)||'; commit='||:'release_commit');`,
+      vars,
+    );
+    const selected = selectActivationSessions(
+      jsonRows(activationSessionSql(), vars),
+      signers,
+      Date.now(),
+    );
+    check(
+      JSON.stringify(selected.sessions) === JSON.stringify(sessions),
+      'Actual DB session resolution mismatch',
+    );
+    // The resolved context above exactly equals these typed fixture sessions.
+    const verified = preparePacket(sessions);
+    const activated = jsonRows(activationSql(), activationVariables(verified));
+    check(
+      activated.length === 1 &&
+        record(activated[0]).ok === true &&
+        record(activated[0]).reviewId === verified.args[0],
+      'Activation transaction did not commit',
+    );
+    const replay = jsonRows(activationSql(), activationVariables(verified));
+    check(
+      replay.length === 1 && record(replay[0]).reason === 'review-consumed',
+      'Committed activation replay accepted',
+    );
+    check(
+      checked(clone, "SELECT platform.s07_tenant_release_admitted('" + tenant + "');") === 't',
+      'Tenant not admitted by committed signed activation',
+    );
+    checked(
+      clone,
+      "SELECT iam.revoke_browser_session('" +
+        sessions[1].sessionId +
+        "','s07-10-controller-test');",
+    );
+    const revokedRows = jsonRows(activationSessionSql(), vars);
+    let refused = false;
+    try {
+      selectActivationSessions(revokedRows, signers, Date.now());
+    } catch {
+      refused = true;
+    }
+    check(refused, 'Revoked approver session remained eligible');
+    console.log(
+      'S07-10 actual registry session discovery, receipt guard, signed activation commit, replay and revoked-session rejection PASS',
+    );
+  } finally {
+    checked('postgres', 'DROP DATABASE ' + clone + ';');
+  }
+}
 const after = db(
   [],
   "SELECT jsonb_build_object('count',count(*),'admitted',platform.s07_tenant_release_admitted('" +
