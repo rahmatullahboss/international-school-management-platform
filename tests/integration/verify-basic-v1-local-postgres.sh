@@ -711,6 +711,7 @@ case "${1:-all}" in
                 if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 ]]; then
                   psql -X -v ON_ERROR_STOP=1 -v s07_commit_recovery=1 -f tests/integration/verify-s07-signed-review-consumption.sql
                   python3 tests/integration/verify-s07-signed-review-race.py
+                  node tests/integration/verify-s07-consumption-bridge.mjs
                   SCHOOL_S07_SIGNED_REVIEW_RESTORE=1 bash tests/integration/verify-basic-v1-populated-recovery.sh
                 fi
                 # Optional destructive synthetic race runs only after canonical recovery checks.
