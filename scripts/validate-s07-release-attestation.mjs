@@ -44,7 +44,7 @@ const instant = (value) => {
 // Fixed ordered arrays avoid property-order ambiguity and bind both signer
 // identity and role to the exact same review scope.
 export function s07AttestationBytes(review, role, accountId) {
-  return Buffer.from(
+  return new TextEncoder().encode(
     JSON.stringify([
       purpose,
       project,
@@ -60,7 +60,6 @@ export function s07AttestationBytes(review, role, accountId) {
       role,
       accountId,
     ]),
-    'utf8',
   );
 }
 
@@ -81,12 +80,12 @@ export function validateS07ReleaseAttestation(review, trustBytes, expected) {
     'Independent review expectations required',
   );
   requireValid(
-    Buffer.isBuffer(trustBytes) &&
+    trustBytes instanceof Uint8Array &&
       trustBytes.length <= 65536 &&
       digest(trustBytes) === expected.trustSha256,
     'Independent trust pin mismatch',
   );
-  const trust = JSON.parse(trustBytes.toString('utf8'));
+  const trust = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(trustBytes));
   requireValid(
     fields(trust, ['schemaVersion', 'projectRef', 'tenantId', 'signers']) &&
       trust.schemaVersion === 1 &&

@@ -12,7 +12,7 @@ const operator = '2d6a8024-d4ce-4b53-858f-940af3dbb1f3';
 const reviewer = '2d6a8024-d4ce-4b53-858f-940af3dbb1f4';
 const project = 'fzwvenbipiaqgexkpuhb';
 const keys = [generateKeyPairSync('ed25519'), generateKeyPairSync('ed25519')];
-const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const nowMs = Date.parse('2026-12-13T05:00:00.000Z');
 
 function fixture() {
@@ -54,9 +54,9 @@ function fixture() {
       { role: 'reviewer', accountId: reviewer, signature: '' },
     ],
   };
-  let trustBytes = Buffer.alloc(0);
+  let trustBytes = new Uint8Array(0);
   function reseal(sameKey = false) {
-    trustBytes = Buffer.from(JSON.stringify(trust));
+    trustBytes = new TextEncoder().encode(JSON.stringify(trust));
     expected.trustSha256 = digest(trustBytes);
     review.trustSha256 = expected.trustSha256;
     for (const [i, approval] of review.approvals.entries()) {
