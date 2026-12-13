@@ -10,16 +10,16 @@ VALUES('95000000-0000-4000-8000-000000000001','s07-07-old-unbound-allow','allow'
 \ir ../../infra/database/verification/s07-signed-review-consumption-candidate.sql
 DO $qa$
 DECLARE
- t constant uuid:='99700000-0000-4000-8000-000000000001';
+ t constant uuid:='a1700000-0000-4000-8000-000000000001';
  other_t constant uuid:='95000000-0000-4000-8000-000000000001';
- campus constant uuid:='99700000-0000-4000-8000-000000000003';
- aal1 constant uuid:='99700000-0000-4000-8000-000000000021';
- op_s constant uuid:='99700000-0000-4000-8000-000000000022';
- rev_s constant uuid:='99700000-0000-4000-8000-000000000023';
- op constant uuid:='99700000-0000-4000-8000-000000000004';
- rev constant uuid:='99700000-0000-4000-8000-000000000014';
- op_role constant uuid:='99700000-0000-4000-8000-000000000005';
- rev_role constant uuid:='99700000-0000-4000-8000-000000000015';
+ campus constant uuid:='a1700000-0000-4000-8000-000000000003';
+ aal1 constant uuid:='a1700000-0000-4000-8000-000000000021';
+ op_s constant uuid:='a1700000-0000-4000-8000-000000000022';
+ rev_s constant uuid:='a1700000-0000-4000-8000-000000000023';
+ op constant uuid:='a1700000-0000-4000-8000-000000000004';
+ rev constant uuid:='a1700000-0000-4000-8000-000000000014';
+ op_role constant uuid:='a1700000-0000-4000-8000-000000000005';
+ rev_role constant uuid:='a1700000-0000-4000-8000-000000000015';
  r jsonb;
  review_id uuid:=gen_random_uuid();
  issued timestamptz;
@@ -41,27 +41,27 @@ BEGIN
  INSERT INTO platform.tenant(tenant_id,slug,display_name,home_region,deployment_profile,database_binding,provisioning_status)
  VALUES(t,'s07-consumption-qa','S07 review QA','ap-south','regional-pooled','qa','active');
  INSERT INTO tenancy.legal_entity(tenant_id,legal_entity_id,legal_name,country_code,default_currency)
- VALUES(t,'99700000-0000-4000-8000-000000000002','S07 review QA','BD','BDT');
+ VALUES(t,'a1700000-0000-4000-8000-000000000002','S07 review QA','BD','BDT');
  INSERT INTO tenancy.campus(tenant_id,campus_id,legal_entity_id,code,name,time_zone)
- VALUES(t,campus,'99700000-0000-4000-8000-000000000002','MAIN','S07 review QA campus','Asia/Dhaka');
+ VALUES(t,campus,'a1700000-0000-4000-8000-000000000002','MAIN','S07 review QA campus','Asia/Dhaka');
  INSERT INTO iam.account(account_id,provider,provider_subject,email,assurance_level) VALUES
  (op,'https://identity.school.test','s07-operator','s07-operator@example.test','aal2'),
  (rev,'https://identity.school.test','s07-reviewer','s07-reviewer@example.test','aal2');
  INSERT INTO iam.membership(tenant_id,membership_id,account_id,campus_id,status) VALUES
- (t,'99700000-0000-4000-8000-000000000006',op,campus,'active'),
- (t,'99700000-0000-4000-8000-000000000016',rev,campus,'active');
+ (t,'a1700000-0000-4000-8000-000000000006',op,campus,'active'),
+ (t,'a1700000-0000-4000-8000-000000000016',rev,campus,'active');
  INSERT INTO iam.role(tenant_id,role_id,role_key,display_name,system_role) VALUES
  (t,op_role,'s07-operator','S07 QA operator',false),
  (t,rev_role,'s07-reviewer','S07 QA reviewer',false);
  INSERT INTO iam.membership_role(tenant_id,membership_id,role_id) VALUES
- (t,'99700000-0000-4000-8000-000000000006',op_role),
- (t,'99700000-0000-4000-8000-000000000016',rev_role);
+ (t,'a1700000-0000-4000-8000-000000000006',op_role),
+ (t,'a1700000-0000-4000-8000-000000000016',rev_role);
  INSERT INTO iam.oidc_membership_binding(binding_id,provider_issuer,provider_subject,account_id,tenant_id,membership_id,campus_id,status) VALUES
- ('99700000-0000-4000-8000-000000000007','https://identity.school.test','s07-operator',op,t,'99700000-0000-4000-8000-000000000006',campus,'active'),
- ('99700000-0000-4000-8000-000000000017','https://identity.school.test','s07-reviewer',rev,t,'99700000-0000-4000-8000-000000000016',campus,'active');
+ ('a1700000-0000-4000-8000-000000000007','https://identity.school.test','s07-operator',op,t,'a1700000-0000-4000-8000-000000000006',campus,'active'),
+ ('a1700000-0000-4000-8000-000000000017','https://identity.school.test','s07-reviewer',rev,t,'a1700000-0000-4000-8000-000000000016',campus,'active');
  INSERT INTO iam.oidc_membership_role_binding(tenant_id,binding_id,role_id) VALUES
- (t,'99700000-0000-4000-8000-000000000007',op_role),
- (t,'99700000-0000-4000-8000-000000000017',rev_role);
+ (t,'a1700000-0000-4000-8000-000000000007',op_role),
+ (t,'a1700000-0000-4000-8000-000000000017',rev_role);
  BEGIN
   INSERT INTO platform.s07_tenant_release_event(tenant_id,event_token,decision,proposal_sha256,operator_key,reviewer_key,reason)
    VALUES(t,'s07-07-forged-direct-allow','allow',ledger_pin,'fake-operator','fake-reviewer','Synthetic bypass must fail');
@@ -69,11 +69,11 @@ BEGIN
  EXCEPTION WHEN check_violation THEN NULL;
  END;
 
- IF NOT iam.register_browser_session(op_s,op,t,'99700000-0000-4000-8000-000000000006',campus,
+ IF NOT iam.register_browser_session(op_s,op,t,'a1700000-0000-4000-8000-000000000006',campus,
   's07-consumption-operator-qa',ARRAY[op_role],'aal2',clock_timestamp(),clock_timestamp()+interval '10 minutes')
- OR NOT iam.register_browser_session(rev_s,rev,t,'99700000-0000-4000-8000-000000000016',campus,
+ OR NOT iam.register_browser_session(rev_s,rev,t,'a1700000-0000-4000-8000-000000000016',campus,
   's07-consumption-reviewer-qa',ARRAY[rev_role],'aal2',clock_timestamp(),clock_timestamp()+interval '10 minutes')
- OR NOT iam.register_browser_session(aal1,op,t,'99700000-0000-4000-8000-000000000006',campus,
+ OR NOT iam.register_browser_session(aal1,op,t,'a1700000-0000-4000-8000-000000000006',campus,
   's07-consumption-aal1-qa',ARRAY[op_role],'aal1',clock_timestamp(),clock_timestamp()+interval '10 minutes')
  THEN RAISE EXCEPTION 'S07-07 session fixture failed'; END IF;
  issued:=clock_timestamp(); expires:=issued+interval '5 minutes';
@@ -106,12 +106,12 @@ BEGIN
  IF r->>'reason' IS DISTINCT FROM 'invalid-review' THEN
   RAISE EXCEPTION 'S07-07 expired packet accepted: %',r; END IF;
  INSERT INTO tenancy.campus(tenant_id,campus_id,legal_entity_id,code,name,time_zone)
- VALUES(t,'99700000-0000-4000-8000-000000000009','99700000-0000-4000-8000-000000000002','OTHER','QA second campus','Asia/Dhaka');
+ VALUES(t,'a1700000-0000-4000-8000-000000000009','a1700000-0000-4000-8000-000000000002','OTHER','QA second campus','Asia/Dhaka');
  r:=platform.s07_consume_verified_review(review_id,t,op,rev,op_s,rev_s,
  repeat('a',40),pin,repeat('b',64),repeat('c',64),packet,issued,expires);
  IF r->>'reason' IS DISTINCT FROM 'permission-denied' THEN
   RAISE EXCEPTION 'S07-07 multi-campus shortcut accepted: %',r; END IF;
- DELETE FROM tenancy.campus WHERE tenant_id=t AND campus_id='99700000-0000-4000-8000-000000000009';
+ DELETE FROM tenancy.campus WHERE tenant_id=t AND campus_id='a1700000-0000-4000-8000-000000000009';
  IF EXISTS(SELECT 1 FROM platform.s07_verified_review) THEN
   RAISE EXCEPTION 'S07-07 rejected reviews were persisted'; END IF;
 
@@ -162,5 +162,11 @@ BEGIN
   RAISE EXCEPTION 'S07-07 unexpected approval evidence or activation'; END IF;
 END;
 $qa$;
+-- Keep the already-tested committed review and revoked decision for a second
+-- disposable recovery run, only when the dedicated harness requests it.
+\if :{?s07_commit_recovery}
+COMMIT;
+\else
 ROLLBACK;
+\endif
 SELECT 'S07-07 independent AAL2 identity, replay, stale approval revocation and private ACL PASS' AS result;

@@ -706,6 +706,13 @@ case "${1:-all}" in
                   # Keep signed HTTP assertions inside the host's bounded native-thread budget.
                   npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
                 fi
+                # Dedicated committed S07-07 recovery uses a second isolated
+                # restore run after the older HTTP/finance checks complete.
+                if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 -v s07_commit_recovery=1 -f tests/integration/verify-s07-signed-review-consumption.sql
+                  python3 tests/integration/verify-s07-signed-review-race.py
+                  SCHOOL_S07_SIGNED_REVIEW_RESTORE=1 bash tests/integration/verify-basic-v1-populated-recovery.sh
+                fi
                 # Optional destructive synthetic race runs only after canonical recovery checks.
                 if [[ "${SCHOOL_S05_REPEAT_CONCURRENCY_QA:-0}" == 1 ]]; then
                   [[ "${SCHOOL_S05_REPEAT_CANDIDATE:-0}" == 1 ]] || { echo 'Race requires BASIC-37C fixtures' >&2; exit 2; }

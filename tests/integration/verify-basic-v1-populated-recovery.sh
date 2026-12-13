@@ -42,6 +42,16 @@ restore_once(){
  local restored_sha
  restored_sha="$(fingerprint "$target_container" basic_v1_restored)"
  [[ "$restored_sha" == "$source_sha" ]] || { echo "Recovery fingerprint differs: source=$source_sha restored=$restored_sha" >&2;exit 1; }
+ # The dedicated S07-07 restore runs after the signed browser suite, which
+ # intentionally adds other fixtures. The original pre-browser recovery
+ # still enforces every fixed legacy count; this second recovery verifies
+ # the entire later source fingerprint and the committed review contract.
+ if [[ "${SCHOOL_S07_SIGNED_REVIEW_RESTORE:-0}" == 1 ]]; then
+   SCHOOL_V1_PG_CONTAINER="$target_container" PGDATABASE=basic_v1_restored bash tests/integration/verify-production-runtime-credential.sh >/dev/null
+   target_psql -d basic_v1_restored -f tests/integration/verify-s07-signed-review-restore-postflight.sql
+   target_psql -d basic_v1_restored -f tests/integration/verify-s07-http-release-postflight.sql >/dev/null
+   return
+ fi
  local expected_basic_receipts=25 # Legacy mode skips native-only BASIC-25 and BASIC-27.
  if [[ "${SCHOOL_NATIVE_AUTH:-0}" == 1 ]]; then
   expected_basic_receipts=35 # Native AUTH-18 includes BASIC-25 and BASIC-27 through BASIC-35.
