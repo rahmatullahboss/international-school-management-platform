@@ -4,6 +4,7 @@
 import { createHash, generateKeyPairSync, sign, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import process from 'node:process';
+import console from 'node:console';
 import {
   s07AttestationBytes,
   s07ProposalDigest,
@@ -24,6 +25,7 @@ const sessions = [
     sessionId: 'a1700000-0000-4000-8000-000000000024',
   },
 ];
+/** @param {unknown} ok @param {string} reason */
 function check(ok, reason) {
   if (!ok) throw Error(reason);
 }
@@ -43,7 +45,9 @@ const docker = spawnSync(
   { encoding: 'utf8', timeout: 5000 },
 );
 check(docker.status === 0 && docker.stdout.trim() === 'none', 'Network isolation required');
+/** @param {Uint8Array} bytes */
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+/** @param {unknown} value */
 const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
 const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 });
 check(
@@ -117,13 +121,18 @@ const consumeSql =
   ');';
 // Values are supplied using psql literal substitution, never interpolated
 // into SQL. All writes run in rollback-only disposable transactions.
+/** @param {readonly unknown[]} args @param {string} input @returns {unknown[]} */
 function db(args, input) {
+  const values = args.map((arg) => {
+    if (typeof arg !== 'string') throw Error('Expected verified SQL argument string');
+    return arg;
+  });
   const command = [
     '-X',
     '-qAt',
     '-v',
     'ON_ERROR_STOP=1',
-    ...args.flatMap((arg, i) => ['-v', 'p' + i + '=' + arg]),
+    ...values.flatMap((arg, i) => ['-v', 'p' + i + '=' + arg]),
     '-f',
     '-',
   ];
@@ -141,7 +150,17 @@ function db(args, input) {
     .trim()
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line));
+    .map((line) => {
+      /** @type {unknown} */
+      const value = JSON.parse(line);
+      return value;
+    });
+}
+/** @param {unknown} value @returns {Record<string, unknown>} */
+function record(value) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw Error('Expected database result object');
+  return /** @type {Record<string, unknown>} */ (value);
 }
 const before = db(
   [],
@@ -152,16 +171,16 @@ const before = db(
     "';",
 );
 check(
-  before.length === 1 && before[0].count === 2 && before[0].admitted === false,
+  before.length === 1 && record(before[0]).count === 2 && record(before[0]).admitted === false,
   'Committed fixture required',
 );
 const packet = preparePacket();
 const positive = db(packet.args, 'BEGIN;\n' + consumeSql + '\n' + consumeSql + '\nROLLBACK;');
 check(
   positive.length === 2 &&
-    positive[0].ok === true &&
-    positive[0].reviewId === packet.args[0] &&
-    positive[1].reason === 'review-consumed',
+    record(positive[0]).ok === true &&
+    record(positive[0]).reviewId === packet.args[0] &&
+    record(positive[1]).reason === 'review-consumed',
   'Verified signature consumption or replay failed',
 );
 const revoked = preparePacket();
@@ -172,7 +191,9 @@ const negative = db(
     '\nROLLBACK;',
 );
 check(
-  negative.length === 2 && negative[0] === true && negative[1].reason === 'permission-denied',
+  negative.length === 2 &&
+    negative[0] === true &&
+    record(negative[1]).reason === 'permission-denied',
   'Revoked signed session was not rejected',
 );
 const after = db(
