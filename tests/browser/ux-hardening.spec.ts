@@ -90,6 +90,9 @@ test('keyboard users can activate the skip link and focus the main role chooser 
   await page.goto('/');
 
   const skipLink = page.getByRole('link', { name: 'Skip to main content' });
+  // Navigation can finish before React mounts the role chooser on a busy host.
+  // Wait for the real first tab stop without programmatically moving focus.
+  await expect(skipLink).toBeAttached();
   await page.keyboard.press('Tab');
   await expect(skipLink).toBeFocused();
   await page.keyboard.press('Enter');

@@ -54,6 +54,12 @@ if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_TERMLY_QA:-0}" != 1 || "${1:-}" != setup ) ]]; then
+  echo 'S07-07 signed review QA requires isolated S07-05 Termly setup' >&2
+  exit 2
+fi
+
 if [[ "${SCHOOL_S07_TERMLY_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" != 1 ||
         "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" != 1 ||
@@ -346,6 +352,9 @@ case "${1:-all}" in
                           psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-positive.sql
                           psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-restore-postflight.sql
                           echo 'S07-05 signed academic-term invoice, source immutability and finance parity PASS'
+                          if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 ]]; then
+                            psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-signed-review-consumption.sql
+                          fi
                         fi
                       fi
                     fi
@@ -696,6 +705,13 @@ case "${1:-all}" in
                 if [[ "${SCHOOL_BASIC_V1_HTTP:-0}" == 1 ]]; then
                   # Keep signed HTTP assertions inside the host's bounded native-thread budget.
                   npx vitest run --maxWorkers=1 --config tests/basic-v1/vitest.http.config.ts
+                fi
+                # Dedicated committed S07-07 recovery uses a second isolated
+                # restore run after the older HTTP/finance checks complete.
+                if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 ]]; then
+                  psql -X -v ON_ERROR_STOP=1 -v s07_commit_recovery=1 -f tests/integration/verify-s07-signed-review-consumption.sql
+                  python3 tests/integration/verify-s07-signed-review-race.py
+                  SCHOOL_S07_SIGNED_REVIEW_RESTORE=1 bash tests/integration/verify-basic-v1-populated-recovery.sh
                 fi
                 # Optional destructive synthetic race runs only after canonical recovery checks.
                 if [[ "${SCHOOL_S05_REPEAT_CONCURRENCY_QA:-0}" == 1 ]]; then
