@@ -54,6 +54,12 @@ if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_TERMLY_QA:-0}" != 1 || "${1:-}" != setup ) ]]; then
+  echo 'S07-07 signed review QA requires isolated S07-05 Termly setup' >&2
+  exit 2
+fi
+
 if [[ "${SCHOOL_S07_TERMLY_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" != 1 ||
         "${SCHOOL_S07_ATOMIC_GATE_QA:-0}" != 1 ||
@@ -346,6 +352,9 @@ case "${1:-all}" in
                           psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-positive.sql
                           psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-termly-restore-postflight.sql
                           echo 'S07-05 signed academic-term invoice, source immutability and finance parity PASS'
+                          if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 ]]; then
+                            psql -X -v ON_ERROR_STOP=1 -f tests/integration/verify-s07-signed-review-consumption.sql
+                          fi
                         fi
                       fi
                     fi
