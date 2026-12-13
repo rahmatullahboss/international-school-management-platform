@@ -54,6 +54,12 @@ if [[ "${SCHOOL_S07_HTTP_ACTIVATION_QA:-0}" == 1 &&
   exit 2
 fi
 
+if [[ "${SCHOOL_S07_ATOMIC_MIGRATION_QA:-0}" == 1 &&
+      ( "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" != 1 || "${1:-}" != setup ) ]]; then
+  echo 'S07 atomic migration QA requires full isolated signed review setup' >&2
+  exit 2
+fi
+
 if [[ "${SCHOOL_S07_SIGNED_REVIEW_QA:-0}" == 1 &&
       ( "${SCHOOL_S07_TERMLY_QA:-0}" != 1 || "${1:-}" != setup ) ]]; then
   echo 'S07-07 signed review QA requires isolated S07-05 Termly setup' >&2
@@ -263,6 +269,9 @@ case "${1:-all}" in
                     echo 'S07 historical risk negative cases and unchanged baseline PASS'
                   fi
                   if [[ "${SCHOOL_S07_RELEASE_SHAPE_QA:-0}" == 1 ]]; then
+                    if [[ "${SCHOOL_S07_ATOMIC_MIGRATION_QA:-0}" == 1 ]]; then
+                      node scripts/release-school-s07.mjs --qa
+                    fi
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612080001_S07-01_recurring_fee.sql
                     echo 'S07-01 proposed release shape applied in isolated database only'
                     s07_final_readiness="$(psql -X -A -t -v ON_ERROR_STOP=1 -f infra/database/verification/s07-runtime-schema-readiness.sql)"
