@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+// Disposable-only signed packet -> private PostgreSQL consumption QA.
+// The fixture keys and session IDs are synthetic, not real MFA or trust custody.
+import { createHash, generateKeyPairSync, sign, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import process from 'node:process';
+import {
+  s07AttestationBytes,
+  s07ProposalDigest,
+} from '../../scripts/validate-s07-release-attestation.mjs';
+import { prepareS07VerifiedConsumption } from '../../scripts/prepare-s07-verified-consumption.mjs';
+
+const tenant = 'a1700000-0000-4000-8000-000000000001';
+const project = 'fzwvenbipiaqgexkpuhb';
+const sessions = [
+  {
+    role: 'operator',
+    accountId: 'a1700000-0000-4000-8000-000000000004',
+    sessionId: 'a1700000-0000-4000-8000-000000000022',
+  },
+  {
+    role: 'reviewer',
+    accountId: 'a1700000-0000-4000-8000-000000000014',
+    sessionId: 'a1700000-0000-4000-8000-000000000024',
+  },
+];
+function check(ok, reason) {
+  if (!ok) throw Error(reason);
+}
+check(
+  /^school-v1-pg18-[A-Za-z0-9]+$/.test(process.env.SCHOOL_V1_PG_CONTAINER ?? '') &&
+    process.env.SCHOOL_S07_SIGNED_REVIEW_QA === '1' &&
+    process.env.PGDATABASE === 'postgres' &&
+    !process.env.PGHOST &&
+    !process.env.PGHOSTADDR &&
+    !process.env.PGSERVICE,
+  'Disposable isolated S07 harness required',
+);
+
+const docker = spawnSync(
+  'docker',
+  ['inspect', '--format', '{{.HostConfig.NetworkMode}}', process.env.SCHOOL_V1_PG_CONTAINER],
+  { encoding: 'utf8', timeout: 5000 },
+);
+check(docker.status === 0 && docker.stdout.trim() === 'none', 'Network isolation required');
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const encode = (value) => new TextEncoder().encode(JSON.stringify(value));
+const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5000 });
+check(
+  git.status === 0 && /^[a-f0-9]{40}$/.test(git.stdout.trim()),
+  'Candidate Git identity required',
+);
+const releaseCommit = git.stdout.trim();
+const keys = [generateKeyPairSync('ed25519'), generateKeyPairSync('ed25519')];
+function preparePacket() {
+  const now = Date.now();
+  const review = {
+    schemaVersion: 1,
+    purpose: 'school-s07-recurring-fee-release-review-v1',
+    projectRef: project,
+    tenantId: tenant,
+    releaseCommit,
+    proposalSha256: s07ProposalDigest().proposalSha256,
+    evidenceSha256: '',
+    trustSha256: '',
+    reviewId: randomUUID(),
+    issuedAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 300000).toISOString(),
+    decision: 'allow',
+    approvals: sessions.map((s) => ({ role: s.role, accountId: s.accountId, signature: '' })),
+  };
+  const evidenceBytes = encode({
+    schemaVersion: 1,
+    purpose: 'school-s07-consumption-evidence-v1',
+    projectRef: project,
+    tenantId: tenant,
+    releaseCommit,
+    reviewId: review.reviewId,
+    consumptionSha256: '860c05feed7f51600570fd0c3d2baef6474dbd6d3e8296096d3a7dd178ebe641',
+    sessions,
+  });
+  const trustBytes = encode({
+    schemaVersion: 1,
+    projectRef: project,
+    tenantId: tenant,
+    signers: sessions.map((s, i) => ({
+      role: s.role,
+      accountId: s.accountId,
+      publicKeyPem: keys[i].publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      validFrom: new Date(now - 60000).toISOString(),
+      validUntil: new Date(now + 600000).toISOString(),
+    })),
+  });
+  review.evidenceSha256 = sha(evidenceBytes);
+  review.trustSha256 = sha(trustBytes);
+  const expected = {
+    tenantId: tenant,
+    releaseCommit,
+    proposalSha256: review.proposalSha256,
+    evidenceSha256: review.evidenceSha256,
+    trustSha256: review.trustSha256,
+    nowMs: now,
+    sessions: sessions.map((s) => ({ ...s })),
+  };
+  for (const [i, a] of review.approvals.entries()) {
+    a.signature = sign(
+      null,
+      s07AttestationBytes(review, a.role, a.accountId),
+      keys[i].privateKey,
+    ).toString('base64');
+  }
+  return prepareS07VerifiedConsumption(encode(review), trustBytes, evidenceBytes, expected);
+}
+const consumeSql =
+  'SELECT platform.s07_consume_verified_review(' +
+  Array.from({ length: 13 }, (_, i) => ":'p" + i + "'").join(',') +
+  ');';
+// Values are supplied using psql literal substitution, never interpolated
+// into SQL. All writes run in rollback-only disposable transactions.
+function db(args, input) {
+  const command = [
+    '-X',
+    '-qAt',
+    '-v',
+    'ON_ERROR_STOP=1',
+    ...args.flatMap((arg, i) => ['-v', 'p' + i + '=' + arg]),
+    '-f',
+    '-',
+  ];
+  const result = spawnSync('psql', command, {
+    input,
+    encoding: 'utf8',
+    timeout: 20000,
+    maxBuffer: 65536,
+  });
+  check(
+    result.status === 0,
+    'Disposable signed consumption SQL failed: ' + result.stderr?.slice(-300),
+  );
+  return result.stdout
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+}
+const before = db(
+  [],
+  "SELECT jsonb_build_object('count',count(*),'admitted',platform.s07_tenant_release_admitted('" +
+    tenant +
+    "')) FROM platform.s07_verified_review WHERE tenant_id='" +
+    tenant +
+    "';",
+);
+check(
+  before.length === 1 && before[0].count === 2 && before[0].admitted === false,
+  'Committed fixture required',
+);
+const packet = preparePacket();
+const positive = db(packet.args, 'BEGIN;\n' + consumeSql + '\n' + consumeSql + '\nROLLBACK;');
+check(
+  positive.length === 2 &&
+    positive[0].ok === true &&
+    positive[0].reviewId === packet.args[0] &&
+    positive[1].reason === 'review-consumed',
+  'Verified signature consumption or replay failed',
+);
+const revoked = preparePacket();
+const negative = db(
+  revoked.args,
+  "BEGIN;\nSELECT to_jsonb(iam.revoke_browser_session(:'p5'::uuid,'s07-bridge-synthetic-revocation'));\n" +
+    consumeSql +
+    '\nROLLBACK;',
+);
+check(
+  negative.length === 2 && negative[0] === true && negative[1].reason === 'permission-denied',
+  'Revoked signed session was not rejected',
+);
+const after = db(
+  [],
+  "SELECT jsonb_build_object('count',count(*),'admitted',platform.s07_tenant_release_admitted('" +
+    tenant +
+    "')) FROM platform.s07_verified_review WHERE tenant_id='" +
+    tenant +
+    "';",
+);
+check(
+  JSON.stringify(before) === JSON.stringify(after),
+  'Rollback did not preserve committed evidence',
+);
+console.log(
+  'S07-08 real Ed25519 signatures, exact evidence/session binding, PostgreSQL consumption, replay and revoked session rollback PASS',
+);
