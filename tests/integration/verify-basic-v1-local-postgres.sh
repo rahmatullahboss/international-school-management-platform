@@ -272,6 +272,7 @@ case "${1:-all}" in
                     if [[ "${SCHOOL_S07_ATOMIC_MIGRATION_QA:-0}" == 1 ]]; then
                       node scripts/release-school-s07.mjs --qa
                       node tests/integration/verify-s07-schema-apply.mjs
+                      node tests/integration/verify-s07-single-owner.mjs
                     fi
                     psql -X -v ON_ERROR_STOP=1 --single-transaction -f infra/database/post-integration-migrations/202612080001_S07-01_recurring_fee.sql
                     echo 'S07-01 proposed release shape applied in isolated database only'

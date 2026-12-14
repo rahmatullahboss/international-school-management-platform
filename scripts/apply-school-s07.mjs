@@ -203,7 +203,7 @@ export function snapshotQuery() {
  'history',to_jsonb(history)) AS state FROM history
  ) SELECT state,encode(sha256(convert_to(state::text,'UTF8')),'hex') AS baseline_sha256 FROM snapshot`;
 }
-const financeSql = `
+export const financeSql = `
 SELECT encode(sha256(convert_to(COALESCE(string_agg(v,'|' ORDER BY v),''),'UTF8')),'hex') AS finance_sha256
 FROM (
  SELECT 'invoice:'||to_jsonb(t)::text AS v FROM billing.invoice t

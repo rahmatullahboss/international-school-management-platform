@@ -2,6 +2,8 @@
 
 Status: guarded source implementation and dual-engine isolated acceptance. **Live release is not authorized or applied.** PG17 remains the production engine; PG18 is a compatibility target.
 
+**Owner policy update, 14 December 2026:** The owner of this installation has selected the [single-original-owner release procedure](2026-12-14-s07-single-owner-release.md). A second person is not required for that mode. The following two-person procedure is retained as an alternative, not a prerequisite for the single-owner installation.
+
 ## Separation of authority
 
 - `scripts/apply-school-s07.mjs` implements schema-only inspection and apply. The existing six SQL files remain exact source-pinned candidates until a real independent schema review approves their exact bytes and release commit. Schema apply is not billing activation.
