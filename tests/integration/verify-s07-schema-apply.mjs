@@ -6,6 +6,11 @@ import process from 'node:process';
 import console from 'node:console';
 import { pinnedBundle } from '../../scripts/release-school-s07.mjs';
 import {
+  statusSql,
+  reconciliationSql,
+  reconciliationVariables,
+} from '../../scripts/operate-school-s07.mjs';
+import {
   inspectionSql,
   schemaApprovalBytes,
   validateSchemaApproval,
@@ -95,6 +100,18 @@ try {
   created = true;
   const initial = inspect(clone);
   check(initial.digest === source.digest, 'Baseline clone mismatch');
+  const statusText = ok(clone, statusSql());
+  const beforeSchema = ok(
+    clone,
+    reconciliationSql(),
+    reconciliationVariables(randomUUID(), randomUUID()),
+  );
+  check(
+    statusText.includes('"reviewLedgerPresent": false') &&
+      beforeSchema.includes('SCHEMA_NOT_APPLIED') &&
+      beforeSchema.includes('"currentlyAdmitted": null'),
+    'Pre-schema reconciliation must be explicit',
+  );
   const history = record(initial.state.history);
   check(
     history.status === 'BASELINE_REVIEWABLE_NOT_AUTHORIZED',

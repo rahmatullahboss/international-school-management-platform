@@ -54,12 +54,41 @@ The registry format follows S07-06 (schemaVersion, projectRef, tenantId, signers
 node scripts/activate-school-s07.mjs --activate REVIEW.json TRUST.json EVIDENCE.json
 ```
 
-Requires separate `SCHOOL_S07_ACTIVATION_WRITE=AUTHORIZED` and `SCHOOL_S07_ACTIVATION_EVIDENCE_SHA256`. The controller resolves current eligible sessions again, verifies exact signed evidence with the S07-08 bridge, and invokes the private consumption function in a transaction. The database revalidates active sessions/permissions and rejects expired, revoked, duplicate or cross-scope reviews. A successful result identifies the consumed review, not API/Web deployment or completed live UAT. Deployment, actual financial acceptance and an authorized emergency-denial runbook remain distinct operational steps.
+Requires separate `SCHOOL_S07_ACTIVATION_WRITE=AUTHORIZED` and `SCHOOL_S07_ACTIVATION_EVIDENCE_SHA256`. The controller resolves current eligible sessions again, verifies exact signed evidence with the S07-08 bridge, and invokes the private consumption function in a transaction. The database revalidates active sessions/permissions and rejects expired, revoked, duplicate or cross-scope reviews. A successful result identifies the consumed review, not API/Web deployment or completed live UAT. Deployment and actual financial acceptance remain distinct operational steps. The signed denial-only and reconciliation procedures below do not remove the independent approval requirement.
+
+## 3. Recover an uncertain result or stop recurring billing
+
+Use the exact reviewed checkout and authorized local release connection.
+
+```sh
+node scripts/operate-school-s07.mjs --status
+node scripts/operate-school-s07.mjs --reconcile TENANT_UUID REVIEW_UUID
+```
+
+Status reports the schema receipt and ledger presence. Reconciliation checks the tenant's immutable verified review and associated allow or deny event, the latest decision and actual effective admission. A recorded historical allow does not mean admission is still active. Missing/partial schema, missing requests, and mismatched evidence are distinct results. These commands are read-only and do not authorize or retry a write.
+
+For planned containment or emergency denial when the two authorized AAL2 approvers are available, use the existing independently pinned activation trust registry. The denial review has exact fields:
+
+- schemaVersion (1), purpose ("school-s07-denial-only-v1"), projectRef, tenantId, releaseCommit, bundleSha256, trustSha256.
+- reviewId (fresh UUID), issuedAt, expiresAt (canonical UTC milliseconds, maximum 15 minutes).
+- previousEventToken (latest event token from reconciliation, or null if no prior event), reason (12–180 characters, no personal or financial records).
+- operatorSessionId, reviewerSessionId (current sessions of the two independently trusted approvers).
+- decision ("deny"), approvals (role, accountId, signature for each signer).
+
+Sign the exact bytes produced by `denialApprovalBytes(review, role, accountId)` from `scripts/operate-school-s07.mjs`. Keep the review and signatures as protected evidence outside Git. The signer signs only after reviewing the human-readable intent; private keys stay with the signer. The same local trusted Ed25519 signing mechanism applies to schema approval and activation, with their distinct payload functions. For example, a signer may export the canonical byte array to a protected file and use their locally held signing key with `openssl pkeyutl -sign -rawin -inkey LOCAL_PRIVATE_KEY -in PAYLOAD -out SIGNATURE`, then encode the detached signature as canonical Base64. Never send the key to another signer or the release controller.
+
+With separate `SCHOOL_S07_DENIAL_WRITE=AUTHORIZED`, the established tenant and activation trust pins, and the signed review:
+
+```sh
+node scripts/operate-school-s07.mjs --deny DENIAL.json TRUST.json
+```
+
+This appends a denial with a signed-packet digest, revalidates both independent sessions and permissions, serializes against the same tenant release lock, rejects replay and stale last-event evidence, and confirms that future recurring operations are denied. No invoice, receipt, accounting entry or earlier approval is deleted; this is not a destructive schema downgrade. A fresh independently signed allow would be required to re-enable. If either approver is unavailable, this controller deliberately fails closed and no single-person break-glass permission has been introduced. Escalate to the authorized production owner under their incident policy; do not invent a second signature. Reconcile uncertain outcomes before any further action.
 
 ## Evidence and current production blocker
 
 PG17 and PG18 full isolated S07 setup both exited zero with the new schema-only signed apply transaction and activation controller checks. The schema clone verifies stale baseline, expiry, atomic receipt, finance preservation and duplicate apply. A separate disposable activation clone verifies missing receipt rejection, actual database registry session discovery, signed activation commit, duplicate consumption and revoked-session rejection. The activation clone uses an explicitly synthetic schema receipt; the schema-apply clone separately exercises its actual signed creation. No test identity or approval is live. Existing signed HTTP 5/5 per engine (four unrelated opt-in skips), S07 concurrency, signed consumption and cold restores passed.
 
-Focused controller/attestation tests: 41/41 PASS, including the 13 new tests for schema scope, trust/recovery/source/baseline mismatch, expiry, signature independence and activation session ambiguity. Full clean CI and final merge evidence are recorded in the pull request.
+S07-11 adds six focused denial/reconciliation tests (47/47 focused controller and attestation tests overall). The final source also passed both full PG17/PG18 isolated runs, including pre-schema reconciliation, actual committed allow followed by signed denial, stale/duplicate denial rejection, current-admission reconciliation, and revoked-session rejection. Full clean CI and final merge evidence are recorded separately in the pull request.
 
 Fresh read-only Production query: PG17.12; 127 migration receipts; S07 receipts 0; currently active AAL2 accounts 0; S07 release permissions 0; verified review ledger absent. No live mutation, real approval, runtime rollout or live UAT was performed. The owner must provide actual independent approval/custody and the authorized release-operator credential in the approved local environment. The connector query does not certify the privileged CLI connection or a recovery checkpoint. Do not invent these inputs or silently weaken the approved release policy. A real PG17-to-PG18 managed-engine upgrade needs its own authorized copy rehearsal.
