@@ -95,7 +95,7 @@ export function activationTrust(trustBytes, tenantId, expectedSha, now) {
     return { role, accountId: signer.accountId, validUntil: instant(signer.validUntil) };
   });
 }
-const transactionStart = `BEGIN;
+export const transactionStart = `BEGIN;
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='30s';
 SET LOCAL idle_in_transaction_session_timeout='30s';

@@ -18,6 +18,15 @@ import {
   activationVariables,
 } from '../../scripts/activate-school-s07.mjs';
 
+import {
+  statusSql,
+  reconciliationSql,
+  reconciliationVariables,
+  denialApprovalBytes,
+  validateDenial,
+  denialSql,
+} from '../../scripts/operate-school-s07.mjs';
+
 const tenant = 'a1700000-0000-4000-8000-000000000001';
 const project = 'fzwvenbipiaqgexkpuhb';
 const sessions = [
@@ -302,6 +311,102 @@ if (process.env.SCHOOL_S07_ATOMIC_MIGRATION_QA === '1') {
     check(
       checked(clone, "SELECT platform.s07_tenant_release_admitted('" + tenant + "');") === 't',
       'Tenant not admitted by committed signed activation',
+    );
+    const state = jsonRows(statusSql(), {});
+    check(
+      state.length === 1 &&
+        record(state[0]).reviewLedgerPresent === true &&
+        typeof record(state[0]).schemaReceipt === 'string',
+      'Schema receipt reconciliation failed',
+    );
+    const reviewId = String(verified.args[0]);
+    const lookup = reconciliationVariables(tenant, reviewId);
+    const beforeDeny = jsonRows(reconciliationSql(), lookup);
+    check(
+      beforeDeny.length === 1 &&
+        record(beforeDeny[0]).assessment === 'ALLOW_RECORDED' &&
+        record(beforeDeny[0]).currentlyAdmitted === true,
+      'Allow receipt reconciliation failed',
+    );
+    const now = Date.now();
+    const trustBytes = encode({
+      schemaVersion: 1,
+      projectRef: project,
+      tenantId: tenant,
+      signers: sessions.map((s, i) => ({
+        role: s.role,
+        accountId: s.accountId,
+        publicKeyPem: keys[i].publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+        validFrom: new Date(now - 60000).toISOString(),
+        validUntil: new Date(now + 600000).toISOString(),
+      })),
+    });
+    const denial = {
+      schemaVersion: 1,
+      purpose: 'school-s07-denial-only-v1',
+      projectRef: project,
+      tenantId: tenant,
+      releaseCommit,
+      bundleSha256: vars.bundle,
+      trustSha256: sha(trustBytes),
+      reviewId: randomUUID(),
+      issuedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + 120000).toISOString(),
+      previousEventToken: 's07-review:' + reviewId,
+      reason: 'Synthetic incident containment',
+      operatorSessionId: sessions[0].sessionId,
+      reviewerSessionId: sessions[1].sessionId,
+      decision: 'deny',
+      approvals: sessions.map((s) => ({ role: s.role, accountId: s.accountId, signature: '' })),
+    };
+    for (const [i, a] of denial.approvals.entries())
+      a.signature = sign(
+        null,
+        denialApprovalBytes(denial, a.role, a.accountId),
+        keys[i].privateKey,
+      ).toString('base64');
+    const denyVars = validateDenial(encode(denial), trustBytes, {
+      tenantId: tenant,
+      releaseCommit,
+      trustSha256: sha(trustBytes),
+      nowMs: now,
+      sessions,
+    });
+    const stale = named(clone, denialSql(), {
+      ...denyVars,
+      previous_event: 's07-review:wrong-event',
+    });
+    check(
+      stale.status !== 0 && String(stale.stderr).includes('S07_DENIAL_STALE_OR_REPLAY'),
+      'Stale denial accepted',
+    );
+    const denied = jsonRows(denialSql(), denyVars);
+    check(
+      denied.length === 1 && record(denied[0]).status === 'DENIAL_RECORDED',
+      'Denial did not commit',
+    );
+    const replayDeny = named(clone, denialSql(), denyVars);
+    check(
+      replayDeny.status !== 0 && String(replayDeny.stderr).includes('S07_DENIAL_STALE_OR_REPLAY'),
+      'Denial replay accepted',
+    );
+    const afterDeny = jsonRows(reconciliationSql(), lookup);
+    check(
+      record(afterDeny[0]).assessment === 'ALLOW_RECORDED' &&
+        record(afterDeny[0]).currentlyAdmitted === false,
+      'Reconciliation misreports superseded allow as active',
+    );
+    const denyReceipt = jsonRows(
+      reconciliationSql(),
+      reconciliationVariables(tenant, denial.reviewId),
+    );
+    check(
+      record(denyReceipt[0]).assessment === 'DENY_RECORDED' &&
+        record(denyReceipt[0]).currentlyAdmitted === false,
+      'Denial receipt reconciliation failed',
+    );
+    console.log(
+      'S07-11 committed denial, stale and duplicate rejection, allow/deny reconciliation PASS',
     );
     checked(
       clone,
