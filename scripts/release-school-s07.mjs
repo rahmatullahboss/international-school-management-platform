@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -41,7 +41,7 @@ const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function check(condition, reason) {
   if (!condition) throw Error(reason);
 }
-function pinnedBundle() {
+export function pinnedBundle() {
   const sql = sources.map(([file, expected]) => {
     const bytes = readFileSync(path.join(root, file));
     check(sha(bytes) === expected, 'S07 source pin mismatch: ' + file);
@@ -49,7 +49,7 @@ function pinnedBundle() {
   });
   return { sql: sql.join('\n\n'), bundleSha256: sha(JSON.stringify(sources)) };
 }
-const baseline = `
+export const baseline = `
 DO $baseline$
 BEGIN
  IF current_setting('server_version_num')::integer NOT BETWEEN 170000 AND 189999
@@ -62,7 +62,7 @@ BEGIN
 END;
 $baseline$;
 `;
-const postflight = `
+export const postflight = `
 DO $postflight$
 BEGIN
  IF (SELECT count(*) FROM platform.schema_migration WHERE
@@ -232,12 +232,14 @@ function main(args) {
     if (created) ok('postgres', 'DROP DATABASE ' + clone + ';');
   }
 }
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  console.error(
-    'S07 migration rehearsal blocked: ' +
-      (error instanceof Error ? error.message : 'Unknown error'),
-  );
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(
+      'S07 migration rehearsal blocked: ' +
+        (error instanceof Error ? error.message : 'Unknown error'),
+    );
+    process.exitCode = 1;
+  }
 }
