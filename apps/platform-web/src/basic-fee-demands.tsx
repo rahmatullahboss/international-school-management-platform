@@ -6,6 +6,14 @@ import { newOperatorIdempotencyKey } from './production-operator-command';
 import { formatOperatorMinorAmount } from './production-operator-money';
 import { SchoolFeeCadencePreview } from './school-fee-cadence-preview';
 import { feeCadenceLabel, feeCadenceLiveWritable } from './school-fee-cadence';
+import {
+  inspectOpeningDueCsv,
+  openingDueCsvHeader,
+  openingDueCsvTemplate,
+  openingDueImportKey,
+  type OpeningDueCsvError,
+  type OpeningDueCsvRow,
+} from './basic-opening-due-csv';
 
 const endpoint = '/auth/v1/finance/fee-demands';
 type Action = 'fee-item' | 'fee-schedule' | 'fee-generate' | 'fee-post' | 'fee-opening';
@@ -80,6 +88,10 @@ export function BasicFeeDemands({
   const [readError, setReadError] = useState('');
   const [pending, setPending] = useState(false);
   const [openingSchedule, setOpeningSchedule] = useState('');
+  const [openingCsvRows, setOpeningCsvRows] = useState<OpeningDueCsvRow[]>([]);
+  const [openingCsvErrors, setOpeningCsvErrors] = useState<OpeningDueCsvError[]>([]);
+  const [openingCsvTotal, setOpeningCsvTotal] = useState('0');
+  const openingCsvGen = useRef(0);
   const [generateSchedule, setGenerateSchedule] = useState('');
   const [scheduleSection, setScheduleSection] = useState('');
   const [scheduleFrequency, setScheduleFrequency] = useState('monthly');
@@ -269,6 +281,91 @@ export function BasicFeeDemands({
       };
     } else return;
     void execute(action, JSON.stringify({ action, ...payload }));
+  }
+  function downloadOpeningTemplate(): void {
+    const blob = new Blob([openingDueCsvTemplate], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'opening-dues-template.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function importOpeningCsv(): Promise<void> {
+    if (loading || pending || inFlight.current || retry.current || !data || !openingCsvRows.length)
+      return;
+    const selected = data.schedules.find((s) => s.id === openingSchedule);
+    if (!selected || !feeCadenceLiveWritable(selected.frequency)) {
+      setMessage('এই সময়সূচিতে পুরনো বকেয়া আমদানি সমর্থিত নয়।');
+      return;
+    }
+    if (
+      !window.confirm(
+        `${openingCsvRows.length}টি পুরনো বকেয়া (মোট ${money(openingCsvTotal)}) খসড়া হিসেবে তৈরি করবেন?`,
+      )
+    )
+      return;
+    inFlight.current = true;
+    setPending(true);
+    setMessage('');
+    let created = 0;
+    let existing = 0;
+    const failed: string[] = [];
+    try {
+      for (const row of openingCsvRows) {
+        const key = await openingDueImportKey(
+          selected.id,
+          row.studentId,
+          row.month,
+          row.originalDueDate,
+        );
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { 'content-type': 'application/json', 'idempotency-key': key },
+          body: JSON.stringify({
+            action: 'fee-opening',
+            scheduleId: selected.id,
+            studentId: row.studentId,
+            month: row.month,
+            originalDueDate: row.originalDueDate,
+            reference: row.reference,
+            amountMinor: row.amountMinor,
+          }),
+        });
+        const value = await readBasicJson<{
+          ok: boolean;
+          reason?: string;
+          created?: number;
+          existing?: number;
+        }>(response);
+        if (response.ok && value.ok) {
+          created += value.created ?? 0;
+          existing += value.existing ?? 0;
+        } else if (response.status >= 400 && response.status < 500) {
+          failed.push(`সারি ${row.line} (${row.studentName})`);
+        } else {
+          throw new Error('opening csv interrupted');
+        }
+      }
+      setMessage(
+        `CSV পুরনো বকেয়া: নতুন খসড়া ${created}টি, বিদ্যমান ${existing}টি` +
+          (failed.length ? `, ব্যর্থ: ${failed.slice(0, 5).join(', ')}।` : '।'),
+      );
+      if (failed.length === 0) {
+        setOpeningCsvRows([]);
+        setOpeningCsvTotal('0');
+      }
+    } catch {
+      setMessage(
+        `আমদানি থেমেছে (নতুন ${created}টি, বিদ্যমান ${existing}টি)। একই CSV দিয়ে পুনরায় চেষ্টা করুন।`,
+      );
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+      setRevision((x) => x + 1);
+    }
   }
   return (
     <section className="operator-register" lang="bn" aria-label="ফি ও দাবি">
@@ -520,65 +617,186 @@ export function BasicFeeDemands({
         <details>
           <summary>পুরনো বকেয়া আমদানি</summary>
           {data.openingCutover ? (
-            <form onSubmit={(e) => submit(e, 'fee-opening')}>
-              <p>
-                হিসাব শুরু: {data.openingCutover}। অনুমোদিত পুরনো বকেয়ার তালিকার সূত্রসহ লিখুন; এটি
-                নতুন আয় নয়।
-              </p>
-              <label>
-                ফি খাত
-                <select
-                  name="scheduleId"
-                  value={openingSchedule}
-                  onChange={(e) => setOpeningSchedule(e.target.value)}
-                  required
-                >
-                  <option value="">নির্বাচন করুন</option>
-                  {data.schedules.map((s) => (
-                    <option key={s.id} value={s.id} disabled={!feeCadenceLiveWritable(s.frequency)}>
-                      {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)}
-                      {!feeCadenceLiveWritable(s.frequency) ? ' · পুরনো বকেয়ার জন্য বন্ধ' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                শিক্ষার্থী
-                <select name="studentId" required key={openingSchedule}>
-                  <option value="">নির্বাচন করুন</option>
-                  {data.students
-                    .filter(
-                      (s) =>
-                        s.sectionId ===
-                        data.schedules.find((f) => f.id === openingSchedule)?.sectionId,
-                    )
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.roll ?? '-'} · {s.name}
+            <>
+              <form onSubmit={(e) => submit(e, 'fee-opening')}>
+                <p>
+                  হিসাব শুরু: {data.openingCutover}। অনুমোদিত পুরনো বকেয়ার তালিকার সূত্রসহ লিখুন;
+                  এটি নতুন আয় নয়।
+                </p>
+                <label>
+                  ফি খাত
+                  <select
+                    name="scheduleId"
+                    value={openingSchedule}
+                    onChange={(e) => {
+                      openingCsvGen.current++;
+                      setOpeningSchedule(e.target.value);
+                      setOpeningCsvRows([]);
+                      setOpeningCsvErrors([]);
+                      setOpeningCsvTotal('0');
+                    }}
+                    required
+                  >
+                    <option value="">নির্বাচন করুন</option>
+                    {data.schedules.map((s) => (
+                      <option
+                        key={s.id}
+                        value={s.id}
+                        disabled={!feeCadenceLiveWritable(s.frequency)}
+                      >
+                        {s.sectionName} · {s.name} · {feeCadenceLabel(s.frequency)}
+                        {!feeCadenceLiveWritable(s.frequency) ? ' · পুরনো বকেয়ার জন্য বন্ধ' : ''}
                       </option>
                     ))}
-                </select>
-              </label>
-              <label>
-                পুরনো মাস
-                <input name="month" type="month" required />
-              </label>
-              <label>
-                মূল পরিশোধের শেষ তারিখ
-                <input name="originalDueDate" type="date" max={data.openingCutover} required />
-              </label>
-              <label>
-                বকেয়া (টাকা)
-                <input name="amount" inputMode="decimal" required />
-              </label>
-              <label>
-                অনুমোদিত তালিকার সূত্র
-                <input name="reference" minLength={3} maxLength={160} required />
-              </label>
-              <button disabled={loading || pending || !!retry.current}>
-                পুরনো বকেয়ার খসড়া তৈরি
-              </button>
-            </form>
+                  </select>
+                </label>
+                <label>
+                  শিক্ষার্থী
+                  <select name="studentId" required key={openingSchedule}>
+                    <option value="">নির্বাচন করুন</option>
+                    {data.students
+                      .filter(
+                        (s) =>
+                          s.sectionId ===
+                          data.schedules.find((f) => f.id === openingSchedule)?.sectionId,
+                      )
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.roll ?? '-'} · {s.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  পুরনো মাস
+                  <input name="month" type="month" required />
+                </label>
+                <label>
+                  মূল পরিশোধের শেষ তারিখ
+                  <input name="originalDueDate" type="date" max={data.openingCutover} required />
+                </label>
+                <label>
+                  বকেয়া (টাকা)
+                  <input name="amount" inputMode="decimal" required />
+                </label>
+                <label>
+                  অনুমোদিত তালিকার সূত্র
+                  <input name="reference" minLength={3} maxLength={160} required />
+                </label>
+                <button disabled={loading || pending || !!retry.current}>
+                  পুরনো বকেয়ার খসড়া তৈরি
+                </button>
+              </form>
+              <fieldset disabled={loading || pending || !!retry.current}>
+                <legend>CSV দিয়ে একসাথে পুরনো বকেয়া আমদানি</legend>
+                <p>
+                  উপরে ফি খাত নির্বাচন করে CSV আপলোড করুন। হেডার: <code>{openingDueCsvHeader}</code>{' '}
+                  <button type="button" onClick={downloadOpeningTemplate}>
+                    নমুনা বকেয়া CSV ডাউনলোড
+                  </button>
+                </p>
+                <label>
+                  পুরনো বকেয়ার CSV ফাইল
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    disabled={!openingSchedule || pending}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      const schedule = data.schedules.find((s) => s.id === openingSchedule);
+                      const cutover = data.openingCutover;
+                      const gen = ++openingCsvGen.current;
+                      setOpeningCsvRows([]);
+                      setOpeningCsvErrors([]);
+                      setOpeningCsvTotal('0');
+                      if (!file || !schedule || !cutover) return;
+                      if (!feeCadenceLiveWritable(schedule.frequency)) {
+                        setMessage('এই সময়সূচিতে পুরনো বকেয়া আমদানি সমর্থিত নয়।');
+                        return;
+                      }
+                      const roster = data.students.filter(
+                        (s) => s.sectionId === schedule.sectionId,
+                      );
+                      void file
+                        .text()
+                        .then((source) => {
+                          if (gen !== openingCsvGen.current) return;
+                          const inspected = inspectOpeningDueCsv(source, roster, cutover);
+                          if (inspected.headerError) {
+                            setMessage(inspected.headerError);
+                            return;
+                          }
+                          setOpeningCsvErrors(inspected.errors);
+                          if (inspected.errors.length > 0) {
+                            setMessage(
+                              `বকেয়া CSV ফাইলে ${inspected.errors.length}টি সারিতে ভুল রয়েছে। সংশোধন করে পুনরায় আপলোড করুন।`,
+                            );
+                            return;
+                          }
+                          setOpeningCsvRows(inspected.rows);
+                          setOpeningCsvTotal(inspected.totalMinor);
+                          setMessage(
+                            `${inspected.rows.length}টি পুরনো বকেয়া (মোট ${money(inspected.totalMinor)}) যাচাই হয়েছে।`,
+                          );
+                        })
+                        .catch(() => {
+                          if (gen === openingCsvGen.current) setMessage('বকেয়া CSV পড়া যায়নি।');
+                        });
+                    }}
+                  />
+                </label>
+                {openingCsvErrors.length > 0 ? (
+                  <ul aria-label="বকেয়া CSV ত্রুটির তালিকা">
+                    {openingCsvErrors.slice(0, 10).map((err) => (
+                      <li key={`${err.line}:${err.message}`}>
+                        সারি {err.line}: {err.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {openingCsvRows.length > 0 ? (
+                  <>
+                    <p>
+                      যাচাইকৃত বকেয়া: {openingCsvRows.length}টি · মোট {money(openingCsvTotal)}{' '}
+                      (প্রথম {Math.min(5, openingCsvRows.length)}টি প্রিভিউ)
+                    </p>
+                    <div
+                      className="operator-register__table"
+                      role="region"
+                      aria-label="বকেয়া CSV প্রিভিউ"
+                    >
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>রোল</th>
+                            <th>শিক্ষার্থী</th>
+                            <th>মাস</th>
+                            <th>শেষ তারিখ</th>
+                            <th>বকেয়া</th>
+                            <th>সূত্র</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {openingCsvRows.slice(0, 5).map((r) => (
+                            <tr key={`${r.studentId}:${r.month}`}>
+                              <td>{r.roll}</td>
+                              <td>{r.studentName}</td>
+                              <td>{r.month}</td>
+                              <td>{r.originalDueDate}</td>
+                              <td>{money(r.amountMinor)}</td>
+                              <td>{r.reference}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button type="button" onClick={() => void importOpeningCsv()}>
+                      CSV বকেয়া খসড়া তৈরি করুন ({openingCsvRows.length}টি)
+                    </button>
+                  </>
+                ) : null}
+              </fieldset>
+            </>
           ) : (
             <p>হিসাব শুরুর তারিখ ও Opening Equity Account আগে অনুমোদিতভাবে সেটআপ করতে হবে।</p>
           )}

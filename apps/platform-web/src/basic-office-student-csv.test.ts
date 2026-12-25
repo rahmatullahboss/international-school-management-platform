@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  inspectOfficeStudentCsv,
   officeStudentCsvHeader,
+  officeStudentCsvTemplate,
   parseOfficeStudentCsv,
   officeStudentImportKey,
 } from './basic-office-student-csv';
@@ -52,5 +54,24 @@ describe('office CSV import', () => {
     expect(await officeStudentImportKey('S-001')).not.toEqual(
       await officeStudentImportKey('S-002'),
     );
+  });
+  it('validates bundled Noorani sample template and reports line-by-line errors', () => {
+    const clean = inspectOfficeStudentCsv(officeStudentCsvTemplate, 'section-1');
+    expect(clean.headerError).toBeUndefined();
+    expect(clean.errors).toEqual([]);
+    expect(clean.rows).toHaveLength(2);
+
+    const mixed = inspectOfficeStudentCsv(
+      [
+        officeStudentCsvHeader,
+        'N-01,আব্দুল্লাহ,,করিম,01711000001,1,05/01/2026,12/03/2018',
+        'N-02,ফাতিমা,,সেলিম,badphone,2,05/01/2026,20/07/2018',
+      ].join('\n'),
+      'section-1',
+    );
+    expect(mixed.rows).toHaveLength(1);
+    expect(mixed.rows[0]?.admissionDate).toBe('2026-01-05');
+    expect(mixed.rows[0]?.birthDate).toBe('2018-03-12');
+    expect(mixed.errors.map((e) => e.line)).toEqual([3]);
   });
 });

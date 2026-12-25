@@ -5,9 +5,11 @@ import { useEffect, useRef, useState, type FormEvent, type ReactElement } from '
 import { BasicStudentCards } from './basic-student-cards';
 import { ManagementStudentHistory } from './management-student-history';
 import {
-  parseOfficeStudentCsv,
+  inspectOfficeStudentCsv,
   officeStudentCsvHeader,
+  officeStudentCsvTemplate,
   officeStudentImportKey,
+  type OfficeStudentCsvError,
   type OfficeStudentCsvRow,
 } from './basic-office-student-csv';
 
@@ -83,7 +85,17 @@ export function BasicOfficeStudents(): ReactElement {
   const correctionRetry = useRef<{ body: string; key: string } | undefined>(undefined);
   const [importSection, setImportSection] = useState('');
   const [importRows, setImportRows] = useState<OfficeStudentCsvRow[]>([]);
+  const [importErrors, setImportErrors] = useState<OfficeStudentCsvError[]>([]);
   const importReadGeneration = useRef(0);
+  function downloadStudentTemplate(): void {
+    const blob = new Blob([officeStudentCsvTemplate], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'student-import-template.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   useEffect(() => {
     const candidate = draftStudentNumber.trim();
     if (!showRegistration || candidate.length < 3) {
@@ -480,6 +492,7 @@ export function BasicOfficeStudents(): ReactElement {
                 importReadGeneration.current++;
                 setImportSection(e.target.value);
                 setImportRows([]);
+                setImportErrors([]);
               }}
             >
               <option value="">নির্বাচন করুন</option>
@@ -491,7 +504,11 @@ export function BasicOfficeStudents(): ReactElement {
             </select>
           </label>
           <p>
-            CSV হেডার: <code>{officeStudentCsvHeader}</code>
+            CSV হেডার: <code>{officeStudentCsvHeader}</code> (তারিখ <code>YYYY-MM-DD</code> বা{' '}
+            <code>DD/MM/YYYY</code>){' '}
+            <button type="button" onClick={downloadStudentTemplate}>
+              নমুনা CSV ডাউনলোড
+            </button>
           </p>
           <label>
             CSV ফাইল
@@ -504,6 +521,7 @@ export function BasicOfficeStudents(): ReactElement {
                 const section = importSection;
                 const generation = ++importReadGeneration.current;
                 setImportRows([]);
+                setImportErrors([]);
                 if (!file) return;
                 if (file.size > 1024 * 1024) {
                   setMessage('CSV সর্বোচ্চ ১ MB।');
@@ -513,8 +531,21 @@ export function BasicOfficeStudents(): ReactElement {
                   .text()
                   .then((source) => {
                     if (generation !== importReadGeneration.current) return;
-                    setImportRows(parseOfficeStudentCsv(source, section));
-                    setMessage('CSV যাচাই হয়েছে। আমদানি নিশ্চিত করুন।');
+                    const inspected = inspectOfficeStudentCsv(source, section);
+                    if (inspected.headerError) {
+                      setMessage(inspected.headerError);
+                      return;
+                    }
+                    setImportErrors(inspected.errors);
+                    if (inspected.errors.length > 0) {
+                      setImportRows([]);
+                      setMessage(
+                        `CSV ফাইলে ${inspected.errors.length}টি সারিতে ভুল রয়েছে। সংশোধন করে পুনরায় আপলোড করুন।`,
+                      );
+                      return;
+                    }
+                    setImportRows(inspected.rows);
+                    setMessage('CSV যাচাই হয়েছে। প্রিভিউ দেখে আমদানি নিশ্চিত করুন।');
                   })
                   .catch((error) => {
                     if (generation === importReadGeneration.current)
@@ -523,11 +554,53 @@ export function BasicOfficeStudents(): ReactElement {
               }}
             />
           </label>
+          {importErrors.length > 0 ? (
+            <ul aria-label="CSV ত্রুটির তালিকা">
+              {importErrors.slice(0, 10).map((err) => (
+                <li key={`${err.line}:${err.message}`}>
+                  সারি {err.line}: {err.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {importRows.length > 0 ? (
             <>
-              <p>যাচাইকৃত রেকর্ড: {importRows.length}</p>
+              <p>
+                যাচাইকৃত রেকর্ড: {importRows.length}টি (প্রথম {Math.min(5, importRows.length)}টি
+                প্রিভিউ)
+              </p>
+              <div
+                className="operator-register__table"
+                role="region"
+                aria-label="CSV আমদানি প্রিভিউ"
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>আইডি</th>
+                      <th>নাম</th>
+                      <th>অভিভাবক</th>
+                      <th>ফোন</th>
+                      <th>রোল</th>
+                      <th>ভর্তির তারিখ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importRows.slice(0, 5).map((r) => (
+                      <tr key={r.studentNumber}>
+                        <td>{r.studentNumber}</td>
+                        <td>{[r.givenName, r.familyName].filter(Boolean).join(' ')}</td>
+                        <td>{r.guardianName}</td>
+                        <td>{r.phone}</td>
+                        <td>{r.roll}</td>
+                        <td>{r.admissionDate}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <button type="button" onClick={() => void importStudents()}>
-                আমদানি নিশ্চিত করুন
+                আমদানি নিশ্চিত করুন ({importRows.length} জন)
               </button>
             </>
           ) : null}

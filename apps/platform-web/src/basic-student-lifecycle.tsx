@@ -1,6 +1,13 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import {
+  bulkPromotionIdempotencyKey,
+  bulkPromotionTargets,
+  defaultBulkPromotionRolls,
+  eligiblePromotionStudents,
+  validateBulkPromotionPlan,
+} from './basic-bulk-promotion';
 const endpoint = '/auth/v1/school/student-lifecycle';
 type Student = {
   id: string;
@@ -40,6 +47,12 @@ export function BasicStudentLifecycle(): ReactElement {
   const [message, setMessage] = useState('');
   const [readError, setReadError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [bulkSource, setBulkSource] = useState('');
+  const [bulkTarget, setBulkTarget] = useState('');
+  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkRolls, setBulkRolls] = useState<Record<string, string>>({});
+  const [bulkReason, setBulkReason] = useState('');
+  const [bulkStatus, setBulkStatus] = useState('');
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const editOpener = useRef<HTMLButtonElement | null>(null);
   const editForm = useRef<HTMLFormElement | null>(null);
@@ -127,6 +140,103 @@ export function BasicStudentLifecycle(): ReactElement {
     }
   }
   const disabled = busy || !!retry.current;
+  const bulkSourceSection = data?.sections.find((s) => s.id === bulkSource);
+  const bulkCandidates = data ? eligiblePromotionStudents(data.students, bulkSource) : [];
+  const bulkTargets = data ? bulkPromotionTargets(data.sections, bulkSourceSection) : [];
+  const bulkSelectedSet = new Set(bulkSelected);
+  function selectBulkSource(sectionId: string) {
+    setBulkSource(sectionId);
+    setBulkTarget('');
+    setBulkStatus('');
+    const candidates = data ? eligiblePromotionStudents(data.students, sectionId) : [];
+    setBulkSelected(candidates.map((s) => s.id));
+    setBulkRolls(defaultBulkPromotionRolls(candidates));
+  }
+  async function submitBulkPromotion(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (running.current || disabled) return;
+    const plan = validateBulkPromotionPlan(
+      bulkCandidates,
+      bulkSelectedSet,
+      bulkRolls,
+      bulkTarget,
+      bulkReason,
+    );
+    if (plan.error) {
+      setBulkStatus(plan.error);
+      return;
+    }
+    if (
+      !window.confirm(
+        `${plan.entries.length} জন শিক্ষার্থীকে নতুন শ্রেণিতে প্রমোশন দেবেন? পুরোনো রেকর্ড ও বকেয়া অক্ষুণ্ণ থাকবে।`,
+      )
+    )
+      return;
+    running.current = true;
+    setBusy(true);
+    setBulkStatus('');
+    let promoted = 0;
+    const failed: string[] = [];
+    try {
+      for (const entry of plan.entries) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            'content-type': 'application/json',
+            'idempotency-key': bulkPromotionIdempotencyKey(
+              entry.student.id,
+              entry.student.rosterId,
+              bulkTarget,
+            ),
+          },
+          body: JSON.stringify({
+            action: 'promote',
+            studentId: entry.student.id,
+            rosterId: entry.student.rosterId,
+            version: entry.student.version,
+            targetSectionId: bulkTarget,
+            roll: entry.targetRoll,
+            reason: bulkReason.trim(),
+          }),
+        });
+        const v = await readBasicJson<{ ok: boolean; reason?: string }>(response);
+        if (response.ok && v.ok) {
+          promoted++;
+        } else if (response.status >= 400 && response.status < 500) {
+          const detail =
+            v.reason === 'attendance-exists'
+              ? 'আজ হাজিরা আছে'
+              : v.reason === 'draft-fees-review'
+                ? 'খসড়া ফি বাকি'
+                : 'যাচাই প্রয়োজন';
+          failed.push(`${entry.student.name} (${detail})`);
+        } else {
+          throw new Error('bulk promotion interrupted');
+        }
+      }
+      setBulkStatus(
+        `একসাথে প্রমোশন সম্পন্ন: সফল ${promoted} জন` +
+          (failed.length
+            ? `; ব্যর্থ: ${failed.slice(0, 5).join(', ')}।`
+            : '। পুরোনো বকেয়া সংরক্ষিত রয়েছে।'),
+      );
+      if (failed.length === 0) {
+        setBulkSelected([]);
+        setBulkTarget('');
+        setBulkReason('');
+      }
+    } catch {
+      setBulkStatus(
+        `প্রমোশন থেমেছে (সফল ${promoted} জন)। তালিকা রিফ্রেশ করে বাকিদের পুনরায় চেষ্টা করুন।`,
+      );
+    } finally {
+      running.current = false;
+      setBusy(false);
+      setRevision((x) => x + 1);
+    }
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!current || disabled) return;
@@ -154,6 +264,142 @@ export function BasicStudentLifecycle(): ReactElement {
     <section className="operator-register">
       <h2>শিক্ষার্থীর শ্রেণি পরিবর্তন ও প্রস্থান</h2>
       <p>একই স্কুলে শাখা পরিবর্তন, প্রমোশন অথবা স্কুল ত্যাগ। পুরোনো তথ্য ও বকেয়া সংরক্ষিত থাকবে।</p>
+      {data && data.sections.length > 1 ? (
+        <details>
+          <summary>একসাথে শ্রেণি প্রমোশন (পুরো শ্রেণি)</summary>
+          <form onSubmit={(e) => void submitBulkPromotion(e)}>
+            <fieldset disabled={disabled || loading}>
+              <p>
+                একটি শ্রেণির সক্রিয় শিক্ষার্থীদের একসাথে পরবর্তী শ্রেণিতে উঠান। পুরোনো বকেয়া ও
+                হাজিরার রেকর্ড অক্ষুণ্ণ থাকবে।
+              </p>
+              <label>
+                বর্তমান শ্রেণি / শাখা
+                <select value={bulkSource} onChange={(e) => selectBulkSource(e.target.value)}>
+                  <option value="">নির্বাচন করুন</option>
+                  {data.sections.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.year} · {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {bulkSource ? (
+                <label>
+                  নতুন শ্রেণি / শাখা
+                  <select
+                    value={bulkTarget}
+                    onChange={(e) => setBulkTarget(e.target.value)}
+                    required
+                  >
+                    <option value="">নির্বাচন করুন</option>
+                    {bulkTargets.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.year} · {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              {bulkSource && bulkCandidates.length === 0 ? (
+                <p>এই শ্রেণি-শাখায় প্রমোশনের যোগ্য কোনো সক্রিয় শিক্ষার্থী নেই।</p>
+              ) : null}
+              {bulkCandidates.length > 0 ? (
+                <>
+                  <p>
+                    নির্বাচিত: {bulkSelected.length} / {bulkCandidates.length} জন{' '}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBulkSelected(
+                          bulkSelected.length === bulkCandidates.length
+                            ? []
+                            : bulkCandidates.map((s) => s.id),
+                        )
+                      }
+                    >
+                      {bulkSelected.length === bulkCandidates.length
+                        ? 'সবাই বাতিল'
+                        : 'সবাই নির্বাচন'}
+                    </button>
+                  </p>
+                  <div
+                    className="operator-register__table"
+                    role="region"
+                    aria-label="একসাথে প্রমোশন তালিকা"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>নির্বাচন</th>
+                          <th>আইডি</th>
+                          <th>নাম</th>
+                          <th>বর্তমান রোল</th>
+                          <th>নতুন রোল</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bulkCandidates.map((s) => {
+                          const checked = bulkSelectedSet.has(s.id);
+                          return (
+                            <tr key={s.id}>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${s.name} নির্বাচন`}
+                                  checked={checked}
+                                  onChange={() =>
+                                    setBulkSelected((prev) =>
+                                      prev.includes(s.id)
+                                        ? prev.filter((id) => id !== s.id)
+                                        : [...prev, s.id],
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>{s.number}</td>
+                              <td>{s.name}</td>
+                              <td>{s.roll}</td>
+                              <td>
+                                <input
+                                  type="number"
+                                  aria-label={`${s.name} নতুন রোল`}
+                                  min="1"
+                                  max="2147483647"
+                                  disabled={!checked}
+                                  value={bulkRolls[s.id] ?? ''}
+                                  onChange={(e) =>
+                                    setBulkRolls((prev) => ({ ...prev, [s.id]: e.target.value }))
+                                  }
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <label>
+                    প্রমোশনের কারণ
+                    <input
+                      value={bulkReason}
+                      onChange={(e) => setBulkReason(e.target.value)}
+                      placeholder="যেমন: বার্ষিক প্রমোশন ২০২৭"
+                      minLength={3}
+                      maxLength={500}
+                      required
+                    />
+                  </label>
+                  <button type="submit">
+                    নির্বাচিত শিক্ষার্থীদের প্রমোশন দিন ({bulkSelected.length} জন)
+                  </button>
+                </>
+              ) : null}
+            </fieldset>
+          </form>
+          {bulkStatus ? <p role="status">{bulkStatus}</p> : null}
+        </details>
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
