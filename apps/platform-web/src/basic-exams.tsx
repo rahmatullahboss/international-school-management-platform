@@ -375,8 +375,14 @@ export function BasicExams(): ReactElement {
   }
   return (
     <section className="operator-register basic-exam-workspace" lang="bn" aria-label="পরীক্ষা">
-      <h2>পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র</h2>
-      <p>বিদ্যমান শ্রেণি, শিক্ষার্থী, বিষয় ও শিক্ষক বরাদ্দ থেকে পরিচালনা করুন।</p>
+      <div className="management-module-header">
+        <div>
+          <h2>পরীক্ষা, প্রবেশপত্র ও প্রশ্নপত্র</h2>
+          <p className="management-module-subtitle">
+            বিদ্যমান শ্রেণি, শিক্ষার্থী, বিষয় ও শিক্ষক বরাদ্দ থেকে পরিচালনা করুন।
+          </p>
+        </div>
+      </div>
       {list?.canManage ? (
         <details>
           <summary>নতুন পরীক্ষা তৈরি</summary>

@@ -166,14 +166,18 @@ export function BasicStaff({
     ) ?? [];
   return (
     <section className="operator-register" aria-label="শিক্ষক ও কর্মচারী">
-      <h2>শিক্ষক ও কর্মচারী</h2>
-      <p>
-        নতুন কর্মচারীর প্রোফাইল তৈরি করুন। পরিচয় প্রদানকারীর অনুমোদিত, একই স্কুলের অ্যাকাউন্ট
-        আলাদাভাবে সংযুক্ত করুন। এতে নতুন লগইন বা ভূমিকা তৈরি হয় না।
-      </p>
-      <p>
-        <a href="/admin/invitations">কর্মচারী যোগ ও লগইন আমন্ত্রণ</a>
-      </p>
+      <div className="management-module-header">
+        <div>
+          <h2>শিক্ষক ও কর্মচারী</h2>
+          <p className="management-module-subtitle">
+            নতুন কর্মচারীর প্রোফাইল তৈরি করুন। পরিচয় প্রদানকারীর অনুমোদিত, একই স্কুলের অ্যাকাউন্ট
+            আলাদাভাবে সংযুক্ত করুন। এতে নতুন লগইন বা ভূমিকা তৈরি হয় না।
+          </p>
+        </div>
+        <a className="management-module-link-btn" href="/admin/invitations">
+          কর্মচারী যোগ ও লগইন আমন্ত্রণ
+        </a>
+      </div>
       {assurance === 'aal1' && (
         <p>
           লগইন সংযোগ, সংশোধন ও চাকরির অবস্থা পরিবর্তনের জন্য{' '}

@@ -378,15 +378,22 @@ export function BasicExamMarks(): ReactElement {
     ).length ?? 0;
   return (
     <section className="operator-register basic-exam-marks">
-      <h2>পরীক্ষার নম্বর ও মার্কশিট</h2>
-      <p>নম্বর না দেওয়া ও অনুপস্থিতি আলাদা। অনুমোদিত চূড়ান্ত ফলের পর মার্কশিট প্রিন্ট করুন।</p>
-      <button
-        type="button"
-        disabled={busy || !!retry.current}
-        onClick={() => setRevision((x) => x + 1)}
-      >
-        রিফ্রেশ
-      </button>
+      <div className="management-module-header">
+        <div>
+          <h2>পরীক্ষার নম্বর ও মার্কশিট</h2>
+          <p className="management-module-subtitle">
+            নম্বর না দেওয়া ও অনুপস্থিতি আলাদা। অনুমোদিত চূড়ান্ত ফলের পর মার্কশিট প্রিন্ট করুন।
+          </p>
+        </div>
+        <button
+          type="button"
+          className="management-module-refresh"
+          disabled={busy || !!retry.current}
+          onClick={() => setRevision((x) => x + 1)}
+        >
+          রিফ্রেশ
+        </button>
+      </div>
       <label>
         পরীক্ষা
         <select

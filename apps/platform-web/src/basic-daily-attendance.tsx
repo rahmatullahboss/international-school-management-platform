@@ -271,9 +271,11 @@ export function BasicDailyAttendance(): ReactElement {
       lang="bn"
       aria-label="দৈনিক হাজিরা"
     >
-      <header>
-        <h2>দৈনিক হাজিরা</h2>
-        <p>এক শাখা · এক দিনের একটি হাজিরা রেজিস্টার</p>
+      <header className="management-module-header">
+        <div>
+          <h2>দৈনিক হাজিরা</h2>
+          <p className="management-module-subtitle">এক শাখা · এক দিনের একটি হাজিরা রেজিস্টার</p>
+        </div>
       </header>
       <div className="daily-attendance-controls">
         <label>

@@ -159,8 +159,14 @@ export function BasicExpenses(): ReactElement {
   }
   return (
     <section className="operator-register">
-      <h2>স্কুল আয়-ব্যয় ও নগদ খরচ</h2>
-      <p>খরচের অনুরোধ, স্বাধীন অনুমোদন ও ক্যাশ কাউন্টার থেকে প্রকৃত নগদ পরিশোধ।</p>
+      <div className="management-module-header">
+        <div>
+          <h2>স্কুল আয়-ব্যয় ও নগদ খরচ</h2>
+          <p className="management-module-subtitle">
+            খরচের অনুরোধ, স্বাধীন অনুমোদন ও ক্যাশ কাউন্টার থেকে প্রকৃত নগদ পরিশোধ।
+          </p>
+        </div>
+      </div>
       <div className="management-filter-toolbar">
         <label>
           রিপোর্টের তারিখ

@@ -318,11 +318,22 @@ export function BasicTimetable(): ReactElement {
   }
   return (
     <section className="operator-register">
-      <h2>ক্লাস রুটিন</h2>
-      <p>সাপ্তাহিক সময়সূচি। স্কুলের প্রয়োজন অনুযায়ী দিন ও সময় নির্বাচন করুন।</p>
-      <button type="button" disabled={disabled} onClick={() => setRevision((x) => x + 1)}>
-        রিফ্রেশ
-      </button>
+      <div className="management-module-header">
+        <div>
+          <h2>ক্লাস রুটিন</h2>
+          <p className="management-module-subtitle">
+            সাপ্তাহিক সময়সূচি। স্কুলের প্রয়োজন অনুযায়ী দিন ও সময় নির্বাচন করুন।
+          </p>
+        </div>
+        <button
+          type="button"
+          className="management-module-refresh"
+          disabled={disabled}
+          onClick={() => setRevision((x) => x + 1)}
+        >
+          রিফ্রেশ
+        </button>
+      </div>
       <ManagementReadStatus
         loading={loading}
         error={readError}

@@ -197,8 +197,14 @@ export function BasicStaffAttendance(): ReactElement {
   }
   return (
     <section className="operator-register basic-staff-attendance">
-      <h2>শিক্ষক ও কর্মচারীর হাজিরা</h2>
-      <p>যাদের হাজিরা দেওয়া হয়নি তাদের অনুপস্থিত ধরা হয় না।</p>
+      <div className="management-module-header">
+        <div>
+          <h2>শিক্ষক ও কর্মচারীর হাজিরা</h2>
+          <p className="management-module-subtitle">
+            যাদের হাজিরা দেওয়া হয়নি তাদের অনুপস্থিত ধরা হয় না।
+          </p>
+        </div>
+      </div>
       <div className="staff-attendance-tabs" role="group" aria-label="হাজিরা রিপোর্টের ধরন">
         <button
           type="button"

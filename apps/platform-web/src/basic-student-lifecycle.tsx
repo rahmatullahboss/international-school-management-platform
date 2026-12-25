@@ -262,8 +262,14 @@ export function BasicStudentLifecycle(): ReactElement {
   }
   return (
     <section className="operator-register">
-      <h2>শিক্ষার্থীর শ্রেণি পরিবর্তন ও প্রস্থান</h2>
-      <p>একই স্কুলে শাখা পরিবর্তন, প্রমোশন অথবা স্কুল ত্যাগ। পুরোনো তথ্য ও বকেয়া সংরক্ষিত থাকবে।</p>
+      <div className="management-module-header">
+        <div>
+          <h2>শিক্ষার্থীর শ্রেণি পরিবর্তন ও প্রস্থান</h2>
+          <p className="management-module-subtitle">
+            একই স্কুলে শাখা পরিবর্তন, প্রমোশন অথবা স্কুল ত্যাগ। পুরোনো তথ্য ও বকেয়া সংরক্ষিত থাকবে।
+          </p>
+        </div>
+      </div>
       {data && data.sections.length > 1 ? (
         <details>
           <summary>একসাথে শ্রেণি প্রমোশন (পুরো শ্রেণি)</summary>

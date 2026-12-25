@@ -2165,4 +2165,20 @@
   .management-module-refresh {
     white-space: nowrap;
   }
+  .management-module-link-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #059669;
+    color: #ffffff;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.16);
+  }
+  .management-module-link-btn:hover {
+    background: #047857;
+  }
 }
