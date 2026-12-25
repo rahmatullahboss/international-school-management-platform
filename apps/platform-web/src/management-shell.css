@@ -1770,3 +1770,233 @@
     width: 100%;
   }
 }
+
+/* Emerald + Slate optimized Bangladesh School & Madrasa theme */
+@media screen {
+  .management-shell {
+    --mg-primary: #059669;
+    --mg-primary-dark: #047857;
+    --mg-nav: #0f172a;
+    --mg-border: #e2e8f0;
+    --mg-surface: #ffffff;
+    --mg-bg: #f8fafc;
+    --mg-text: #0f172a;
+    --mg-muted: #64748b;
+    background: var(--mg-bg);
+    color: var(--mg-text);
+    font-family: 'Hind Siliguri', 'Inter', 'Noto Sans Bengali', system-ui, sans-serif;
+  }
+
+  .management-topbar {
+    background: rgba(255, 255, 255, 0.96);
+    color: var(--mg-text);
+    border-bottom: 1px solid var(--mg-border);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    backdrop-filter: blur(8px);
+    min-height: 60px;
+    padding: 8px 18px;
+  }
+  .management-identity strong {
+    color: #0f172a;
+    font-weight: 700;
+  }
+  .management-identity small {
+    color: var(--mg-muted);
+  }
+  .management-topbar button {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+  .management-topbar button:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+
+  .management-nav {
+    background: #ffffff !important;
+    border-right: 1px solid var(--mg-border) !important;
+    padding: 14px 10px;
+  }
+  .management-nav-group p,
+  .management-nav-search,
+  .management-nav-results {
+    color: #64748b !important;
+  }
+  .management-nav-group p {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-weight: 700;
+    margin: 14px 10px 6px;
+  }
+  .management-nav-search input {
+    background: #f1f5f9 !important;
+    border: 1px solid transparent !important;
+    border-radius: 10px !important;
+    color: #0f172a !important;
+  }
+  .management-nav-search input:focus {
+    background: #ffffff !important;
+    border-color: #059669 !important;
+    box-shadow: 0 0 0 3px #d1fae5 !important;
+    outline: none;
+  }
+  .management-group-dot {
+    background: #059669 !important;
+  }
+  .management-nav a {
+    color: #334155 !important;
+    border-radius: 10px !important;
+    padding: 9px 12px !important;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .management-nav a:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+  .management-nav a[aria-current='page'] {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    font-weight: 700 !important;
+    box-shadow: inset 3px 0 #059669 !important;
+  }
+
+  .management-content {
+    padding: 18px 22px 32px;
+  }
+
+  .management-home h1 {
+    color: #0f172a;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .management-quick-grid a {
+    border: 1px solid var(--mg-border);
+    border-radius: 14px;
+    background: #ffffff;
+    color: #0f172a;
+    padding: 14px 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  }
+  .management-quick-grid a:hover {
+    border-color: #10b981;
+    color: #047857;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.08);
+    transform: translateY(-1px);
+  }
+  .management-priority-actions a {
+    border-radius: 12px !important;
+    background: #059669 !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.22) !important;
+  }
+  .management-priority-actions a:nth-child(2) {
+    background: #0f766e !important;
+  }
+  .management-priority-actions a:nth-child(3) {
+    background: #1e293b !important;
+  }
+
+  .management-shell .operator-register {
+    background: #ffffff;
+    border: 1px solid var(--mg-border);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .management-shell .operator-register h2,
+  .management-shell .operator-register h3 {
+    color: #0f172a;
+    font-weight: 700;
+  }
+
+  .management-shell .operator-register button,
+  .management-shell button[type='submit'] {
+    border-radius: 10px;
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+  }
+  .management-shell button[type='submit'] {
+    background: #059669;
+    color: #ffffff;
+    border-color: #059669;
+  }
+  .management-shell button[type='submit']:hover:not(:disabled) {
+    background: #047857;
+    border-color: #047857;
+  }
+
+  .management-shell .operator-register input,
+  .management-shell .operator-register select,
+  .management-shell .operator-register textarea {
+    border-radius: 10px;
+    border-color: #cbd5e1;
+    font-family: inherit;
+  }
+  .management-shell .operator-register input:focus,
+  .management-shell .operator-register select:focus,
+  .management-shell .operator-register textarea:focus {
+    border-color: #059669;
+    box-shadow: 0 0 0 3px #d1fae5;
+    outline: none;
+  }
+
+  .management-shell .operator-register__table {
+    border: 1px solid var(--mg-border);
+    border-radius: 12px;
+    overflow: auto;
+    background: #ffffff;
+  }
+  .management-shell .operator-register table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-weight: 600;
+    border-bottom: 1px solid var(--mg-border);
+    white-space: nowrap;
+  }
+  .management-shell .operator-register table tbody tr:hover {
+    background: #f8fafc;
+  }
+  .management-shell .operator-register table tbody td {
+    border-bottom: 1px solid #f1f5f9;
+    font-variant-numeric: tabular-nums;
+  }
+  .management-shell .operator-register details {
+    border: 1px solid var(--mg-border);
+    border-radius: 14px;
+    background: #f8fafc;
+    padding: 12px 14px;
+  }
+  .management-shell .operator-register details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: #047857;
+  }
+  .management-shell .management-finance-summary > div {
+    border-radius: 14px;
+    border: 1px solid var(--mg-border);
+    font-variant-numeric: tabular-nums;
+  }
+  .management-shell .management-finance-summary > div:nth-child(4n + 1) {
+    background: #ecfdf5 !important;
+    border-color: #a7f3d0;
+  }
+  .management-shell .management-finance-summary > div:nth-child(4n + 2) {
+    background: #fffbeb !important;
+    border-color: #fde68a;
+  }
+  .management-shell .management-finance-summary > div:nth-child(4n + 3) {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1;
+  }
+  .management-shell .management-finance-summary > div:nth-child(4n + 4) {
+    background: #fef2f2 !important;
+    border-color: #fecaca;
+  }
+}
