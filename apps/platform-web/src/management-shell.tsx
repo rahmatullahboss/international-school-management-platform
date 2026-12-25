@@ -299,6 +299,24 @@ const reportDescriptions: Readonly<Record<string, string>> = {
   expenses: 'দৈনিক হিসাব ও মাসিক আয়-ব্যয়',
 };
 
+function managementReportIcon(key: string) {
+  switch (key) {
+    case 'students':
+      return 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75';
+    case 'attendance':
+    case 'staff-attendance':
+      return 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11';
+    case 'marks':
+      return 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5';
+    case 'timetable':
+      return 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18';
+    case 'expenses':
+      return 'M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6';
+    default:
+      return 'M4 6h16M4 12h16M4 18h10';
+  }
+}
+
 /** Report shortcuts reuse authorized workspaces, not a new permission surface. */
 export function managementReportLinks(links: readonly ManagementLink[]): ManagementLink[] {
   const keys = ['students', 'attendance', 'staff-attendance', 'marks', 'timetable', 'expenses'];
@@ -322,37 +340,54 @@ export function ManagementHome({
   const nonPriority = allowed.filter((link) => !priority.some((item) => item.href === link.href));
   const reports = managementReportLinks(allowed);
   const remaining = nonPriority.filter((link) => !reports.some((item) => item.href === link.href));
+  const showCampus = canReadCampusSummary(capabilities, assurance);
+  const todayLabel = new Intl.DateTimeFormat('bn-BD', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
   return (
     <section className="management-home">
-      <h1>স্কুল কার্যক্রম</h1>
-      <p>
-        {home === '/finance'
-          ? 'ফি আদায়, রসিদ ও দৈনিক হিসাবের অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
-          : home === '/admissions'
-            ? 'ভর্তি ও শিক্ষার্থী ব্যবস্থাপনার অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
-            : 'আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।'}
-      </p>
-      <div className="management-priority-actions" aria-label="দ্রুত কাজ">
-        {priority.map((link) => (
-          <a key={link.href} href={link.href}>
-            {link.label}
-            <span aria-hidden="true">›</span>
-          </a>
-        ))}
+      <div className="management-home-hero">
+        <div className="management-home-hero-copy">
+          <span className="management-home-date">{todayLabel}</span>
+          <h1>স্কুল কার্যক্রম</h1>
+          <p>
+            {home === '/finance'
+              ? 'ফি আদায়, রসিদ ও দৈনিক হিসাবের অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
+              : home === '/admissions'
+                ? 'ভর্তি ও শিক্ষার্থী ব্যবস্থাপনার অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
+                : 'আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।'}
+          </p>
+        </div>
+        <div className="management-priority-actions" aria-label="দ্রুত কাজ">
+          {priority.map((link) => (
+            <a key={link.href} href={link.href}>
+              {link.label}
+              <span aria-hidden="true">›</span>
+            </a>
+          ))}
+        </div>
       </div>
-      {canReadCampusSummary(capabilities, assurance) ? (
-        <ManagementCampusSnapshot links={allowed} />
+      {showCampus || finance ? (
+        <div
+          className={
+            'management-overview-grid' + (showCampus && finance ? ' has-two-columns' : '')
+          }
+        >
+          {showCampus ? <ManagementCampusSnapshot links={allowed} /> : null}
+          {finance ? (
+            <ManagementFinanceSnapshot
+              href={finance.href}
+              setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href}
+            />
+          ) : null}
+        </div>
       ) : null}
       {home === '/admin' &&
       capabilities.includes('school.basic.setup') &&
       allowed.some((link) => link.href === '/admin/settings') ? (
         <SchoolSetupChecklist allowed={allowed.map((link) => link.href)} />
-      ) : null}
-      {finance ? (
-        <ManagementFinanceSnapshot
-          href={finance.href}
-          setupHref={allowed.find((link) => link.href === home + '/finance-setup')?.href}
-        />
       ) : null}
       {reports.length ? (
         <section
@@ -362,15 +397,25 @@ export function ManagementHome({
           <h2>রিপোর্ট ও রপ্তানি</h2>
           <p>অনুমোদিত তালিকা, হিসাব ও ফলাফল দেখতে সংশ্লিষ্ট পেজ খুলুন।</p>
           <div className="management-quick-grid">
-            {reports.map((link) => (
-              <a key={link.href} href={link.href}>
-                <span className="management-report-copy">
-                  <strong>{link.label}</strong>
-                  <small>{reportDescriptions[link.href.split('/').pop() ?? '']}</small>
-                </span>
-                <span aria-hidden="true">›</span>
-              </a>
-            ))}
+            {reports.map((link) => {
+              const key = link.href.split('/').pop() ?? '';
+              return (
+                <a key={link.href} href={link.href}>
+                  <span className="management-report-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                      <path d={managementReportIcon(key)} />
+                    </svg>
+                  </span>
+                  <span className="management-report-copy">
+                    <strong>{link.label}</strong>
+                    <small>{reportDescriptions[key]}</small>
+                  </span>
+                  <span className="management-report-arrow" aria-hidden="true">
+                    ›
+                  </span>
+                </a>
+              );
+            })}
           </div>
         </section>
       ) : null}
