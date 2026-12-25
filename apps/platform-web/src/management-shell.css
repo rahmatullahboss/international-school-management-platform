@@ -2108,4 +2108,61 @@
     font-size: 20px;
     line-height: 1;
   }
+
+  /* Structural Module Header (Cash Counter, Fee Demands, Students) */
+  .management-module-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 16px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--mg-border);
+  }
+  .management-module-header h2 {
+    margin: 0;
+    color: #0f172a;
+    font-size: clamp(20px, 2vw, 24px);
+    letter-spacing: -0.02em;
+  }
+  .management-module-subtitle {
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 13px;
+    max-width: 68ch;
+  }
+  .management-counter-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--mg-border);
+    background: #f1f5f9;
+    color: #334155;
+  }
+  .management-counter-badge[data-state='open'] {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+  }
+  .management-counter-badge[data-state='closed'] {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+  }
+  .management-module-header .management-student-actions {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .management-module-refresh {
+    white-space: nowrap;
+  }
 }

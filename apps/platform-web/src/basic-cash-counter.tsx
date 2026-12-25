@@ -340,7 +340,23 @@ export function BasicCashCounter({
       lang="bn"
       aria-label="নগদ ফি কাউন্টার"
     >
-      <h2>নগদ ফি আদায়</h2>
+      <div className="management-module-header">
+        <div>
+          <h2>নগদ ফি আদায়</h2>
+          <p className="management-module-subtitle">
+            শিক্ষার্থী খুঁজে তাৎক্ষণিক ফি আদায়, রশিদ প্রিন্ট ও দৈনিক কাউন্টার হিসাব পরিচালনা করুন।
+          </p>
+        </div>
+        {data?.cashierSession ? (
+          <p className="management-counter-badge" data-state="open">
+            কাউন্টার খোলা · প্রত্যাশিত নগদ ৳{money(data.cashierSession.expectedMinor)}
+          </p>
+        ) : data ? (
+          <p className="management-counter-badge" data-state="closed">
+            কাউন্টার বন্ধ
+          </p>
+        ) : null}
+      </div>
       <nav className="management-work-tabs" aria-label="কাউন্টারের কাজ">
         {(
           [
@@ -382,11 +398,6 @@ export function BasicCashCounter({
         error={readError}
         onRetry={pending || retry.current ? undefined : () => setRevision((x) => x + 1)}
       />
-      {data?.cashierSession ? (
-        <p>কাউন্টার খোলা · প্রত্যাশিত নগদ ৳{money(data.cashierSession.expectedMinor)}</p>
-      ) : data ? (
-        <p>কাউন্টার বন্ধ</p>
-      ) : null}
       {data && !data.cashierSession && capabilities.includes('cashier.session.open') ? (
         <form onSubmit={(e) => sessionForm(e, 'open')}>
           <label>

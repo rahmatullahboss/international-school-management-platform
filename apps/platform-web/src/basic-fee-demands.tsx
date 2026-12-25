@@ -369,18 +369,23 @@ export function BasicFeeDemands({
   }
   return (
     <section className="operator-register" lang="bn" aria-label="ফি ও দাবি">
-      <h2>ফি সেটআপ ও দাবি তৈরি</h2>
-      <p>
-        শ্রেণির বিদ্যমান শিক্ষার্থী তালিকা থেকে ফি দাবি তৈরি হবে। একই ফি ও সময়ের দাবি পুনরায় তৈরি
-        হবে না। অনুমোদনের পর নগদ আদায় করা যাবে।
-      </p>
-      <button
-        type="button"
-        disabled={loading || pending || !!retry.current}
-        onClick={() => setRevision((x) => x + 1)}
-      >
-        রিফ্রেশ
-      </button>
+      <div className="management-module-header">
+        <div>
+          <h2>ফি সেটআপ ও দাবি তৈরি</h2>
+          <p className="management-module-subtitle">
+            শ্রেণির বিদ্যমান শিক্ষার্থী তালিকা থেকে ফি দাবি তৈরি হবে। একই ফি ও সময়ের দাবি পুনরায় তৈরি
+            হবে না। অনুমোদনের পর নগদ আদায় করা যাবে।
+          </p>
+        </div>
+        <button
+          type="button"
+          className="management-module-refresh"
+          disabled={loading || pending || !!retry.current}
+          onClick={() => setRevision((x) => x + 1)}
+        >
+          রিফ্রেশ
+        </button>
+      </div>
       <ManagementReadStatus
         loading={loading}
         error={readError}

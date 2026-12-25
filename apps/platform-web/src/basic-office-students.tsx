@@ -362,18 +362,25 @@ export function BasicOfficeStudents(): ReactElement {
           : '';
   return (
     <section className="operator-register" aria-label="শিক্ষার্থী নিবন্ধন" lang="bn">
-      <h2>শিক্ষার্থী তালিকা</h2>
-      <div className="management-student-actions">
-        <button
-          type="button"
-          aria-expanded={showRegistration}
-          onClick={() => setShowRegistration((v) => !v)}
-        >
-          + নতুন শিক্ষার্থী
-        </button>
-        <button type="button" onClick={() => setShowCards((v) => !v)} aria-expanded={showCards}>
-          {showCards ? 'আইডি কার্ড বন্ধ করুন' : 'আইডি কার্ড ও ছবি'}
-        </button>
+      <div className="management-module-header">
+        <div>
+          <h2>শিক্ষার্থী তালিকা</h2>
+          <p className="management-module-subtitle">
+            নতুন ভর্তি, সিএসভি মাইগ্রেশন, প্রোফাইল আপডেট ও আইডি কার্ড প্রিন্ট এক জায়গায় পরিচালনা করুন।
+          </p>
+        </div>
+        <div className="management-student-actions">
+          <button
+            type="button"
+            aria-expanded={showRegistration}
+            onClick={() => setShowRegistration((v) => !v)}
+          >
+            + নতুন শিক্ষার্থী
+          </button>
+          <button type="button" onClick={() => setShowCards((v) => !v)} aria-expanded={showCards}>
+            {showCards ? 'আইডি কার্ড বন্ধ করুন' : 'আইডি কার্ড ও ছবি'}
+          </button>
+        </div>
       </div>
       <p role="status">{message}</p>
       <ManagementReadStatus
