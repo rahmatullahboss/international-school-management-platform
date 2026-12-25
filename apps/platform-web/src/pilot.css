@@ -161,7 +161,7 @@ body {
 }
 
 .pilot-role-card:focus-visible {
-  outline: 3px solid #0b63ce;
+  outline: 3px solid #059669;
   outline-offset: -3px;
 }
 
@@ -489,7 +489,7 @@ body {
   color: white;
   font-weight: 800;
   border-radius: 0.5rem;
-  background: #0b63ce;
+  background: #059669;
 }
 
 .pilot-skip-link:focus {
@@ -529,13 +529,13 @@ body {
 /* Operational Ledger role chooser */
 .pilot-entry {
   background: #f3f6f8;
-  color: #12263a;
+  color: #0f172a;
 }
 
 .pilot-entry__masthead {
   grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
   align-items: center;
-  color: #12263a;
+  color: #0f172a;
   background: #ffffff;
   border-block-end: 1px solid #cbd6de;
   border-bottom-width: 1px;
@@ -567,7 +567,7 @@ body {
 .pilot-entry__masthead .pilot-kicker,
 .pilot-kicker,
 .pilot-section-heading > p {
-  color: #006d77;
+  color: #059669;
 }
 
 .pilot-entry__status {
@@ -577,7 +577,7 @@ body {
 }
 
 .pilot-entry__status strong {
-  color: #12263a;
+  color: #0f172a;
 }
 
 .pilot-entry__status span {
@@ -585,7 +585,7 @@ body {
 }
 
 .pilot-entry__status a {
-  color: #004f57;
+  color: #047857;
 }
 
 .pilot-entry__main {
@@ -609,7 +609,7 @@ body {
   gap: 1.25rem;
   align-items: center;
   padding: 1rem 1.2rem;
-  color: #12263a;
+  color: #0f172a;
   text-decoration: none;
   border-block-end: 1px solid #cbd6de;
 }
@@ -625,7 +625,7 @@ body {
 
 .pilot-role-row:focus-visible,
 .pilot-operator-register a:focus-visible {
-  outline: 3px solid #0b63ce;
+  outline: 3px solid #059669;
   outline-offset: -3px;
 }
 
@@ -666,10 +666,10 @@ body {
   align-items: center;
   justify-content: center;
   padding: 0.65rem 0.9rem;
-  border: 1px solid #006d77;
+  border: 1px solid #059669;
   border-radius: 0.5rem;
   color: #ffffff;
-  background: #006d77;
+  background: #059669;
 }
 
 .pilot-operator-workspaces {
@@ -701,7 +701,7 @@ body {
   gap: 1rem;
   align-items: center;
   padding: 0.75rem 1rem;
-  color: #12263a;
+  color: #0f172a;
   text-decoration: none;
   border-block-end: 1px solid #cbd6de;
 }
@@ -729,7 +729,7 @@ body {
 }
 
 .pilot-operator-register b {
-  color: #004f57;
+  color: #047857;
   font-size: 0.85rem;
 }
 
@@ -759,7 +759,7 @@ body {
 }
 
 .pilot-platform-index dt {
-  color: #12263a;
+  color: #0f172a;
   font-weight: 750;
 }
 

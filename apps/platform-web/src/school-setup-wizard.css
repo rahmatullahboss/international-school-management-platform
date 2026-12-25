@@ -90,9 +90,9 @@
     flex: none;
   }
   .wizard-steps button[aria-current='step'] {
-    background: #e8f1ff;
-    border-color: #bed7fb;
-    color: #134c9a;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #047857;
   }
   .wizard-steps button[aria-current='step'] .wizard-step-number {
     background: var(--mg-primary);
@@ -140,8 +140,8 @@
     cursor: pointer;
   }
   .wizard-choice:has(input:checked) {
-    background: #edf5ff;
-    border-color: #abc8f6;
+    background: #ecfdf5;
+    border-color: #a7f3d0;
   }
   .wizard-choice input {
     width: 17px;
@@ -150,10 +150,10 @@
     accent-color: var(--mg-primary);
   }
   .wizard-info {
-    border: 1px solid #d5e4f7;
+    border: 1px solid #a7f3d0;
     border-radius: 10px;
-    background: #f1f7ff;
-    color: #23466e;
+    background: #ecfdf5;
+    color: #065f46;
     padding: 13px;
   }
   .wizard-info p {
@@ -244,7 +244,7 @@
     margin: 12px 0;
     border: 1px solid var(--mg-border);
     border-radius: 10px;
-    background: #fafcff;
+    background: #f8fafc;
   }
   .wizard-calendar-preview > summary {
     cursor: pointer;

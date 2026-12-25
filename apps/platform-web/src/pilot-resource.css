@@ -8,19 +8,19 @@
   border: 1px solid #cbd6de;
   border-radius: 0.7rem;
   background: #f8fafb;
-  color: #12263a;
+  color: #0f172a;
 }
 
 .pilot-data-status > span {
   inline-size: 0.65rem;
   block-size: 0.65rem;
   border-radius: 50%;
-  background: #006d77;
+  background: #059669;
 }
 
 .pilot-data-status[data-state='refreshing'] > span {
   border: 2px solid #9fbfc3;
-  border-block-start-color: #006d77;
+  border-block-start-color: #059669;
   background: transparent;
   animation: pilot-data-spin 700ms linear infinite;
 }
@@ -57,7 +57,7 @@
   border: 1px solid #9fb9b3;
   border-radius: 0.5rem;
   background: white;
-  color: #004f57;
+  color: #047857;
   font: inherit;
   font-size: 0.78rem;
   font-weight: 750;
@@ -65,12 +65,12 @@
 }
 
 .pilot-data-status button:hover {
-  border-color: #006d77;
+  border-color: #059669;
   background: #e7f3f1;
 }
 
 .pilot-data-status button:focus-visible {
-  outline: 3px solid #0b63ce;
+  outline: 3px solid #059669;
   outline-offset: 2px;
 }
 

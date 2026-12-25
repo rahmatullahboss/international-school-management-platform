@@ -1,24 +1,24 @@
 .sm-site {
-  --sm-ink: #12263a;
-  --sm-teal: #006d77;
-  --sm-green: #bcebcf;
-  --sm-line: #d5e0e4;
-  --sm-surface: #f6f8f7;
-  --sm-warm: #f4f1e9;
+  --sm-ink: #0f172a;
+  --sm-teal: #059669;
+  --sm-green: #d1fae5;
+  --sm-line: #e2e8f0;
+  --sm-surface: #f8fafc;
+  --sm-warm: #f1f5f9;
   min-height: 100vh;
   color: var(--sm-ink);
   background: #fff;
-  font-family: Inter, 'Noto Sans Bengali', 'Hind Siliguri', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Hind Siliguri', 'Inter', 'Noto Sans Bengali', 'Segoe UI', system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.6;
   overflow-x: clip;
 }
 .sm-site ::selection {
-  background: #bcebcf;
-  color: #12263a;
+  background: #d1fae5;
+  color: #0f172a;
 }
 .sm-site :focus-visible {
-  outline: 3px solid #0b63ce;
+  outline: 3px solid #059669;
   outline-offset: 3px;
 }
 .sm-site a {
@@ -51,7 +51,7 @@
   left: 1rem;
   z-index: 100;
   background: #fff;
-  color: #12263a;
+  color: #0f172a;
   padding: 0.7rem 1rem;
   border-radius: 0.5rem;
 }
@@ -101,7 +101,7 @@
   background: var(--sm-ink);
 }
 .sm-brand-logo span {
-  background: #bcebcf;
+  background: #d1fae5;
   border-radius: 1px;
 }
 .sm-brand-logo span:nth-child(1) {
@@ -299,7 +299,7 @@
   background: #c4d0d6;
 }
 .sm-window-marks i:first-child {
-  background: #006d77;
+  background: #059669;
 }
 .sm-product-body {
   display: grid;
@@ -315,7 +315,7 @@
   background: var(--sm-ink);
 }
 .sm-product-rail strong {
-  color: #bcebcf;
+  color: #d1fae5;
   font-size: 1.4rem;
   margin-bottom: 0.8rem;
 }
@@ -326,8 +326,8 @@
   border-radius: 4px;
 }
 .sm-product-rail > .sm-rail-active {
-  background: #bcebcf;
-  border-color: #bcebcf;
+  background: #d1fae5;
+  border-color: #d1fae5;
 }
 .sm-product-stage {
   min-width: 0;
@@ -360,7 +360,7 @@
 }
 .sm-product-live {
   font-size: 0.62rem;
-  color: #006d77;
+  color: #059669;
   background: #d8ece5;
   padding: 0.32rem 0.48rem;
   border-radius: 4px;
@@ -405,7 +405,7 @@
   margin-top: 3px;
 }
 .sm-product-task > span:last-child {
-  color: #006d77;
+  color: #059669;
 }
 .sm-task-symbol {
   flex: 0 0 27px;
@@ -447,7 +447,7 @@
   gap: 0.18rem;
 }
 .sm-time b {
-  color: #006d77;
+  color: #059669;
   font-size: 0.64rem;
 }
 .sm-time span {
@@ -469,7 +469,7 @@
 .sm-section-heading > p {
   grid-column: 1 / -1;
   margin: 0 0 0.6rem;
-  color: #006d77;
+  color: #059669;
   font-size: 0.79rem;
   font-weight: 750;
 }
@@ -574,7 +574,7 @@
 }
 .sm-persona strong {
   margin-top: auto;
-  color: #bcebcf;
+  color: #d1fae5;
   font-size: 0.83rem;
 }
 .sm-persona-disclaimer {
@@ -668,7 +668,7 @@
   display: none;
 }
 .sm-faq summary span {
-  color: #006d77;
+  color: #059669;
   font-size: 1.65rem;
   font-weight: 400;
 }
@@ -713,7 +713,7 @@
   margin: 0;
 }
 .sm-footer a {
-  color: #bcebcf;
+  color: #d1fae5;
   font-weight: 700;
 }
 @media (max-width: 1020px) {
@@ -910,7 +910,7 @@
   background: #f8fbfa;
 }
 .sm-workflow li span {
-  color: #006d77;
+  color: #059669;
   font-weight: 750;
   font-size: 0.8rem;
 }

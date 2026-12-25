@@ -1,12 +1,12 @@
 .operational-module {
-  --op-ink: #12263a;
+  --op-ink: #0f172a;
   --op-muted: #4c6275;
   --op-paper: #ffffff;
   --op-canvas: #f3f6f8;
   --op-rule: #cbd6de;
-  --op-teal: #006d77;
-  --op-teal-strong: #004f57;
-  --op-focus: #0b63ce;
+  --op-teal: #059669;
+  --op-teal-strong: #047857;
+  --op-focus: #059669;
   color: var(--op-ink);
   overflow-wrap: anywhere;
   display: grid;

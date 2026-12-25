@@ -11,7 +11,7 @@
   display: block;
   inline-size: 38%;
   block-size: 100%;
-  background: #0b63ce;
+  background: #059669;
   box-shadow: 0 0 0.8rem rgb(11 99 206 / 35%);
   animation: pilot-route-progress 850ms ease-in-out infinite alternate;
 }
@@ -78,7 +78,7 @@
 
 .pilot-boot-shell > main > p {
   margin: 0 0 0.45rem;
-  color: #006d77;
+  color: #059669;
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -168,7 +168,7 @@
 }
 
 .pilot-actions > div > strong {
-  color: #12263a;
+  color: #0f172a;
   font-size: 1rem;
 }
 
@@ -181,25 +181,25 @@
   border: 1px solid #9fb9b3;
   border-radius: 0.55rem;
   background: white;
-  color: #004f57;
+  color: #047857;
   font-size: 0.82rem;
   font-weight: 800;
   text-decoration: none;
 }
 
 .pilot-actions > a[data-emphasis='primary'] {
-  border-color: #006d77;
-  background: #006d77;
+  border-color: #059669;
+  background: #059669;
   color: white;
 }
 
 .pilot-actions > a:hover {
-  border-color: #006d77;
+  border-color: #059669;
   background: #e7f3f1;
 }
 
 .pilot-actions > a[data-emphasis='primary']:hover {
-  background: #004f57;
+  background: #047857;
 }
 
 .pilot-work-queue > div > span {

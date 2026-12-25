@@ -1,21 +1,21 @@
 .school-login {
   min-height: 100vh;
-  background: #edf3f1;
-  color: #12263a;
+  background: #f8fafc;
+  color: #0f172a;
   padding: clamp(1rem, 4vw, 3rem);
-  font-family: system-ui, sans-serif;
+  font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
 }
 .school-login a {
   text-decoration: none;
 }
 .school-login :focus-visible {
-  outline: 3px solid #0b63ce;
+  outline: 3px solid #059669;
   outline-offset: 4px;
 }
 .school-login-back {
   display: inline-flex;
-  color: #075e64;
-  font-weight: 750;
+  color: #047857;
+  font-weight: 700;
   padding: 0.6rem;
 }
 .school-login .school-login-layout {
@@ -25,15 +25,15 @@
   grid-template-columns: 1fr 1fr;
   gap: 0;
   padding: 0;
-  border: 1px solid #cbdcd8;
+  border: 1px solid #e2e8f0;
   border-radius: 20px;
   overflow: hidden;
-  box-shadow: 0 18px 50px #173b3920;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
   background: white;
 }
 .school-login-intro {
   color: #fff;
-  background: #123b43;
+  background: linear-gradient(155deg, #065f46 0%, #047857 55%, #059669 100%);
   padding: clamp(2rem, 5vw, 4rem);
   display: flex;
   flex-direction: column;
@@ -44,8 +44,8 @@
   height: 48px;
   display: grid;
   place-items: center;
-  background: #bcebcf;
-  color: #123b43;
+  background: #ecfdf5;
+  color: #047857;
   border-radius: 12px;
   font-size: 1.5rem;
   font-weight: 800;
@@ -56,10 +56,10 @@
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #48756f;
+  color: #047857;
 }
 .school-login-intro .school-login-eyebrow {
-  color: #bcebcf;
+  color: #d1fae5;
 }
 .school-login-intro h2 {
   font-size: clamp(1.9rem, 3.4vw, 3rem);
@@ -67,14 +67,14 @@
   margin: 0 0 1rem;
 }
 .school-login-intro > p:not(.school-login-eyebrow) {
-  color: #d1e5df;
+  color: #ecfdf5;
   line-height: 1.7;
 }
 .school-login-points {
   display: grid;
   gap: 0.75rem;
   margin-top: 1.5rem;
-  color: #d8eee6;
+  color: #d1fae5;
   font-size: 0.9rem;
 }
 .school-login-card {
@@ -92,7 +92,7 @@
   margin: 0.45rem 0 1rem;
 }
 .school-login-card > p:not(.school-login-eyebrow) {
-  color: #516477;
+  color: #64748b;
   line-height: 1.7;
 }
 .school-login-primary {
@@ -100,21 +100,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.7rem;
-  background: #006d77;
+  background: #059669;
   color: white;
-  font-weight: 750;
+  font-weight: 700;
   padding: 1rem 1.2rem;
-  border-radius: 9px;
+  border-radius: 10px;
   margin: 1rem 0;
   min-height: 48px;
+}
+.school-login-primary:hover {
+  background: #047857;
 }
 .school-login-status {
   margin: 1rem 0;
   padding: 1rem;
-  background: #f1f7f5;
-  border: 1px solid #c9ddd6;
-  border-radius: 9px;
-  color: #28534e;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  color: #065f46;
   line-height: 1.6;
 }
 .school-login-status p {
@@ -123,23 +126,23 @@
 .school-login-status button {
   font: inherit;
   font-weight: 700;
-  color: #075e64;
+  color: #047857;
   background: #fff;
-  border: 1px solid #a5c5bf;
-  border-radius: 6px;
+  border: 1px solid #a7f3d0;
+  border-radius: 8px;
   padding: 0.5rem 0.9rem;
   cursor: pointer;
   min-height: 44px;
 }
 .school-login-home {
-  color: #006d77;
+  color: #059669;
   font-weight: 700;
   padding: 0.75rem 0;
   width: fit-content;
 }
 .school-login-card .school-login-help {
   font-size: 0.85rem;
-  border-top: 1px solid #dee6e3;
+  border-top: 1px solid #e2e8f0;
   padding-top: 1rem;
   margin-top: 1rem;
 }
@@ -177,11 +180,16 @@
 .school-native-form input {
   width: 100%;
   min-height: 44px;
-  border: 1px solid #a5c5bf;
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 0.65rem;
   font: inherit;
   box-sizing: border-box;
+}
+.school-native-form input:focus {
+  outline: none;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px #d1fae5;
 }
 .school-native-form button {
   border: 0;
@@ -194,7 +202,7 @@
 .school-native-key {
   display: block;
   padding: 0.75rem;
-  background: #edf3f1;
+  background: #f1f5f9;
   border-radius: 8px;
   overflow-wrap: anywhere;
   user-select: all;
@@ -204,7 +212,7 @@
   width: min(100%, 580px);
   margin: 1rem auto;
   background: white;
-  border: 1px solid #cbdcd8;
+  border: 1px solid #e2e8f0;
   border-radius: 16px;
   box-sizing: border-box;
 }
