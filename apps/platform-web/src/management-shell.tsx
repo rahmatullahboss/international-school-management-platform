@@ -8,6 +8,14 @@ import {
 } from './management-reads';
 import { useScopedQueryClient } from './workspace-query';
 import { SchoolSetupChecklist } from './school-setup-checklist';
+import {
+  listOutboxEntries,
+  removeOutboxEntry,
+  retryOutboxEntry,
+  subscribeOfflineDb,
+  type OutboxEntry,
+} from './offline-local-db';
+import { triggerLocalOutboxSync } from './offline-fetch-bridge';
 import './management-shell.css';
 
 export interface ManagementLink {
@@ -71,6 +79,23 @@ export function ManagementShell({
   const [networkState, setNetworkState] = useState<'online' | 'offline' | 'reconnected'>(() =>
     typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
   );
+  const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
+  const [outboxOpen, setOutboxOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refreshOutbox = () => {
+      void listOutboxEntries().then((items) => {
+        if (active) setOutbox(items);
+      });
+    };
+    refreshOutbox();
+    const unsub = subscribeOfflineDb(refreshOutbox);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onOffline = () => {
@@ -270,21 +295,108 @@ export function ManagementShell({
         })}
       </nav>
       <main id="management-content" className="management-content" tabIndex={-1}>
-        {networkState !== 'online' ? (
-          <div
-            className="management-network-banner"
-            data-state={networkState}
-            role="status"
-            aria-live="polite"
-          >
-            <span className="management-network-dot" aria-hidden="true" />
-            <span>
-              {networkState === 'offline'
-                ? 'ইন্টারনেট সংযোগ বিচ্ছিন্ন — সংরক্ষিত পৃষ্ঠা দেখা যাচ্ছে। ফি আদায় ও নতুন পরিবর্তনের জন্য সংযোগ ফিরে আসা পর্যন্ত অপেক্ষা করুন।'
-                : 'ইন্টারনেট সংযোগ ফিরে এসেছে। এখন সব কার্যক্রম স্বাভাবিক।'}
-            </span>
-          </div>
-        ) : null}
+        {(() => {
+          const pendingCount = outbox.filter((item) => item.status !== 'conflict').length;
+          const conflictCount = outbox.filter((item) => item.status === 'conflict').length;
+          const showBanner = networkState !== 'online' || pendingCount > 0 || conflictCount > 0;
+          if (!showBanner) return null;
+          const bannerState =
+            conflictCount > 0
+              ? 'conflict'
+              : networkState === 'offline'
+                ? 'offline'
+                : pendingCount > 0
+                  ? 'pending'
+                  : 'reconnected';
+          const text =
+            conflictCount > 0
+              ? `${conflictCount.toLocaleString('bn-BD')}টি অফলাইন কাজে কনফ্লিক্ট হয়েছে — নিচে যাচাই করুন।`
+              : networkState === 'offline'
+                ? pendingCount > 0
+                  ? `অফলাইন মোড চালু — লোকাল ডাটাবেস থেকে কাজ চলছে (${pendingCount.toLocaleString('bn-BD')}টি কাজ সিঙ্কের অপেক্ষায়)।`
+                  : 'অফলাইন মোড চালু — লোকাল ডাটাবেস থেকে কাজ চলছে। আপনার নতুন কাজগুলো সংরক্ষিত থাকবে এবং ইন্টারনেট ফিরলে স্বয়ংক্রিয়ভাবে সিঙ্ক হবে।'
+                : pendingCount > 0
+                  ? `${pendingCount.toLocaleString('bn-BD')}টি অফলাইন কাজ সার্ভারে সিঙ্কের অপেক্ষায় আছে।`
+                  : 'ইন্টারনেট সংযোগ ফিরে এসেছে। লোকাল ডাটাবেস সিঙ্ক সম্পন্ন।';
+          return (
+            <div
+              className="management-network-banner"
+              data-state={bannerState}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="management-network-bar">
+                <div className="management-network-copy">
+                  <span className="management-network-dot" aria-hidden="true" />
+                  <span>{text}</span>
+                </div>
+                {outbox.length > 0 ? (
+                  <div className="management-network-actions">
+                    {networkState !== 'offline' && pendingCount > 0 ? (
+                      <button
+                        type="button"
+                        disabled={syncing}
+                        onClick={() => {
+                          setSyncing(true);
+                          void triggerLocalOutboxSync().finally(() => setSyncing(false));
+                        }}
+                      >
+                        {syncing ? 'সিঙ্ক হচ্ছে…' : 'এখনই সিঙ্ক করুন'}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      aria-expanded={outboxOpen}
+                      onClick={() => setOutboxOpen((v) => !v)}
+                    >
+                      {outboxOpen ? 'তালিকা লুকান' : `বিস্তারিত (${outbox.length.toLocaleString('bn-BD')})`}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+              {outboxOpen && outbox.length > 0 ? (
+                <ul className="management-outbox-list">
+                  {outbox.map((entry) => (
+                    <li key={entry.id} className="management-outbox-item">
+                      <div>
+                        <strong>{entry.summary}</strong>
+                        <small>
+                          {entry.status === 'conflict'
+                            ? `কনফ্লিক্ট: ${entry.lastError ?? 'যাচাই প্রয়োজন'}`
+                            : entry.status === 'syncing'
+                              ? 'সার্ভারে পাঠানো হচ্ছে…'
+                              : 'অপেক্ষমান · ইন্টারনেট ফিরলে স্বয়ংক্রিয়ভাবে সিঙ্ক হবে'}
+                        </small>
+                      </div>
+                      <div className="management-outbox-item-actions">
+                        {entry.status === 'conflict' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void retryOutboxEntry(entry.id).then(() => {
+                                if (networkState !== 'offline') void triggerLocalOutboxSync();
+                              });
+                            }}
+                          >
+                            পুনরায় চেষ্টা
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void removeOutboxEntry(entry.id);
+                          }}
+                        >
+                          মুছুন
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })()}
         <div className="management-page-context">
           <a href={home}>হোম</a>
           {current && path !== home ? <span> / {current.label}</span> : null}

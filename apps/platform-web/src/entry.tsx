@@ -7,6 +7,11 @@ import {
   pathBelongsToWorkspace,
   resolveProductionWorkspace,
 } from './production-gateway';
+import {
+  clearAllLocalSchoolData,
+  loadValidWorkspaceSnapshot,
+  saveWorkspaceSnapshot,
+} from './offline-local-db';
 import './pilot.css';
 import './styles.css';
 
@@ -212,11 +217,22 @@ async function bootstrapProduction(): Promise<void> {
     return;
   }
   const resolution = await resolveProductionWorkspace();
-  if (resolution.state !== 'current') {
-    mountProductionGate(resolution.state);
+  let workspace;
+  if (resolution.state === 'current') {
+    workspace = resolution.workspace;
+    void saveWorkspaceSnapshot(workspace);
+  } else if (resolution.state === 'anonymous') {
+    void clearAllLocalSchoolData();
+    mountProductionGate('anonymous');
     return;
+  } else {
+    const cached = await loadValidWorkspaceSnapshot();
+    if (!cached) {
+      mountProductionGate('unavailable');
+      return;
+    }
+    workspace = cached;
   }
-  const { workspace } = resolution;
   if (normalizedPath === '/account-security') {
     const { mountSchoolAccountSecurity } = await import('./school-account-security');
     mountSchoolAccountSecurity(workspace);

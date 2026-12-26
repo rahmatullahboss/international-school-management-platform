@@ -1,6 +1,8 @@
-import { StrictMode, Suspense, lazy, useMemo, type ReactElement } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useMemo, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
+import { installOfflineFetchBridge } from './offline-fetch-bridge';
+import { clearAllLocalSchoolData } from './offline-local-db';
 import { WorkspaceQueries } from './workspace-query';
 import { ManagementTaskBoundary } from './management-task-boundary';
 import { canReadCampusSummary } from './management-reads';
@@ -355,6 +357,7 @@ export function ProductionBasicPortal({
             ? 'স্কুল কর্মীর কাজ'
             : 'স্কুল অফিস';
   const signOut = () => {
+    void clearAllLocalSchoolData();
     window.dispatchEvent(new Event('school-session-ending'));
     void fetch('/auth/v1/logout', {
       method: 'POST',
@@ -409,6 +412,7 @@ function MountedProductionBasicPortal({
   workspace: ProductionWorkspace;
   initialPath: string;
 }) {
+  useEffect(() => installOfflineFetchBridge(workspace), [workspace]);
   const allowed = useMemo(
     () =>
       new Set([

@@ -2182,8 +2182,7 @@
     background: #047857;
   }
   .management-network-banner {
-    display: flex;
-    align-items: center;
+    display: grid;
     gap: 10px;
     margin: 0 0 12px;
     padding: 10px 14px;
@@ -2193,10 +2192,51 @@
     line-height: 1.45;
     border: 1px solid var(--mg-border);
   }
+  .management-network-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .management-network-copy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .management-network-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .management-network-actions button {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid currentColor;
+    background: #ffffff;
+    color: inherit;
+    cursor: pointer;
+  }
   .management-network-banner[data-state='offline'] {
     background: #fffbeb;
     border-color: #fde68a;
     color: #92400e;
+  }
+  .management-network-banner[data-state='pending'] {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e40af;
+  }
+  .management-network-banner[data-state='conflict'] {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
   }
   .management-network-banner[data-state='reconnected'] {
     background: #ecfdf5;
@@ -2209,5 +2249,46 @@
     border-radius: 999px;
     flex-shrink: 0;
     background: currentColor;
+  }
+  .management-outbox-list {
+    margin: 0;
+    padding: 8px 0 0;
+    list-style: none;
+    border-top: 1px solid currentColor;
+    display: grid;
+    gap: 8px;
+  }
+  .management-outbox-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.85);
+    color: #0f172a;
+    font-weight: 500;
+  }
+  .management-outbox-item small {
+    display: block;
+    color: #475569;
+    font-size: 12px;
+  }
+  .management-outbox-item-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .management-outbox-item-actions button {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 30px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    cursor: pointer;
   }
 }

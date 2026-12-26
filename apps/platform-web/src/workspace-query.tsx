@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { resolveProductionWorkspace, type ProductionWorkspace } from './production-gateway';
+import { clearAllLocalSchoolData } from './offline-local-db';
 import './school-login.css';
 
 export function createWorkspaceQueryClient(): QueryClient {
@@ -90,10 +91,17 @@ export function WorkspaceQueries({
       const result = await resolveProductionWorkspace();
       if (!active || current !== generation) return;
       if (result.state === 'unavailable') {
+        const expiresMs = Date.parse(workspace.expiresAt);
+        if (Number.isFinite(expiresMs) && expiresMs > Date.now()) {
+          // Allow seamless offline work from Local DB while session is still unexpired.
+          setPhase('ready');
+          return;
+        }
         setPhase('offline');
         return;
       }
       if (result.state !== 'current' || !sameWorkspace(workspace, result.workspace)) {
+        void clearAllLocalSchoolData();
         client.clear();
         setPhase('denied');
         return;
@@ -121,8 +129,12 @@ export function WorkspaceQueries({
     const onOnline = () => {
       if (!ending) void verify();
     };
+    const onOfflineSynced = () => {
+      if (!ending) void client.invalidateQueries();
+    };
     const onSessionEnd = () => {
       ending = true;
+      void clearAllLocalSchoolData();
       reset();
       client.clear();
       setPhase('ending');
@@ -130,6 +142,7 @@ export function WorkspaceQueries({
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
+    window.addEventListener('school-offline-synced', onOfflineSynced);
     window.addEventListener('school-session-ending', onSessionEnd);
     return () => {
       active = false;
@@ -139,6 +152,7 @@ export function WorkspaceQueries({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('school-offline-synced', onOfflineSynced);
       window.removeEventListener('school-session-ending', onSessionEnd);
     };
   }, [client, workspace]);
