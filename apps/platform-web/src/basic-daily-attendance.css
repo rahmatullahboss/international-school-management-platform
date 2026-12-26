@@ -179,3 +179,69 @@
     break-inside: avoid;
   }
 }
+
+@media screen {
+  .daily-attendance-summary-bar {
+    display: grid;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+  }
+  .daily-attendance-kpis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .daily-attendance-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+  }
+  .daily-attendance-pill[data-kind='present'] {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+  }
+  .daily-attendance-pill[data-kind='absent'] {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+  }
+  .daily-attendance-pill[data-kind='excused'] {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+  }
+  .daily-attendance-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .daily-attendance-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .daily-attendance-filters button[aria-pressed='true'] {
+    background: #059669;
+    border-color: #059669;
+    color: #ffffff;
+  }
+  .daily-attendance-copy-btn {
+    background: #ffffff;
+    border-color: #059669;
+    color: #047857;
+    font-weight: 700;
+  }
+}

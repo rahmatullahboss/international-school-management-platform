@@ -2291,4 +2291,148 @@
     color: #0f172a;
     cursor: pointer;
   }
+  .management-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .management-cmd-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .management-cmd-trigger:hover {
+    border-color: #059669;
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .management-cmd-trigger kbd {
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+  }
+  .management-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid #a7f3d0;
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .management-status-chip[data-online='no'] {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+  }
+  .management-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+  }
+  .management-cmd-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(4px);
+    display: grid;
+    place-items: start center;
+    padding: 10vh 16px 24px;
+  }
+  .management-cmd-dialog {
+    width: min(560px, 100%);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+  }
+  .management-cmd-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .management-cmd-header input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    font: inherit;
+    font-size: 15px;
+    color: #0f172a;
+    background: transparent;
+  }
+  .management-cmd-header button {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    cursor: pointer;
+  }
+  .management-cmd-list {
+    margin: 0;
+    padding: 8px;
+    list-style: none;
+    max-height: 55vh;
+    overflow-y: auto;
+    display: grid;
+    gap: 4px;
+  }
+  .management-cmd-list a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    text-decoration: none;
+    color: #0f172a;
+  }
+  .management-cmd-list a:hover,
+  .management-cmd-list a[aria-current='page'] {
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .management-cmd-list small {
+    color: #64748b;
+    font-size: 12px;
+  }
+  @media (max-width: 767px) {
+    .management-cmd-trigger kbd,
+    .management-status-chip {
+      display: none;
+    }
+    .management-cmd-trigger {
+      padding: 6px 10px;
+      font-size: 12px;
+    }
+  }
 }

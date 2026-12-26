@@ -82,6 +82,25 @@ export function ManagementShell({
   const [outbox, setOutbox] = useState<OutboxEntry[]>([]);
   const [outboxOpen, setOutboxOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const cmdInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCmdOpen((prev) => !prev);
+        setCmdQuery('');
+      } else if (event.key === 'Escape' && cmdOpen) {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cmdOpen]);
+  useEffect(() => {
+    if (cmdOpen) cmdInputRef.current?.focus();
+  }, [cmdOpen]);
   useEffect(() => {
     let active = true;
     const refreshOutbox = () => {
@@ -211,10 +230,87 @@ export function ManagementShell({
             </small>
           </div>
         </div>
-        <button className="management-logout" type="button" onClick={signOut}>
-          লগ আউট
-        </button>
+        <div className="management-topbar-actions">
+          <button
+            className="management-cmd-trigger"
+            type="button"
+            aria-label="দ্রুত কাজ খুঁজুন"
+            onClick={() => {
+              setCmdOpen(true);
+              setCmdQuery('');
+            }}
+          >
+            <span>দ্রুত খুঁজুন</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <span
+            className="management-status-chip"
+            data-online={networkState === 'offline' ? 'no' : 'yes'}
+            title={networkState === 'offline' ? 'অফলাইন লোকাল ডাটাবেস মোড' : 'অনলাইন সংযুক্ত'}
+          >
+            <span className="management-status-dot" aria-hidden="true" />
+            <span>{networkState === 'offline' ? 'অফলাইন' : 'অনলাইন'}</span>
+          </span>
+          <button className="management-logout" type="button" onClick={signOut}>
+            লগ আউট
+          </button>
+        </div>
       </header>
+      {cmdOpen ? (
+        <div
+          className="management-cmd-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="দ্রুত কাজ ও মডিউল খুঁজুন"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setCmdOpen(false);
+          }}
+        >
+          <div className="management-cmd-dialog">
+            <div className="management-cmd-header">
+              <input
+                ref={cmdInputRef}
+                type="search"
+                value={cmdQuery}
+                placeholder="যেকোনো কাজ খুঁজুন — যেমন: হাজিরা, ফি, শিক্ষার্থী, রুটিন…"
+                onChange={(event) => setCmdQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setCmdOpen(false);
+                }}
+              />
+              <button type="button" onClick={() => setCmdOpen(false)}>
+                বন্ধ
+              </button>
+            </div>
+            <ul className="management-cmd-list">
+              {[
+                { href: home, label: 'ড্যাশবোর্ড', group: 'হোম' },
+                ...links.filter((link) => link.href !== home),
+              ]
+                .filter((item) => {
+                  const q = cmdQuery.normalize('NFKC').trim().toLocaleLowerCase();
+                  if (!q) return true;
+                  return (item.label + ' ' + item.group + ' ' + item.href)
+                    .normalize('NFKC')
+                    .toLocaleLowerCase()
+                    .includes(q);
+                })
+                .map((item) => (
+                  <li key={item.href}>
+                    <a
+                      href={item.href}
+                      aria-current={path === item.href ? 'page' : undefined}
+                      onClick={() => setCmdOpen(false)}
+                    >
+                      <strong>{item.label}</strong>
+                      <small>{item.group}</small>
+                    </a>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
       <nav
         id="management-navigation"
         ref={navRef}

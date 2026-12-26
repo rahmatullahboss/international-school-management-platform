@@ -547,23 +547,78 @@ export function BasicCashCounter({
                   এই টাকা আদায় হলে আনুমানিক বাকি ৳{money(remainingMinor)} থাকবে।
                 </p>
               ) : null}
-              <button
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  if (!/^\d+$/.test(invoice.balanceMinor)) {
-                    setMessage('বকেয়ার তথ্য যাচাই করুন।');
-                    return;
-                  }
-                  const minor = BigInt(invoice.balanceMinor);
-                  setAmount(
-                    (minor / 100n).toString() + '.' + (minor % 100n).toString().padStart(2, '0'),
-                  );
-                  amountRef.current?.focus();
-                }}
-              >
-                সম্পূর্ণ বকেয়া
-              </button>
+              <div className="cash-quick-amounts" role="group" aria-label="দ্রুত টাকার পরিমাণ">
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    if (!/^\d+$/.test(invoice.balanceMinor)) {
+                      setMessage('বকেয়ার তথ্য যাচাই করুন।');
+                      return;
+                    }
+                    const minor = BigInt(invoice.balanceMinor);
+                    setAmount(
+                      (minor / 100n).toString() + '.' + (minor % 100n).toString().padStart(2, '0'),
+                    );
+                    amountRef.current?.focus();
+                  }}
+                >
+                  সম্পূর্ণ বকেয়া
+                </button>
+                {dueMinor !== undefined && dueMinor >= 200n ? (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      const half = dueMinor / 2n;
+                      setAmount(
+                        (half / 100n).toString() + '.' + (half % 100n).toString().padStart(2, '0'),
+                      );
+                      amountRef.current?.focus();
+                    }}
+                  >
+                    অর্ধেক (৫০%)
+                  </button>
+                ) : null}
+                {dueMinor !== undefined && dueMinor >= 50000n ? (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setAmount('500.00');
+                      amountRef.current?.focus();
+                    }}
+                  >
+                    ৳৫০০
+                  </button>
+                ) : null}
+                {dueMinor !== undefined && dueMinor >= 100000n ? (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setAmount('1000.00');
+                      amountRef.current?.focus();
+                    }}
+                  >
+                    ৳১,০০০
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    const schoolLabel = brand?.school || 'স্কুল অফিস';
+                    const text = `${schoolLabel}\nসম্মানিত অভিভাবক, শিক্ষার্থী ${invoice.studentName}-এর ইনভয়েস ${invoice.invoiceNumber} বাবদ বকেয়া ৳${money(invoice.balanceMinor)} (শেষ তারিখ: ${invoice.dueDate})। অনুগ্রহ করে সুবিধামতো সময়ে পরিশোধ করুন। ধন্যবাদ।`;
+                    void navigator.clipboard
+                      ?.writeText(text)
+                      .then(() => setMessage('বকেয়া রিমাইন্ডার বার্তা কপি হয়েছে।'))
+                      .catch(() => setMessage('বার্তা কপি করা যায়নি।'));
+                  }}
+                >
+                  বকেয়া রিমাইন্ডার কপি
+                </button>
+              </div>
               <button
                 disabled={
                   locked ||
@@ -825,6 +880,18 @@ export function BasicCashCounter({
           <div className="basic-cash-print-actions">
             <button type="button" disabled={!brand} onClick={() => window.print()}>
               প্রিন্ট / PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const text = `${receipt.schoolName}\nফি রশিদ নং: ${receipt.receiptNumber}\nশিক্ষার্থী: ${receipt.studentName}\nইনভয়েস: ${receipt.invoiceNumber}\nজমা: ৳${money(receipt.amountMinor)}\nঅবস্থা: আদায় সম্পন্ন। ধন্যবাদ।`;
+                void navigator.clipboard
+                  ?.writeText(text)
+                  .then(() => setMessage('রশিদ বার্তা কপি হয়েছে।'))
+                  .catch(() => setMessage('রশিদ বার্তা কপি করা যায়নি।'));
+              }}
+            >
+              রশিদ বার্তা কপি
             </button>
             <button
               type="button"

@@ -135,6 +135,7 @@ export function BasicDailyAttendance(): ReactElement {
   const [correctId, setCorrectId] = useState('');
   const [correctMark, setCorrectMark] = useState<Mark>('present');
   const [reason, setReason] = useState('');
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'absent' | 'unmarked'>('all');
   const busy = useRef(false);
   const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
   useEffect(() => {
@@ -324,6 +325,84 @@ export function BasicDailyAttendance(): ReactElement {
             {register.students.length} চিহ্নিত · বাকি {register.students.length - marked}
             {dirty ? ' · সংরক্ষণ করা হয়নি' : ''}
           </p>
+          {(() => {
+            const counts = { present: 0, absent: 0, excused: 0, unmarked: 0 };
+            for (const s of register.students) {
+              const m = editable ? marks[s.studentId] : s.mark ?? undefined;
+              if (m === 'present') counts.present += 1;
+              else if (m === 'absent') counts.absent += 1;
+              else if (m === 'excused') counts.excused += 1;
+              else counts.unmarked += 1;
+            }
+            const absentStudents = register.students.filter(
+              (s) => (editable ? marks[s.studentId] : s.mark ?? undefined) === 'absent',
+            );
+            const sectionLabel =
+              sections?.sections.find((s) => s.id === section)?.name ?? section;
+            return (
+              <div className="daily-attendance-summary-bar">
+                <div className="daily-attendance-kpis" aria-label="হাজিরার সারাংশ">
+                  <span className="daily-attendance-pill" data-kind="present">
+                    উপস্থিত: {counts.present.toLocaleString('bn-BD')}
+                  </span>
+                  <span className="daily-attendance-pill" data-kind="absent">
+                    অনুপস্থিত: {counts.absent.toLocaleString('bn-BD')}
+                  </span>
+                  <span className="daily-attendance-pill" data-kind="excused">
+                    ছুটি: {counts.excused.toLocaleString('bn-BD')}
+                  </span>
+                  <span className="daily-attendance-pill" data-kind="unmarked">
+                    বাকি: {counts.unmarked.toLocaleString('bn-BD')}
+                  </span>
+                </div>
+                <div className="daily-attendance-filter-row">
+                  <div className="daily-attendance-filters" role="group" aria-label="তালিকা ফিল্টার">
+                    <button
+                      type="button"
+                      aria-pressed={rosterFilter === 'all'}
+                      onClick={() => setRosterFilter('all')}
+                    >
+                      সবাই ({register.students.length.toLocaleString('bn-BD')})
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={rosterFilter === 'absent'}
+                      onClick={() => setRosterFilter('absent')}
+                    >
+                      অনুপস্থিত ({counts.absent.toLocaleString('bn-BD')})
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={rosterFilter === 'unmarked'}
+                      onClick={() => setRosterFilter('unmarked')}
+                    >
+                      বাকি ({counts.unmarked.toLocaleString('bn-BD')})
+                    </button>
+                  </div>
+                  {absentStudents.length > 0 ? (
+                    <button
+                      type="button"
+                      className="daily-attendance-copy-btn"
+                      onClick={() => {
+                        const schoolLabel = brand?.school || 'স্কুল';
+                        const lines = absentStudents.map(
+                          (s, idx) =>
+                            `${(idx + 1).toLocaleString('bn-BD')}. ${s.name}${s.roll !== null ? ` (রোল ${s.roll.toLocaleString('bn-BD')})` : ''}`,
+                        );
+                        const text = `${schoolLabel} · অনুপস্থিত শিক্ষার্থী তালিকা\nশ্রেণি: ${sectionLabel} · তারিখ: ${register.date}\nমোট অনুপস্থিত: ${absentStudents.length.toLocaleString('bn-BD')} জন\n${lines.join('\n')}`;
+                        void navigator.clipboard
+                          ?.writeText(text)
+                          .then(() => setMessage('অনুপস্থিত শিক্ষার্থীর তালিকা কপি হয়েছে।'))
+                          .catch(() => setMessage('তালিকা কপি করা যায়নি।'));
+                      }}
+                    >
+                      অনুপস্থিত তালিকা কপি
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })()}
           {!register.policyReady ? <p>হাজিরা নীতি সেটআপ প্রয়োজন।</p> : null}
           {editable ? (
             <button
@@ -349,7 +428,14 @@ export function BasicDailyAttendance(): ReactElement {
                 </tr>
               </thead>
               <tbody>
-                {register.students.map((s) => (
+                {register.students
+                  .filter((s) => {
+                    const m = editable ? marks[s.studentId] : s.mark ?? undefined;
+                    if (rosterFilter === 'absent') return m === 'absent';
+                    if (rosterFilter === 'unmarked') return m === undefined;
+                    return true;
+                  })
+                  .map((s) => (
                   <tr key={s.studentId}>
                     <td data-field="রোল">{s.roll ?? '—'}</td>
                     <td data-field="শিক্ষার্থী">{s.name}</td>

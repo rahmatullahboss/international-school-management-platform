@@ -106,3 +106,27 @@
     margin: 2.5mm 0;
   }
 }
+
+@media screen {
+  .cash-quick-amounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0;
+  }
+  .cash-quick-amounts button {
+    font-size: 12px;
+    font-weight: 700;
+    min-height: 36px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+  }
+  .cash-quick-amounts button:hover:not(:disabled) {
+    border-color: #059669;
+    background: #ecfdf5;
+    color: #065f46;
+  }
+}
