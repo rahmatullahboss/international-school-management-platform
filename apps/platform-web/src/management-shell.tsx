@@ -68,6 +68,27 @@ export function ManagementShell({
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [query, setQuery] = useState('');
+  const [networkState, setNetworkState] = useState<'online' | 'offline' | 'reconnected'>(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
+  );
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onOffline = () => {
+      if (timer) clearTimeout(timer);
+      setNetworkState('offline');
+    };
+    const onOnline = () => {
+      setNetworkState('reconnected');
+      timer = setTimeout(() => setNetworkState('online'), 3500);
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
   const searchRef = useRef<HTMLInputElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
   const menuOpener = useRef<HTMLButtonElement>(null);
@@ -249,6 +270,21 @@ export function ManagementShell({
         })}
       </nav>
       <main id="management-content" className="management-content" tabIndex={-1}>
+        {networkState !== 'online' ? (
+          <div
+            className="management-network-banner"
+            data-state={networkState}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="management-network-dot" aria-hidden="true" />
+            <span>
+              {networkState === 'offline'
+                ? 'ইন্টারনেট সংযোগ বিচ্ছিন্ন — সংরক্ষিত পৃষ্ঠা দেখা যাচ্ছে। ফি আদায় ও নতুন পরিবর্তনের জন্য সংযোগ ফিরে আসা পর্যন্ত অপেক্ষা করুন।'
+                : 'ইন্টারনেট সংযোগ ফিরে এসেছে। এখন সব কার্যক্রম স্বাভাবিক।'}
+            </span>
+          </div>
+        ) : null}
         <div className="management-page-context">
           <a href={home}>হোম</a>
           {current && path !== home ? <span> / {current.label}</span> : null}

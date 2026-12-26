@@ -1,6 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Fragment, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { resolveProductionWorkspace, type ProductionWorkspace } from './production-gateway';
+import './school-login.css';
 
 export function createWorkspaceQueryClient(): QueryClient {
   return new QueryClient({
@@ -53,7 +63,13 @@ export function WorkspaceQueries({
 }) {
   const [client] = useState(createWorkspaceQueryClient);
   const [epoch, setEpoch] = useState(0);
-  const [phase, setPhase] = useState<'ready' | 'checking' | 'ending' | 'denied'>('ready');
+  const [phase, setPhase] = useState<'ready' | 'checking' | 'offline' | 'ending' | 'denied'>(
+    'ready',
+  );
+  const verifyRef = useRef<() => Promise<void>>(async () => {});
+  const retry = useCallback(() => {
+    void verifyRef.current();
+  }, []);
   const enabled = phase === 'ready';
   useEffect(() => {
     let active = true;
@@ -70,8 +86,13 @@ export function WorkspaceQueries({
     const verify = async () => {
       if (ending) return;
       const current = ++generation;
+      setPhase('checking');
       const result = await resolveProductionWorkspace();
       if (!active || current !== generation) return;
+      if (result.state === 'unavailable') {
+        setPhase('offline');
+        return;
+      }
       if (result.state !== 'current' || !sameWorkspace(workspace, result.workspace)) {
         client.clear();
         setPhase('denied');
@@ -80,6 +101,7 @@ export function WorkspaceQueries({
       client.removeQueries({ type: 'inactive' });
       setPhase('ready');
     };
+    verifyRef.current = verify;
     const onVisibility = () => {
       if (ending) return;
       if (document.visibilityState === 'hidden') {
@@ -96,6 +118,9 @@ export function WorkspaceQueries({
         void verify();
       }
     };
+    const onOnline = () => {
+      if (!ending) void verify();
+    };
     const onSessionEnd = () => {
       ending = true;
       reset();
@@ -104,6 +129,7 @@ export function WorkspaceQueries({
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('online', onOnline);
     window.addEventListener('school-session-ending', onSessionEnd);
     return () => {
       active = false;
@@ -112,6 +138,7 @@ export function WorkspaceQueries({
       client.clear();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener('school-session-ending', onSessionEnd);
     };
   }, [client, workspace]);
@@ -121,16 +148,46 @@ export function WorkspaceQueries({
         {phase === 'ready' ? (
           <Fragment key={epoch}>{children}</Fragment>
         ) : (
-          <main lang="bn" className="school-login-card" role="status">
-            <h1>
-              {phase === 'ending'
-                ? 'লগ আউট হচ্ছে…'
-                : phase === 'denied'
-                  ? 'স্কুল সেশন পুনরায় যাচাই করুন'
-                  : 'স্কুল সেশন যাচাই হচ্ছে…'}
-            </h1>
-            {phase === 'denied' ? <a href="/app">নিরাপদ কর্মক্ষেত্রে ফিরুন</a> : null}
-          </main>
+          <div className="school-login" lang="bn">
+            <main className="school-login-card school-account-security-card" role="status">
+              <p className="school-login-eyebrow">
+                {phase === 'offline' ? 'দুর্বল সংযোগ / অফলাইন' : 'স্কুল নিরাপত্তা'}
+              </p>
+              <h1>
+                {phase === 'ending'
+                  ? 'লগ আউট হচ্ছে…'
+                  : phase === 'offline'
+                    ? 'ইন্টারনেট সংযোগ পুনরায় পাওয়া যাচ্ছে না'
+                    : phase === 'denied'
+                      ? 'স্কুল সেশন পুনরায় যাচাই করুন'
+                      : 'স্কুল সেশন যাচাই হচ্ছে…'}
+              </h1>
+              {phase === 'offline' ? (
+                <>
+                  <p>
+                    দুর্বল নেটওয়ার্ক বা অফলাইনের কারণে সেশন যাচাই করা যায়নি। সংযোগ ফিরলে এটি
+                    স্বয়ংক্রিয়ভাবে আবার চালু হবে।
+                  </p>
+                  <button className="school-login-primary" type="button" onClick={retry}>
+                    <span>আবার চেষ্টা করুন</span>
+                    <span aria-hidden="true">↻</span>
+                  </button>
+                  <a className="school-login-home" href="/app">
+                    নিরাপদ কর্মক্ষেত্রে ফিরুন
+                  </a>
+                </>
+              ) : null}
+              {phase === 'denied' ? (
+                <>
+                  <p>নিরাপত্তার কারণে অনুগ্রহ করে আবার সাইন ইন করে কর্মক্ষেত্রে প্রবেশ করুন।</p>
+                  <a className="school-login-primary" href="/app">
+                    <span>নিরাপদ কর্মক্ষেত্রে ফিরুন</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                </>
+              ) : null}
+            </main>
+          </div>
         )}
       </ReadScopeContext.Provider>
     </QueryClientProvider>

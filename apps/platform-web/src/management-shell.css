@@ -2181,4 +2181,33 @@
   .management-module-link-btn:hover {
     background: #047857;
   }
+  .management-network-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+    border: 1px solid var(--mg-border);
+  }
+  .management-network-banner[data-state='offline'] {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+  }
+  .management-network-banner[data-state='reconnected'] {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+  }
+  .management-network-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: currentColor;
+  }
 }

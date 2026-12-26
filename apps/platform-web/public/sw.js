@@ -1,8 +1,9 @@
 /* global self, caches, fetch, URL */
 
 const CACHE_PREFIX = 'school-platform-exp-01';
-const SHELL_CACHE = `${CACHE_PREFIX}-shell-v1`;
-const ASSET_CACHE = `${CACHE_PREFIX}-assets-v1`;
+const SHELL_CACHE = `${CACHE_PREFIX}-shell-v2`;
+const ASSET_CACHE = `${CACHE_PREFIX}-assets-v2`;
+const NAVIGATION_TIMEOUT_MS = 3500;
 const SHELL_ASSETS = [
   '/',
   '/offline.html',
@@ -26,8 +27,12 @@ async function cacheShellAssets() {
   const cache = await caches.open(SHELL_CACHE);
   await Promise.all(
     SHELL_ASSETS.map(async (asset) => {
-      const response = await fetch(asset, { cache: 'reload' });
-      if (responseCanBeCached(response)) await cache.put(asset, response);
+      try {
+        const response = await fetch(asset, { cache: 'reload' });
+        if (responseCanBeCached(response)) await cache.put(asset, response);
+      } catch {
+        // Keep install resilient on flaky rural connections.
+      }
     }),
   );
 
@@ -40,21 +45,44 @@ async function cacheShellAssets() {
   await Promise.all(
     assetPaths.map(async (asset) => {
       if (asset === undefined) return;
-      const response = await fetch(asset, { cache: 'reload' });
-      if (responseCanBeCached(response)) await cache.put(asset, response);
+      try {
+        const response = await fetch(asset, { cache: 'reload' });
+        if (responseCanBeCached(response)) await cache.put(asset, response);
+      } catch {
+        // Individual optional chunks may still load later via staleWhileRevalidate.
+      }
     }),
   );
 }
 
+async function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function cachedNavigationFallback() {
+  const shell = await caches.match('/');
+  if (shell !== undefined) return shell;
+  const offline = await caches.match('/offline.html');
+  if (offline !== undefined) return offline;
+  throw new Error('OFFLINE_SHELL_UNAVAILABLE');
+}
+
 async function networkFirstNavigation(request) {
   try {
-    return await fetch(request);
+    const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
+    if (responseCanBeCached(response)) {
+      const cache = await caches.open(SHELL_CACHE);
+      await cache.put('/', response.clone());
+    }
+    return response;
   } catch {
-    const shell = await caches.match('/');
-    if (shell !== undefined) return shell;
-    const offline = await caches.match('/offline.html');
-    if (offline !== undefined) return offline;
-    throw new Error('OFFLINE_SHELL_UNAVAILABLE');
+    return cachedNavigationFallback();
   }
 }
 
@@ -103,7 +131,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  if (
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/manifest.webmanifest'
+  ) {
     event.respondWith(staleWhileRevalidate(request));
   }
 });
