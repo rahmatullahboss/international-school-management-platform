@@ -87,6 +87,7 @@ function normalizeConfiguredOrigins(value: string | undefined): readonly string[
 }
 
 export const CAPACITOR_ALLOWED_ORIGIN = 'https://app.school.ozzyl.local';
+export const CAPACITOR_NATIVE_SESSION_HEADER = 'X-School-Native-Session';
 
 export function hasValidAuthMutationOrigins(allowedOrigins: string | undefined): boolean {
   return normalizeConfiguredOrigins(allowedOrigins) !== undefined;
@@ -158,6 +159,7 @@ export function withAuthCorsHeaders(
   headers.set('access-control-allow-credentials', 'true');
   headers.set('access-control-allow-methods', 'GET, POST, OPTIONS');
   headers.set('access-control-allow-headers', AUTH_CORS_ALLOW_HEADERS);
+  headers.set('access-control-expose-headers', `${CAPACITOR_NATIVE_SESSION_HEADER}, ETag`);
   headers.append('vary', 'Origin');
   return new Response(response.body, {
     status: response.status,

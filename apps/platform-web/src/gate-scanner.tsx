@@ -20,6 +20,7 @@ import {
 } from './gate-voice-engine';
 import {
   isCapacitorNative,
+  nativeHaptic,
   nativeKeepAwake,
   nativeKioskStartLockTask,
   nativeKioskStopLockTask,
@@ -348,6 +349,7 @@ export function GateScannerPage(): ReactElement {
           kind: 'invalid',
           message: 'কার্ডটি যাচাই করা যায়নি (অবৈধ বা মেয়াদোত্তীর্ণ QR)।',
         });
+        void nativeHaptic('error');
         void announceGateInvalid(voiceMode);
         return;
       }
@@ -371,6 +373,7 @@ export function GateScannerPage(): ReactElement {
 
       if (isDuplicate) {
         playGateChime('duplicate');
+        void nativeHaptic('warning');
         setFeedback({
           kind: 'duplicate',
           person,
@@ -389,6 +392,7 @@ export function GateScannerPage(): ReactElement {
         timeLabel,
         isBirthday,
       });
+      void nativeHaptic('success');
       void announceGateArrival({ name: person.name, isBirthday, mode: voiceMode });
 
       if (!cachedPhoto && person.photoId) {

@@ -145,6 +145,7 @@ function ProductionGate(props: {
 }): ReactElement {
   const denied = props.state === 'denied';
   const anonymous = props.state === 'anonymous';
+  const nativeApp = isCapacitorNative();
   const [readiness, setReadiness] = useState<LoginReadiness>('checking');
   const [attempt, setAttempt] = useState(0);
   const [uiLocale, setUiLocale] = useUiLocale();
@@ -154,22 +155,28 @@ function ProductionGate(props: {
     return startLoginReadinessCheck(setReadiness);
   }, [anonymous, attempt]);
   return (
-    <div className="school-login" lang={uiLocale}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <a className="school-login-back" href="/">
-          {en ? '← School & Madrasa Platform' : '← মূল পাতায় ফিরুন'}
-        </a>
+    <div className={nativeApp ? 'school-login school-login--native' : 'school-login'} lang={uiLocale}>
+      <div className="school-login-topbar">
+        {nativeApp ? (
+          <div className="school-login-native-brand">
+            <svg width="28" height="28" viewBox="0 0 48 48" aria-hidden="true">
+              <rect width="48" height="48" rx="12" fill="#047857" />
+              <path d="M24 11L9 18.5L24 26L39 18.5L24 11Z" fill="#ffffff" />
+              <path
+                d="M14 22.5V31C14 34 18.5 36.5 24 36.5C29.5 36.5 34 34 34 31V22.5L24 27.5L14 22.5Z"
+                fill="#d1fae5"
+              />
+            </svg>
+            <strong>Ozzyl School</strong>
+          </div>
+        ) : (
+          <a className="school-login-back" href="/">
+            {en ? '← School & Madrasa Platform' : '← মূল পাতায় ফিরুন'}
+          </a>
+        )}
         <button
           type="button"
-          className="school-login-back"
-          style={{
-            background: 'transparent',
-            border: '1px solid #cbd5e1',
-            borderRadius: 999,
-            padding: '6px 12px',
-            cursor: 'pointer',
-            fontWeight: 700,
-          }}
+          className="school-login-locale-btn"
           onClick={() => setUiLocale(en ? 'bn' : 'en')}
         >
           {en ? 'EN / বাং' : 'বাং / EN'}
@@ -177,9 +184,19 @@ function ProductionGate(props: {
       </div>
       <main className="school-login-layout" id="main-content">
         <aside className="school-login-intro">
-          <span className="school-login-mark" aria-hidden="true">
-            O
-          </span>
+          <div className="school-login-brand-row">
+            <span className="school-login-mark" aria-hidden="true">
+              <svg width="30" height="30" viewBox="0 0 48 48" fill="none">
+                <path d="M24 8L6 17L24 26L42 17L24 8Z" fill="#047857" />
+                <path
+                  d="M13 22V32C13 35.5 18 38.5 24 38.5C30 38.5 35 35.5 35 32V22L24 27.5L13 22Z"
+                  fill="#059669"
+                />
+                <rect x="38" y="18" width="3" height="12" rx="1.5" fill="#047857" />
+              </svg>
+            </span>
+            <span className="school-login-brand-name">Ozzyl School</span>
+          </div>
           <p className="school-login-eyebrow">
             {en ? 'SCHOOL & MADRASA PLATFORM' : 'স্কুল ও মাদ্রাসা ম্যানেজমেন্ট'}
           </p>
@@ -283,14 +300,28 @@ function ProductionGate(props: {
               </button>
             </div>
           ) : null}
+          {!anonymous && !denied ? (
+            <div className="school-login-status" role="status">
+              <button type="button" onClick={() => window.location.reload()}>
+                {en ? 'Retry connection' : 'আবার চেষ্টা করুন'}
+              </button>
+            </div>
+          ) : null}
           {denied && props.workspace !== undefined ? (
             <a className="school-login-primary" href={props.workspace.path}>
               {en ? 'Open my authorized workspace' : 'আমার অনুমোদিত ওয়ার্কস্পেস খুলুন'}
             </a>
           ) : null}
-          <a className="school-login-home" href="/">
-            {en ? 'Back to home' : 'মূল পাতায় ফিরুন'}
-          </a>
+          {nativeApp ? (
+            <a className="school-login-gate-cta" href="/gate-scanner">
+              <span>{en ? 'Open QR Gate Attendance Scanner' : 'QR গেট হাজিরা স্ক্যানার খুলুন'}</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          ) : (
+            <a className="school-login-home" href="/">
+              {en ? 'Back to home' : 'মূল পাতায় ফিরুন'}
+            </a>
+          )}
           <p className="school-login-help">
             {en
               ? 'Need access? Contact your institution administrator.'

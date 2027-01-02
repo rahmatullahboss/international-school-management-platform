@@ -18,6 +18,21 @@ const config: CapacitorConfig = {
     CapacitorHttp: {
       enabled: false,
     },
+    SplashScreen: {
+      launchShowDuration: 1800,
+      launchAutoHide: false,
+      backgroundColor: '#047857',
+      androidSplashResourceName: 'splash',
+      androidScaleType: 'CENTER_CROP',
+      showSpinner: false,
+      splashFullScreen: false,
+      splashImmersive: false,
+    },
+    StatusBar: {
+      overlaysWebView: false,
+      style: 'DARK',
+      backgroundColor: '#047857',
+    },
   },
 };
 

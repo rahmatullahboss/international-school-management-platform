@@ -2,8 +2,74 @@
   min-height: 100vh;
   background: #f8fafc;
   color: #0f172a;
-  padding: clamp(1rem, 4vw, 3rem);
+  padding: max(1rem, env(safe-area-inset-top)) clamp(1rem, 4vw, 3rem)
+    max(1.5rem, env(safe-area-inset-bottom));
   font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
+}
+.school-login-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  max-width: 1080px;
+  margin: 0 auto;
+}
+.school-login-native-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #064e3b;
+}
+.school-login-locale-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: #047857;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 6px 14px;
+  min-height: 36px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.school-login-brand-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 1.5rem;
+}
+.school-login-brand-name {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.school-login-gate-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 12px;
+  border: 1.5px solid #059669;
+  background: #ecfdf5;
+  color: #065f46;
+  font-weight: 700;
+  min-height: 48px;
+}
+body.is-capacitor-native {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+body.is-capacitor-native button,
+body.is-capacitor-native a {
+  user-select: none;
 }
 .school-login a {
   text-decoration: none;

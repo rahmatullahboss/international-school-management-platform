@@ -12,8 +12,16 @@ import {
   loadValidWorkspaceSnapshot,
   saveWorkspaceSnapshot,
 } from './offline-local-db';
+import {
+  initCapacitorNativeShell,
+  installNativeApiFetchShim,
+  isCapacitorNative,
+} from './native-runtime';
 import './pilot.css';
 import './styles.css';
+
+installNativeApiFetchShim();
+void initCapacitorNativeShell();
 
 type OperatorLandingRole = 'admissions' | 'finance' | 'support';
 
@@ -275,7 +283,7 @@ async function bootstrapProduction(): Promise<void> {
 if (normalizedPath === '/gate-scanner') {
   void import('./gate-scanner').then(({ mountGateScanner }) => mountGateScanner());
 } else if (isProductionWebHost()) {
-  if (normalizedPath === '/') {
+  if (normalizedPath === '/' && !isCapacitorNative()) {
     void import('./marketing-landing').then(({ MarketingLanding }) => {
       const root = document.getElementById('root');
       if (root === null) throw new Error('Root element not found');

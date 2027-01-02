@@ -46,6 +46,7 @@ describe('Capacitor CORS & origin allowlist', () => {
     );
     expect(res.headers.get('access-control-allow-origin')).toBe(CAPACITOR_ALLOWED_ORIGIN);
     expect(res.headers.get('access-control-allow-credentials')).toBe('true');
+    expect(res.headers.get('access-control-expose-headers')).toContain('X-School-Native-Session');
   });
 });
 

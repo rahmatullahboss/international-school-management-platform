@@ -27,7 +27,12 @@ import {
 import { handleBasicCashCounter } from './basic-cash-counter-api.js';
 import { handleBasicGateScanner } from './basic-gate-scanner-api.js';
 import { handleBasicOfficeStudents } from './basic-office-students-api.js';
-import { handleAuthCorsPreflight, withAuthCorsHeaders } from './auth-logout.js';
+import {
+  CAPACITOR_ALLOWED_ORIGIN,
+  CAPACITOR_NATIVE_SESSION_HEADER,
+  handleAuthCorsPreflight,
+  withAuthCorsHeaders,
+} from './auth-logout.js';
 import { runtimeInternalErrorResponse } from './runtime-error-boundary.js';
 
 interface WorkerEnvironment
@@ -64,18 +69,57 @@ coreWorkerModule.onError(() => runtimeInternalErrorResponse());
 
 const coreWorker = coreWorkerModule as unknown as CoreWorker;
 
+function withCapacitorInboundSessionCookie(request: Request): Request {
+  if (request.headers.get('origin') !== CAPACITOR_ALLOWED_ORIGIN) return request;
+  const pathname = new URL(request.url).pathname;
+  if (pathname.startsWith('/auth/v1/mobile/') || pathname.startsWith('/api/mobile/')) {
+    return request;
+  }
+  const authHeader = request.headers.get('authorization')?.trim() ?? '';
+  if (!authHeader.startsWith('Bearer ')) return request;
+  const token = authHeader.slice(7).trim();
+  if (token.length < 20 || /[\r\n;]/u.test(token)) return request;
+  const existingCookie = request.headers.get('cookie') ?? '';
+  if (existingCookie.includes('__Host-school_session=')) return request;
+  const headers = new Headers(request.headers);
+  headers.set(
+    'cookie',
+    existingCookie ? `${existingCookie}; __Host-school_session=${token}` : `__Host-school_session=${token}`,
+  );
+  return new Request(request, { headers });
+}
+
+function mirrorCapacitorSessionHeader(response: Response, request: Request): Response {
+  if (request.headers.get('origin') !== CAPACITOR_ALLOWED_ORIGIN) return response;
+  const setCookie = response.headers.get('set-cookie');
+  if (!setCookie) return response;
+  const match = /(?:^|,\s*)__Host-school_session=([^;\s,]+)/u.exec(setCookie);
+  const token = match?.[1]?.trim();
+  if (!token || token.length < 20) return response;
+  const headers = new Headers(response.headers);
+  headers.set(CAPACITOR_NATIVE_SESSION_HEADER, token);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 const worker = {
   async fetch(
-    request: Request,
+    incomingRequest: Request,
     environment: WorkerEnvironment,
     executionContext: ExecutionContext,
   ): Promise<Response> {
     const allowedOrigins =
-      typeof environment.AUTH_ALLOWED_ORIGINS === 'string'
-        ? environment.AUTH_ALLOWED_ORIGINS
-        : undefined;
+      typeof environment.AUTH_ALLOWED_WEB_ORIGINS === 'string'
+        ? environment.AUTH_ALLOWED_WEB_ORIGINS
+        : typeof environment.AUTH_ALLOWED_ORIGINS === 'string'
+          ? environment.AUTH_ALLOWED_ORIGINS
+          : undefined;
+    const request = withCapacitorInboundSessionCookie(incomingRequest);
     const withCors = (response: Response): Response =>
-      withAuthCorsHeaders(response, request, allowedOrigins);
+      withAuthCorsHeaders(mirrorCapacitorSessionHeader(response, request), request, allowedOrigins);
     try {
       const preflight = handleAuthCorsPreflight(request, allowedOrigins);
       if (preflight !== undefined) return preflight;

@@ -50,6 +50,23 @@ interface CapacitorPluginsBridge {
       eventName: 'appStateChange',
       listenerFunc: (state: { isActive: boolean }) => void,
     ): Promise<CapacitorListenerHandle> | CapacitorListenerHandle;
+    addListener(
+      eventName: 'backButton',
+      listenerFunc: (event: { canGoBack: boolean }) => void,
+    ): Promise<CapacitorListenerHandle> | CapacitorListenerHandle;
+    exitApp?: () => Promise<void>;
+  };
+  StatusBar?: {
+    setStyle(options: { style: 'DARK' | 'LIGHT' | 'DEFAULT' }): Promise<void>;
+    setBackgroundColor(options: { color: string }): Promise<void>;
+    setOverlaysWebView(options: { overlay: boolean }): Promise<void>;
+  };
+  SplashScreen?: {
+    hide(options?: { fadeOutDuration?: number }): Promise<void>;
+  };
+  Haptics?: {
+    impact(options?: { style?: 'HEAVY' | 'MEDIUM' | 'LIGHT' }): Promise<void>;
+    notification(options?: { type?: 'SUCCESS' | 'WARNING' | 'ERROR' }): Promise<void>;
   };
   BarcodeScanner?: {
     requestPermissions(): Promise<{ camera?: string }>;
@@ -399,5 +416,138 @@ export async function nativeKioskStopLockTask(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function nativeHaptic(
+  kind: 'success' | 'warning' | 'error' | 'light',
+): Promise<void> {
+  const haptics = getCapacitor()?.Plugins?.Haptics;
+  if (isCapacitorNative() && haptics) {
+    try {
+      if (kind === 'light') {
+        await haptics.impact({ style: 'LIGHT' });
+      } else {
+        await haptics.notification({
+          type: kind === 'success' ? 'SUCCESS' : kind === 'warning' ? 'WARNING' : 'ERROR',
+        });
+      }
+      return;
+    } catch {
+      // Fallback below.
+    }
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(kind === 'error' ? [40, 40, 40] : kind === 'warning' ? [35] : [18]);
+    }
+  } catch {
+    // Ignore unsupported vibration.
+  }
+}
+
+let nativeFetchShimInstalled = false;
+
+export function installNativeApiFetchShim(): void {
+  if (nativeFetchShimInstalled || typeof window === 'undefined' || !isCapacitorNative()) return;
+  nativeFetchShimInstalled = true;
+  const baseFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const rawUrl =
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    let parsed: URL | null;
+    try {
+      parsed = new URL(rawUrl, window.location.origin);
+    } catch {
+      parsed = null;
+    }
+    const isRelativeApiPath =
+      parsed !== null &&
+      parsed.origin === window.location.origin &&
+      (parsed.pathname.startsWith('/auth/v1/') || parsed.pathname.startsWith('/api/'));
+    const apiOrigin = resolveApiOrigin();
+    const isTargetApi =
+      isRelativeApiPath ||
+      (parsed !== null &&
+        apiOrigin.length > 0 &&
+        parsed.origin === apiOrigin &&
+        (parsed.pathname.startsWith('/auth/v1/') || parsed.pathname.startsWith('/api/')));
+
+    if (!isTargetApi || parsed === null) {
+      return baseFetch(input, init);
+    }
+
+    const targetUrl = isRelativeApiPath
+      ? `${apiOrigin}${parsed.pathname}${parsed.search}`
+      : parsed.href;
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    if (!headers.has('authorization') && !headers.has('x-gate-token')) {
+      const token = await nativeBearerTokenGet();
+      if (token) headers.set('authorization', `Bearer ${token}`);
+    }
+    const nextInit: RequestInit = {
+      ...(input instanceof Request ? { method: input.method, body: input.body } : {}),
+      ...(init ?? {}),
+      credentials: 'include',
+      headers,
+    };
+    const response = await baseFetch(targetUrl, nextInit);
+    const issuedSession = response.headers.get('x-school-native-session')?.trim();
+    if (issuedSession && issuedSession.length >= 20) {
+      void nativeBearerTokenSet(issuedSession);
+    }
+    if (
+      parsed.pathname === '/auth/v1/logout' ||
+      (parsed.pathname === '/auth/v1/workspace' && response.status === 401)
+    ) {
+      void nativeBearerTokenSet(null);
+    }
+    return response;
+  };
+}
+
+let nativeShellInitialized = false;
+
+export async function initCapacitorNativeShell(): Promise<void> {
+  if (nativeShellInitialized || typeof window === 'undefined' || !isCapacitorNative()) return;
+  nativeShellInitialized = true;
+
+  if (typeof document !== 'undefined') {
+    document.body.classList.add('is-capacitor-native');
+  }
+
+  const plugins = getCapacitor()?.Plugins;
+  if (plugins?.StatusBar) {
+    try {
+      await plugins.StatusBar.setOverlaysWebView({ overlay: false });
+      await plugins.StatusBar.setBackgroundColor({ color: '#047857' });
+      await plugins.StatusBar.setStyle({ style: 'DARK' });
+    } catch {
+      // Ignore unsupported status bar operations.
+    }
+  }
+
+  if (plugins?.App) {
+    try {
+      void Promise.resolve(
+        plugins.App.addListener('backButton', ({ canGoBack }) => {
+          if (canGoBack && window.history.length > 1) {
+            window.history.back();
+          } else {
+            void plugins.App?.exitApp?.();
+          }
+        }),
+      );
+    } catch {
+      // Ignore back button listener failures.
+    }
+  }
+
+  if (plugins?.SplashScreen) {
+    window.setTimeout(() => {
+      void plugins.SplashScreen?.hide({ fadeOutDuration: 240 }).catch(() => undefined);
+    }, 180);
   }
 }
