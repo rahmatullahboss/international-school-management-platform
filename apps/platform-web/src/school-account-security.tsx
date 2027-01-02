@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ProductionWorkspace } from './production-gateway';
+import { useUiLocale } from './school-terminology';
 import './school-login.css';
 import { readBasicJson } from './basic-json';
 
@@ -21,6 +22,8 @@ async function security(fields: Record<string, string>): Promise<Record<string, 
   return await readBasicJson<Record<string, unknown>>(response);
 }
 export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWorkspace }) {
+  const [uiLocale, setUiLocale] = useUiLocale();
+  const en = uiLocale === 'en';
   const [enabled, setEnabled] = useState<boolean | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -71,12 +74,22 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
     }
   }
   return (
-    <main className="school-login">
+    <main className="school-login" lang={uiLocale}>
       <section className="school-login-card school-account-security-card">
-        <a className="school-login-home" href={workspace.path}>
-          ড্যাশবোর্ডে ফিরুন
-        </a>
-        <h1>অ্যাকাউন্ট নিরাপত্তা</h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <a className="school-login-home" href={workspace.path}>
+            {en ? 'Back to dashboard' : 'ড্যাশবোর্ডে ফিরুন'}
+          </a>
+          <button
+            type="button"
+            className="school-login-home"
+            style={{ background: 'transparent', border: '1px solid #cbd5e1', borderRadius: 999, padding: '4px 10px', cursor: 'pointer', fontWeight: 700 }}
+            onClick={() => setUiLocale(en ? 'bn' : 'en')}
+          >
+            {en ? 'EN / বাং' : 'বাং / EN'}
+          </button>
+        </div>
+        <h1>{en ? 'Account Security' : 'অ্যাকাউন্ট নিরাপত্তা'}</h1>
         <p>
           MFA ঐচ্ছিক। মূল School Owner নিজের বিদ্যালয়ের ক্যালেন্ডার MFA ছাড়াই প্রকাশ বা সংশোধন করতে
           পারেন। S05-এ নিজের বিদ্যালয়ের Grade Policy নির্বাচন ও অনুমোদিত Component Result বা
@@ -122,11 +135,21 @@ export function SchoolAccountSecurity({ workspace }: { workspace: ProductionWork
                 </>
               )}
               <button type="submit" className="school-login-primary" disabled={busy}>
-                {busy ? 'Processing…' : setup ? 'Confirm and enable MFA' : 'Set up authenticator'}
+                {busy
+                  ? en
+                    ? 'Processing…'
+                    : 'অপেক্ষা করুন…'
+                  : setup
+                    ? en
+                      ? 'Confirm and enable MFA'
+                      : 'নিশ্চিত করে MFA চালু করুন'
+                    : en
+                      ? 'Set up authenticator'
+                      : 'Authenticator সেটআপ করুন'}
               </button>
               {setup && (
                 <button type="button" disabled={busy} onClick={() => setSetup(undefined)}>
-                  Cancel
+                  {en ? 'Cancel' : 'বাতিল'}
                 </button>
               )}
             </form>

@@ -40,7 +40,11 @@ export function resolveModuleLabel(relUrl: string): string {
   if (path.includes('/exams')) return 'পরীক্ষা';
   if (path.includes('/cash-counter') || path.includes('/cashier')) return 'ক্যাশ কাউন্টার';
   if (path.includes('/fee-demands') || path.includes('/fees')) return 'ফি ডিমান্ড';
+  if (path.includes('/finance/donations') || path.includes('/donations')) return 'অনুদান ও লিল্লাহ ফান্ড';
   if (path.includes('/expenses')) return 'স্কুল আয়-ব্যয়';
+  if (path.includes('/academics/hifz') || path.includes('/hifz')) return 'হিফজ ও নাযেরা';
+  if (path.includes('/campus/boarding') || path.includes('/boarding')) return 'আবাসিক ও খুরুজ';
+  if (path.includes('/comms/notices') || path.includes('/notices')) return 'নোটিশ ও SMS';
   if (path.includes('/students') || path.includes('/lifecycle')) return 'শিক্ষার্থী তথ্য';
   if (path.includes('/timetable')) return 'ক্লাস রুটিন';
   if (path.includes('/staff')) return 'শিক্ষক ও কর্মচারী';

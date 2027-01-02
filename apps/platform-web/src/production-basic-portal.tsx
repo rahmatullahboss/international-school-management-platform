@@ -84,6 +84,18 @@ const BasicCashCounter = lazyTask<{ capabilities: readonly string[]; assurance: 
 const BasicOfficeStudents = lazyTask<object>('students', () =>
   import('./basic-office-students').then((module) => ({ default: module.BasicOfficeStudents })),
 );
+const BasicDonations = lazyTask<object>('donations', () =>
+  import('./basic-donations').then((module) => ({ default: module.BasicDonations })),
+);
+const BasicHifz = lazyTask<object>('hifz', () =>
+  import('./basic-hifz').then((module) => ({ default: module.BasicHifz })),
+);
+const BasicBoarding = lazyTask<object>('boarding', () =>
+  import('./basic-boarding').then((module) => ({ default: module.BasicBoarding })),
+);
+const BasicNotices = lazyTask<object>('notices', () =>
+  import('./basic-notices').then((module) => ({ default: module.BasicNotices })),
+);
 const SpecialistTask = lazyTask<{
   workspace: ProductionWorkspace;
   pathname: string;
@@ -262,6 +274,55 @@ const routes = [
       'hr.salary.approve',
     ],
   },
+  {
+    path: '/admin/donations',
+    label: 'অনুদান ও লিল্লাহ ফান্ড',
+    permissions: [
+      'billing.payment.verify',
+      'billing.expense.write',
+      'school.basic.finance.setup',
+      'school.basic.setup',
+    ],
+  },
+  {
+    path: '/finance/donations',
+    label: 'অনুদান ও লিল্লাহ ফান্ড',
+    permissions: [
+      'billing.payment.verify',
+      'billing.expense.write',
+      'school.basic.finance.setup',
+    ],
+  },
+  {
+    path: '/admin/hifz',
+    label: 'হিফজ ও নাযেরা অগ্রগতি',
+    permissions: ['school.basic.setup', 'attendance.take', 'academics.marks.write'],
+  },
+  {
+    path: '/teacher/hifz',
+    label: 'হিফজ ও নাযেরা অগ্রগতি',
+    permissions: ['attendance.take', 'academics.marks.write'],
+  },
+  {
+    path: '/admin/boarding',
+    label: 'আবাসিক ও খুরুজ',
+    permissions: ['school.basic.setup', 'sis.office.register'],
+  },
+  {
+    path: '/staff/boarding',
+    label: 'আবাসিক ও খুরুজ',
+    permissions: ['sis.office.register', 'attendance.take'],
+  },
+  {
+    path: '/admin/notices',
+    label: 'নোটিশ ও SMS কেন্দ্র',
+    permissions: ['school.basic.setup', 'attendance.take', 'sis.office.register'],
+  },
+  {
+    path: '/staff/notices',
+    label: 'নোটিশ ও SMS কেন্দ্র',
+    permissions: ['sis.office.register', 'attendance.take'],
+  },
 ] as const;
 export function isBasicProductionPath(workspace: ProductionWorkspace, path: string): boolean {
   return (
@@ -336,6 +397,14 @@ export function ProductionBasicPortal({
       />
     ) : path.endsWith('/refunds') || path.endsWith('/cashier') ? (
       <BasicCashCounter {...access} />
+    ) : path.endsWith('/donations') ? (
+      <BasicDonations />
+    ) : path.endsWith('/hifz') ? (
+      <BasicHifz />
+    ) : path.endsWith('/boarding') ? (
+      <BasicBoarding />
+    ) : path.endsWith('/notices') ? (
+      <BasicNotices />
     ) : path.endsWith('/students') ? (
       <BasicOfficeStudents />
     ) : null

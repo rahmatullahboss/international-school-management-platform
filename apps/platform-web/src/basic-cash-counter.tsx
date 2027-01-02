@@ -19,6 +19,16 @@ interface Invoice {
   totalMinor: string;
   balanceMinor: string;
   dueDate: string;
+  className?: string;
+  guardianPhone?: string | null;
+}
+export type ReceiptPrintFormat = 'a5-dual' | 'thermal-80' | 'thermal-58';
+function normalizeBdWaPhone(raw?: string | null): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) return digits;
+  if (digits.startsWith('01') && digits.length === 11) return '88' + digits;
+  return digits;
 }
 interface ReceiptSummary {
   paymentId: string;
@@ -74,17 +84,28 @@ const messages: Record<string, string> = {
   'independent-approval-required': 'ভিন্ন অনুমোদিত ব্যক্তির অনুমোদন প্রয়োজন।',
   'unsupported-instalments': 'কিস্তিযুক্ত দাবিটি এই কাউন্টারে আদায়যোগ্য নয়।',
 };
-export function CashReceiptDocument({
+function ReceiptCopy({
   receipt,
   brand,
+  copyLabel,
+  compact,
 }: {
   receipt: Receipt;
   brand?: PrintBrand | undefined;
+  copyLabel?: string;
+  compact: boolean;
 }): ReactElement {
   return (
-    <article className="cash-receipt-document">
-      <SchoolPrintHeader school={receipt.schoolName} campus={brand?.campus ?? ''} brand={brand} />
-      <h3>নগদ ফি রশিদ</h3>
+    <div className="cash-receipt-copy">
+      <SchoolPrintHeader
+        school={receipt.schoolName}
+        campus={brand?.campus ?? ''}
+        brand={brand}
+        compact={compact}
+      />
+      <h3>
+        নগদ ফি রশিদ{copyLabel ? ` — ${copyLabel}` : ''}
+      </h3>
       <p>রশিদ নং: {receipt.receiptNumber}</p>
       <p>শিক্ষার্থী: {receipt.studentName}</p>
       <p>ইনভয়েস: {receipt.invoiceNumber}</p>
@@ -96,8 +117,42 @@ export function CashReceiptDocument({
           timeZone: 'Asia/Dhaka',
         }).format(new Date(receipt.receivedAt))}
       </p>
-      <p>আদায়: ৳{money(receipt.amountMinor)}</p>
+      <p>
+        <strong>আদায়: ৳{money(receipt.amountMinor)}</strong>
+      </p>
       <p>অবস্থা: {receipt.status === 'settled' ? 'আদায় হয়েছে' : receipt.status}</p>
+      {!compact ? (
+        <div className="cash-receipt-signatures">
+          <span>আদায়কারীর স্বাক্ষর</span>
+          <span>অভিভাবক / শিক্ষার্থীর স্বাক্ষর</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+export function CashReceiptDocument({
+  receipt,
+  brand,
+  format = 'a5-dual',
+}: {
+  receipt: Receipt;
+  brand?: PrintBrand | undefined;
+  format?: ReceiptPrintFormat;
+}): ReactElement {
+  const isThermal = format === 'thermal-58' || format === 'thermal-80';
+  return (
+    <article className="cash-receipt-document" data-format={format}>
+      {isThermal ? (
+        <ReceiptCopy receipt={receipt} brand={brand} compact />
+      ) : (
+        <>
+          <ReceiptCopy receipt={receipt} brand={brand} copyLabel="অফিস কপি" compact={false} />
+          <div className="cash-receipt-cut-line" aria-hidden="true">
+            <span>✂ কাটার দাগ</span>
+          </div>
+          <ReceiptCopy receipt={receipt} brand={brand} copyLabel="অভিভাবক কপি" compact={false} />
+        </>
+      )}
     </article>
   );
 }
@@ -129,13 +184,15 @@ export function BasicCashCounter({
   const [confirmedRefund, setConfirmedRefund] = useState('');
   const inFlight = useRef(false);
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
-  const [view, setView] = useState<'collect' | 'receipts' | 'refunds' | 'session'>(() =>
+  const [view, setView] = useState<'collect' | 'dues' | 'receipts' | 'refunds' | 'session'>(() =>
     capabilities.includes('billing.allocation.write')
       ? 'collect'
       : capabilities.includes('billing.refund.approve')
         ? 'refunds'
         : 'receipts',
   );
+  const [classFilter, setClassFilter] = useState('');
+  const [receiptFormat, setReceiptFormat] = useState<ReceiptPrintFormat>('a5-dual');
   const searchRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const canCollect = capabilities.includes('billing.allocation.write');
@@ -361,6 +418,7 @@ export function BasicCashCounter({
         {(
           [
             ['collect', 'ফি আদায়'],
+            ['dues', 'বকেয়া তালিকা'],
             ['receipts', 'রশিদ'],
             ['refunds', 'সংশোধন ও অনুমোদন'],
             ['session', 'কাউন্টার হিসাব'],
@@ -407,6 +465,102 @@ export function BasicCashCounter({
           <button disabled={locked}>কাউন্টার খুলুন</button>
         </form>
       ) : null}
+      <div className="management-work-panel" hidden={view !== 'dues'}>
+        <div className="management-filter-toolbar">
+          <label>
+            শ্রেণি / শাখা বা শিক্ষার্থী ফিল্টার
+            <input
+              type="search"
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              placeholder="যেমন: ষষ্ঠ, হিফজ বা শিক্ষার্থীর নাম…"
+              maxLength={80}
+            />
+          </label>
+          <button type="button" onClick={() => window.print()}>
+            বকেয়া তালিকা প্রিন্ট / PDF
+          </button>
+        </div>
+        {(() => {
+          const needle = classFilter.normalize('NFKC').trim().toLocaleLowerCase();
+          const dueRows = (data?.invoices ?? []).filter((i) => {
+            if (BigInt(i.balanceMinor || '0') <= 0n) return false;
+            if (!needle) return true;
+            return `${i.studentName} ${i.className ?? ''} ${i.invoiceNumber}`
+              .normalize('NFKC')
+              .toLocaleLowerCase()
+              .includes(needle);
+          });
+          const totalDueMinor = dueRows.reduce(
+            (sum, item) => sum + BigInt(item.balanceMinor || '0'),
+            0n,
+          );
+          return (
+            <>
+              <p role="status">
+                মোট বকেয়া শিক্ষার্থী/ইনভয়েস: {dueRows.length.toLocaleString('bn-BD')} · মোট বকেয়া: ৳
+                {money(totalDueMinor.toString())}
+              </p>
+              {data ? (
+                <ReportCsv
+                  name={'class-dues-' + data.date}
+                  rows={[
+                    ['Student', 'Class', 'Invoice', 'Due date', 'Balance BDT'],
+                    ...dueRows.map((i) => [
+                      i.studentName,
+                      i.className ?? '',
+                      i.invoiceNumber,
+                      i.dueDate,
+                      (Number(i.balanceMinor) / 100).toFixed(2),
+                    ]),
+                  ]}
+                />
+              ) : null}
+              <div className="operator-register__table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>শিক্ষার্থী</th>
+                      <th>শ্রেণি</th>
+                      <th>ইনভয়েস</th>
+                      <th>শেষ তারিখ</th>
+                      <th>বকেয়া</th>
+                      <th>রিমাইন্ডার</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dueRows.map((i) => {
+                      const waPhone = normalizeBdWaPhone(i.guardianPhone);
+                      const waText = `${brand?.school || 'স্কুল অফিস'}\nসম্মানিত অভিভাবক, শিক্ষার্থী ${i.studentName}-এর ইনভয়েস ${i.invoiceNumber} বাবদ বকেয়া ৳${money(i.balanceMinor)} (শেষ তারিখ: ${i.dueDate})। অনুগ্রহ করে সুবিধামতো সময়ে পরিশোধ করুন।`;
+                      return (
+                        <tr key={i.invoiceId}>
+                          <td>{i.studentName}</td>
+                          <td>{i.className || '—'}</td>
+                          <td>{i.invoiceNumber}</td>
+                          <td>{i.dueDate}</td>
+                          <td>
+                            <strong>৳{money(i.balanceMinor)}</strong>
+                          </td>
+                          <td>
+                            <a
+                              href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ fontWeight: 700, color: '#047857', textDecoration: 'none' }}
+                            >
+                              WhatsApp ↗
+                            </a>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          );
+        })()}
+      </div>
       <div className="management-work-panel" hidden={view !== 'collect'}>
         <form
           className="management-filter-toolbar"
@@ -873,11 +1027,23 @@ export function BasicCashCounter({
           className="basic-cash-receipt"
           aria-label="নগদ রশিদ"
           data-ready={brand ? 'yes' : 'no'}
+          data-format={receiptFormat}
           style={brandStyle(brand)}
         >
           {brandError ? <p role="status">{brandError}</p> : null}
-          <CashReceiptDocument receipt={receipt} brand={brand} />
+          <CashReceiptDocument receipt={receipt} brand={brand} format={receiptFormat} />
           <div className="basic-cash-print-actions">
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              প্রিন্ট ফরম্যাট:
+              <select
+                value={receiptFormat}
+                onChange={(e) => setReceiptFormat(e.target.value as ReceiptPrintFormat)}
+              >
+                <option value="a5-dual">A5 দ্বৈত কপি (অফিস + অভিভাবক)</option>
+                <option value="thermal-80">POS থার্মাল 80mm</option>
+                <option value="thermal-58">POS থার্মাল 58mm</option>
+              </select>
+            </label>
             <button type="button" disabled={!brand} onClick={() => window.print()}>
               প্রিন্ট / PDF
             </button>

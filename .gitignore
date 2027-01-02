@@ -35,6 +35,7 @@ test-results/
 *.db
 .tmp/
 tmp/
+.s05-*/
 
 # impeccable-ignore-start
 # Ephemeral Impeccable output, runtime state and per-developer overrides.

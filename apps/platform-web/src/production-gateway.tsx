@@ -1,5 +1,6 @@
 import { StrictMode, Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { useUiLocale } from './school-terminology';
 
 import './pilot.css';
 import './styles.css';
@@ -142,52 +143,99 @@ function ProductionGate(props: {
   const anonymous = props.state === 'anonymous';
   const [readiness, setReadiness] = useState<LoginReadiness>('checking');
   const [attempt, setAttempt] = useState(0);
+  const [uiLocale, setUiLocale] = useUiLocale();
+  const en = uiLocale === 'en';
   useEffect(() => {
     if (!anonymous) return;
     return startLoginReadinessCheck(setReadiness);
   }, [anonymous, attempt]);
   return (
-    <div className="school-login">
-      <a className="school-login-back" href="/">
-        ← School Platform
-      </a>
+    <div className="school-login" lang={uiLocale}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <a className="school-login-back" href="/">
+          {en ? '← School & Madrasa Platform' : '← মূল পাতায় ফিরুন'}
+        </a>
+        <button
+          type="button"
+          className="school-login-back"
+          style={{
+            background: 'transparent',
+            border: '1px solid #cbd5e1',
+            borderRadius: 999,
+            padding: '6px 12px',
+            cursor: 'pointer',
+            fontWeight: 700,
+          }}
+          onClick={() => setUiLocale(en ? 'bn' : 'en')}
+        >
+          {en ? 'EN / বাং' : 'বাং / EN'}
+        </button>
+      </div>
       <main className="school-login-layout" id="main-content">
         <aside className="school-login-intro">
           <span className="school-login-mark" aria-hidden="true">
-            S
+            O
           </span>
-          <p className="school-login-eyebrow">SCHOOL MANAGEMENT</p>
-          <h2>এক জায়গায় আপনার স্কুলের প্রতিদিনের কাজ।</h2>
+          <p className="school-login-eyebrow">
+            {en ? 'SCHOOL & MADRASA PLATFORM' : 'স্কুল ও মাদ্রাসা ম্যানেজমেন্ট'}
+          </p>
+          <h2>
+            {en
+              ? 'Run your school or madrasa daily operations from one place.'
+              : 'এক জায়গায় আপনার স্কুল ও মাদ্রাসার প্রতিদিনের কাজ।'}
+          </h2>
           <p>
-            Manage students, attendance, fees and school operations in your authorized workspace.
+            {en
+              ? 'Manage students, attendance, fees, donations, and daily accounts in your authorized workspace.'
+              : 'শিক্ষার্থী, হাজিরা, ফি আদায়, অনুদান ও দৈনিক হিসাব পরিচালনা করুন আপনার অনুমোদিত ওয়ার্কস্পেসে।'}
           </p>
           <div className="school-login-points">
-            <span>✓ School-specific access</span>
-            <span>✓ Role-based permissions</span>
-            <span>✓ Secure school account</span>
+            <span>{en ? '✓ Institution-isolated access' : '✓ প্রতিষ্ঠানভিত্তিক সুরক্ষিত অ্যাক্সেস'}</span>
+            <span>{en ? '✓ Role-based permissions' : '✓ ভূমিকাভিত্তিক অনুমতি নিয়ন্ত্রণ'}</span>
+            <span>{en ? '✓ Offline-ready daily registers' : '✓ অফলাইন-সাপোর্টেড দৈনিক রেজিস্টার'}</span>
           </div>
         </aside>
         <section className="school-login-card" aria-labelledby="production-gate-title">
-          <p className="school-login-eyebrow">School account</p>
+          <p className="school-login-eyebrow">
+            {en ? 'Institution account' : 'প্রতিষ্ঠান অ্যাকাউন্ট'}
+          </p>
           <h1 id="production-gate-title">
             {denied
-              ? 'This account cannot open that workspace'
+              ? en
+                ? 'This account cannot open that workspace'
+                : 'এই অ্যাকাউন্ট দিয়ে উক্ত ওয়ার্কস্পেস খোলা যাবে না'
               : anonymous
                 ? props.reset
-                  ? 'Reset school account password'
+                  ? en
+                    ? 'Reset account credentials'
+                    : 'পাসওয়ার্ড রিসেট করুন'
                   : props.invite
-                    ? 'Accept staff invitation'
+                    ? en
+                      ? 'Accept staff invitation'
+                      : 'স্টাফ আমন্ত্রণ গ্রহণ করুন'
                     : props.signup
-                      ? 'Create school account'
-                      : 'Sign in to continue'
-                : 'Production sign-in is not configured yet'}
+                      ? en
+                        ? 'Create institution account'
+                        : 'নতুন প্রতিষ্ঠান অ্যাকাউন্ট তৈরি করুন'
+                      : en
+                        ? 'Sign in to continue'
+                        : 'এগিয়ে যেতে লগইন করুন'
+                : en
+                  ? 'Production sign-in is not configured yet'
+                  : 'লগইন সেবা এখনো চালু হয়নি'}
           </h1>
           <p>
             {denied
-              ? 'Workspace access is derived from your database role assignment.'
+              ? en
+                ? 'Workspace access is derived from your database role assignment.'
+                : 'ওয়ার্কস্পেস অ্যাক্সেস আপনার নির্ধারিত ভূমিকা অনুযায়ী নিয়ন্ত্রিত।'
               : anonymous
-                ? 'আপনার স্কুলের অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
-                : 'School sign-in is temporarily unavailable. Please try again later.'}
+                ? en
+                  ? 'Sign in with your authorized school or madrasa account.'
+                  : 'আপনার স্কুল বা মাদ্রাসার অনুমোদিত অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
+                : en
+                  ? 'Institution sign-in is temporarily unavailable. Please try again later.'
+                  : 'লগইন সাময়িকভাবে বন্ধ রয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'}
           </p>
           {anonymous && readiness === 'native' ? (
             <Suspense
@@ -207,13 +255,19 @@ function ProductionGate(props: {
           ) : null}
           {anonymous && readiness === 'checking' ? (
             <p className="school-login-status" role="status">
-              Checking sign-in availability…
+              {en ? 'Checking sign-in availability…' : 'লগইন সংযোগ যাচাই হচ্ছে…'}
             </p>
           ) : null}
           {anonymous && readiness === 'unavailable' ? (
             <div className="school-login-status" role="status">
-              <strong>School sign-in is not available yet.</strong>
-              <p>স্কুল অ্যাকাউন্ট চালু করতে প্রশাসকের সঙ্গে যোগাযোগ করুন।</p>
+              <strong>
+                {en ? 'Sign-in is not available right now.' : 'লগইন সেবা এখন পাওয়া যাচ্ছে না।'}
+              </strong>
+              <p>
+                {en
+                  ? 'Contact your administrator to activate your institution account.'
+                  : 'অ্যাকাউন্ট চালু করতে প্রতিষ্ঠানের প্রশাসকের সঙ্গে যোগাযোগ করুন।'}
+              </p>
               <button
                 type="button"
                 onClick={() => {
@@ -221,19 +275,23 @@ function ProductionGate(props: {
                   setAttempt((value) => value + 1);
                 }}
               >
-                Check again
+                {en ? 'Check again' : 'আবার যাচাই করুন'}
               </button>
             </div>
           ) : null}
           {denied && props.workspace !== undefined ? (
             <a className="school-login-primary" href={props.workspace.path}>
-              Open my authorized workspace
+              {en ? 'Open my authorized workspace' : 'আমার অনুমোদিত ওয়ার্কস্পেস খুলুন'}
             </a>
           ) : null}
           <a className="school-login-home" href="/">
-            Back to home
+            {en ? 'Back to home' : 'মূল পাতায় ফিরুন'}
           </a>
-          <p className="school-login-help">Need access? Contact your school administrator.</p>
+          <p className="school-login-help">
+            {en
+              ? 'Need access? Contact your institution administrator.'
+              : 'অ্যাক্সেস প্রয়োজন? আপনার প্রতিষ্ঠানের প্রশাসকের সাথে যোগাযোগ করুন।'}
+          </p>
         </section>
       </main>
     </div>

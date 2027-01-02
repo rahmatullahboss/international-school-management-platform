@@ -1,6 +1,8 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { ReportCsv } from './basic-report-csv';
+import { brandLogo, usePrintBrand } from './basic-school-branding';
+import { useConfirmDialog } from './confirm-dialog';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { endpoint, money, type Totals } from './finance-summary-shared';
 import { ManagementLedgerComparison } from './management-finance-snapshot';
@@ -53,12 +55,15 @@ export function BasicExpenses(): ReactElement {
   const [loading, setLoading] = useState(true);
   const [readError, setReadError] = useState('');
   const [review, setReview] = useState<Expense>();
+  const [payslip, setPayslip] = useState<Expense | null>(null);
   const [correction, setCorrection] = useState<{
     row: Expense;
     action: 'cancel' | 'reverse-request';
   }>();
+  const { brand } = usePrintBrand();
   const pending = useRef<{ body: string; key: string } | undefined>(undefined);
   const active = useRef(false);
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   useEffect(() => {
     const c = new AbortController();
     setData(undefined);
@@ -145,13 +150,37 @@ export function BasicExpenses(): ReactElement {
         setMessage('সঠিক টাকার পরিমাণ লিখুন।');
         return;
       }
+      const deductionRaw =
+        action === 'salary-request' && typeof v.advanceDeduction === 'string'
+          ? v.advanceDeduction.trim()
+          : '';
+      if (deductionRaw && (!/^\d{1,10}(\.\d{1,2})?$/.test(deductionRaw) || Number(deductionRaw) < 0)) {
+        setMessage('অগ্রিম / কর্তনের পরিমাণ সঠিক নয়।');
+        return;
+      }
       const [whole, fraction = ''] = amount.split('.');
+      const grossMinor = BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, '0'));
+      let deductionMinor = 0n;
+      if (deductionRaw) {
+        const [dw, df = ''] = deductionRaw.split('.');
+        deductionMinor = BigInt(dw!) * 100n + BigInt(df.padEnd(2, '0'));
+      }
+      if (deductionMinor >= grossMinor) {
+        setMessage('অগ্রিম / কর্তন মোট বেতনের চেয়ে কম হতে হবে।');
+        return;
+      }
+      const netMinor = grossMinor - deductionMinor;
+      const baseDesc = typeof v.description === 'string' ? v.description.trim() : '';
+      const finalDescription =
+        deductionMinor > 0n
+          ? `${baseDesc} (মোট বেতন ৳${amount}, অগ্রিম/কর্তন ৳${deductionRaw}, নিট ৳${(Number(netMinor) / 100).toFixed(2)})`
+          : baseDesc;
       act({
         action,
         accountId: v.accountId,
         ...(action === 'salary-request' ? { staffId: v.staffId, month: v.month } : {}),
-        description: v.description,
-        amountMinor: String(BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, '0'))),
+        description: finalDescription,
+        amountMinor: String(netMinor),
       });
     } else if (action === 'review') {
       if (review) act({ action, expenseId: review.id, ...v });
@@ -310,6 +339,10 @@ export function BasicExpenses(): ReactElement {
                         বেতনের মাস
                         <input type="month" name="month" max={data.date.slice(0, 7)} required />
                       </label>
+                      <label>
+                        অগ্রিম / কর্তন (ঐচ্ছিক, টাকা)
+                        <input name="advanceDeduction" inputMode="decimal" placeholder="0" />
+                      </label>
                     </>
                   ) : null}
                   <label>
@@ -393,8 +426,13 @@ export function BasicExpenses(): ReactElement {
                             type="button"
                             disabled={disabled}
                             onClick={() => {
-                              if (window.confirm('ফেরত অনুমোদন করবেন?'))
-                                act({ action: 'reverse-approve', expenseId: x.id });
+                              void confirm({
+                                title: 'ফেরত অনুমোদন',
+                                message: 'ফেরত অনুমোদন করবেন?',
+                                tone: 'danger',
+                              }).then((ok) => {
+                                if (ok) act({ action: 'reverse-approve', expenseId: x.id });
+                              });
                             }}
                           >
                             ফেরত অনুমোদন
@@ -408,16 +446,20 @@ export function BasicExpenses(): ReactElement {
                             type="button"
                             disabled={disabled}
                             onClick={() => {
-                              if (
-                                data.cashierSession &&
-                                window.confirm('প্রকৃত নগদ ফেরত পাওয়া গেছে?')
-                              )
-                                act({
-                                  action: 'reverse-settle',
-                                  expenseId: x.id,
-                                  cashierSessionId: data.cashierSession.id,
-                                  confirmedCashReturned: true,
-                                });
+                              const sessionId = data.cashierSession?.id;
+                              if (!sessionId) return;
+                              void confirm({
+                                title: 'নগদ ফেরত নিশ্চিতকরণ',
+                                message: 'প্রকৃত নগদ ফেরত পাওয়া গেছে?',
+                              }).then((ok) => {
+                                if (ok)
+                                  act({
+                                    action: 'reverse-settle',
+                                    expenseId: x.id,
+                                    cashierSessionId: sessionId,
+                                    confirmedCashReturned: true,
+                                  });
+                              });
                             }}
                           >
                             নগদ ফেরত নিশ্চিত
@@ -442,21 +484,29 @@ export function BasicExpenses(): ReactElement {
                               BigInt(data.cashierSession.expectedMinor) < BigInt(x.amountMinor)
                             }
                             onClick={() => {
-                              if (
-                                data.cashierSession &&
-                                window.confirm(
+                              const sessionId = data.cashierSession?.id;
+                              if (!sessionId) return;
+                              void confirm({
+                                title: 'নগদ পরিশোধ নিশ্চিতকরণ',
+                                message:
                                   'প্রকৃত নগদ ' + money(x.amountMinor) + ' প্রদান করা হয়েছে?',
-                                )
-                              )
-                                act({
-                                  action: 'pay',
-                                  expenseId: x.id,
-                                  cashierSessionId: data.cashierSession.id,
-                                  confirmedCashPaid: true,
-                                });
+                              }).then((ok) => {
+                                if (ok)
+                                  act({
+                                    action: 'pay',
+                                    expenseId: x.id,
+                                    cashierSessionId: sessionId,
+                                    confirmedCashPaid: true,
+                                  });
+                              });
                             }}
                           >
                             পরিশোধ নিশ্চিত
+                          </button>
+                        ) : null}
+                        {x.salary ? (
+                          <button type="button" onClick={() => setPayslip(x)}>
+                            বেতন স্লিপ
                           </button>
                         ) : null}
                       </td>
@@ -492,6 +542,66 @@ export function BasicExpenses(): ReactElement {
                 </button>
               </fieldset>
             </form>
+          ) : null}
+          {payslip ? (
+            <article
+              className="basic-print-payslip"
+              aria-label="মাসিক বেতন স্লিপ (Payslip)"
+              style={{
+                marginTop: '1.25rem',
+                padding: '1.25rem',
+                border: '1px solid #0f172a',
+                borderRadius: '10px',
+                background: '#ffffff',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <strong>বেতন স্লিপ / MONTHLY PAYSLIP</strong>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button type="button" onClick={() => window.print()}>
+                    প্রিন্ট করুন
+                  </button>
+                  <button type="button" onClick={() => setPayslip(null)}>
+                    বন্ধ করুন
+                  </button>
+                </div>
+              </div>
+              <header style={{ textAlign: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.6rem', marginBottom: '0.75rem' }}>
+                {brandLogo(brand) ? (
+                  <img
+                    src={brandLogo(brand)}
+                    alt={brand?.school || 'প্রতিষ্ঠানের লোগো'}
+                    style={{ maxHeight: '44px', marginBottom: '0.25rem' }}
+                  />
+                ) : null}
+                <h3 style={{ margin: 0 }}>{brand?.school || 'শিক্ষা প্রতিষ্ঠান'}</h3>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: '#475569' }}>
+                  {[brand?.address, brand?.phone].filter(Boolean).join(' · ')}
+                </p>
+              </header>
+              <dl style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.4rem 0.75rem', margin: 0 }}>
+                <dt>ভাউচার নম্বর / Voucher</dt>
+                <dd style={{ margin: 0 }}>{payslip.number}</dd>
+                <dt>তারিখ / Date</dt>
+                <dd style={{ margin: 0 }}>{payslip.date}</dd>
+                <dt>খাত / Account</dt>
+                <dd style={{ margin: 0 }}>{payslip.category}</dd>
+                <dt>বিবরণ / Details</dt>
+                <dd style={{ margin: 0 }}>{payslip.description}</dd>
+                <dt>নিট প্রদেয় বেতন / Net Payable</dt>
+                <dd style={{ margin: 0, fontWeight: 700 }}>{money(payslip.amountMinor)}</dd>
+                <dt>অবস্থা / Status</dt>
+                <dd style={{ margin: 0 }}>{states[payslip.state] ?? payslip.state}</dd>
+              </dl>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2rem', fontSize: '0.85rem' }}>
+                <span style={{ borderTop: '1px solid #0f172a', paddingTop: '0.25rem', minWidth: '130px', textAlign: 'center' }}>
+                  গ্রহীতার স্বাক্ষর / Employee
+                </span>
+                <span style={{ borderTop: '1px solid #0f172a', paddingTop: '0.25rem', minWidth: '130px', textAlign: 'center' }}>
+                  প্রধান শিক্ষক / মুহতামিম
+                </span>
+              </div>
+            </article>
           ) : null}
           {review ? (
             <form key={review.id} onSubmit={(e) => submit(e, 'review')}>
@@ -530,6 +640,7 @@ export function BasicExpenses(): ReactElement {
           আগের অনুরোধ যাচাই
         </button>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }

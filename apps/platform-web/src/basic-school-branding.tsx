@@ -3,12 +3,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useScopedQueryClient } from './workspace-query';
 import {
   useCallback,
+  useEffect,
   useState,
   useRef,
   type ReactElement,
   type FormEvent,
   type CSSProperties,
 } from 'react';
+import {
+  setStoredInstitutionMode,
+  setStoredUiLocale,
+  type ApprovalMode,
+  type InstitutionMode,
+  type UiLocale,
+} from './school-terminology';
 import './basic-school-branding.css';
 const endpoint = '/auth/v1/school/branding';
 export interface PrintBrand {
@@ -27,6 +35,9 @@ export interface PrintBrand {
   logoId: string | null;
   logoJpeg: string | null;
   logoSha256: string | null;
+  institutionMode?: InstitutionMode;
+  uiLocale?: UiLocale;
+  approvalMode?: ApprovalMode;
 }
 export function brandLogo(brand?: PrintBrand): string | undefined {
   return brand?.logoJpeg
@@ -64,6 +75,9 @@ export function usePrintBrand() {
   const refresh = useCallback(() => {
     void client.invalidateQueries({ queryKey: ['school-branding', epoch] });
   }, [client, epoch]);
+  useEffect(() => {
+    if (query.data?.institutionMode) setStoredInstitutionMode(query.data.institutionMode);
+  }, [query.data?.institutionMode]);
   return {
     brand: enabled && !query.isError ? query.data : undefined,
     error: query.isError ? 'স্কুলের প্রিন্ট সেটিংস বা লোগো লোড হয়নি।' : '',
@@ -199,6 +213,11 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (retry.current) return;
+    const institutionMode = draft.institutionMode ?? 'school';
+    const uiLocale = draft.uiLocale ?? 'bn';
+    const approvalMode = draft.approvalMode ?? 'dual';
+    setStoredInstitutionMode(institutionMode);
+    setStoredUiLocale(uiLocale);
     void save(
       JSON.stringify({
         action: 'save',
@@ -211,6 +230,9 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
         palette: draft.palette,
         inkSaver: draft.inkSaver,
         logo,
+        institutionMode,
+        uiLocale,
+        approvalMode,
       }),
     );
   }
@@ -256,6 +278,44 @@ function BrandEditor({ brand, refresh }: { brand: PrintBrand; refresh: () => voi
             <option value="green">সবুজ</option>
             <option value="maroon">মেরুন</option>
             <option value="slate">স্লেট</option>
+          </select>
+        </label>
+        <label>
+          প্রতিষ্ঠানের ধরন (Institution Mode)
+          <select
+            value={draft.institutionMode ?? 'school'}
+            onChange={(e) =>
+              setDraft((v) => ({
+                ...v,
+                institutionMode: e.target.value as InstitutionMode,
+              }))
+            }
+          >
+            <option value="school">স্কুল / কলেজ (School)</option>
+            <option value="alia_madrasa">আলিয়া মাদ্রাসা (Alia Madrasa)</option>
+            <option value="qawmi_madrasa">কওমি / হিফজ মাদ্রাসা (Qawmi &amp; Hifz)</option>
+          </select>
+        </label>
+        <label>
+          ডিফল্ট ভাষা (UI Language)
+          <select
+            value={draft.uiLocale ?? 'bn'}
+            onChange={(e) => setDraft((v) => ({ ...v, uiLocale: e.target.value as UiLocale }))}
+          >
+            <option value="bn">বাংলা (ডিফল্ট)</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label>
+          অনুমোদন নীতি (Approval Mode)
+          <select
+            value={draft.approvalMode ?? 'dual'}
+            onChange={(e) =>
+              setDraft((v) => ({ ...v, approvalMode: e.target.value as ApprovalMode }))
+            }
+          >
+            <option value="dual">দ্বৈত অনুমোদন — Strict Dual-Approval (বড় প্রতিষ্ঠানের জন্য)</option>
+            <option value="solo">একক অপারেটর — Single-Operator (ছোট স্কুল/মাদ্রাসার জন্য)</option>
           </select>
         </label>
         <label>

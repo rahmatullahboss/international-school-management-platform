@@ -988,6 +988,7 @@ describe('Basic V1 mounted UI interactions', () => {
     const link = formByButton('সংযোগ করুন');
     fill(link, { staffId: person.id, accountId: 'identity-1' });
     await submit(link);
+    await click('নিশ্চিত করুন');
     expect(lastBody()).toMatchObject({
       action: 'link',
       staffId: person.id,
@@ -1178,7 +1179,7 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(requests).toHaveLength(0);
     await click('নির্বাচন বাতিল');
     expect(host.querySelector('.management-payment-context')).toBeNull();
-    expect(document.activeElement).toBe(element('input[type="search"]'));
+    expect(document.activeElement).toBe(element('input[type="search"][maxlength="120"]'));
   });
 
   it('locks cashier collection while the invoice list refreshes', async () => {
@@ -1355,6 +1356,7 @@ describe('Basic V1 mounted UI interactions', () => {
     const updated = formByButton('অনুমোদিত পরিবর্তন সংরক্ষণ');
     fill(updated, { reason: 'QA withdrawal' });
     await submit(updated);
+    await click('নিশ্চিত করুন');
     expect(lastBody()).toMatchObject({
       action: 'withdraw',
       studentId: pupil.id,
@@ -1374,6 +1376,7 @@ describe('Basic V1 mounted UI interactions', () => {
       return Promise.resolve(Response.json({ ok: true }));
     });
     await submit(updated);
+    await click('নিশ্চিত করুন');
     expect(host.textContent).toContain('পুরোনো বকেয়া আবার যাচাই করুন');
     expect(host.textContent).not.toContain('পুরোনো বকেয়া: ৳0.00');
   });
@@ -1442,7 +1445,7 @@ describe('Basic V1 mounted UI interactions', () => {
     expect(actions.textContent).toContain('বাকি 1 জন');
     expect(button('হাজিরা জমা দিন', actions).disabled).toBe(true);
     expect(requests).toHaveLength(0);
-    await click('উপস্থিত', options);
+    await click('উ · উপস্থিত', options);
     expect(actions.textContent).toContain('সবাই চিহ্নিত');
     expect(actions.textContent).toContain('পরিবর্তন বাকি');
     expect(button('হাজিরা জমা দিন', actions).disabled).toBe(false);
@@ -1508,8 +1511,8 @@ describe('Basic V1 mounted UI interactions', () => {
     if (!sectionSelect) throw Error('Missing section');
     await select(sectionSelect, section.id);
     const group = element('[role="group"][aria-label="QA Pupil হাজিরা"]');
-    await click('উপস্থিত', group);
-    expect(button('উপস্থিত', group).getAttribute('aria-pressed')).toBe('true');
+    await click('উ · উপস্থিত', group);
+    expect(button('উ · উপস্থিত', group).getAttribute('aria-pressed')).toBe('true');
   });
   it('loads the permitted lazy exam route and rejects a cross-role route', async () => {
     const workspace = {

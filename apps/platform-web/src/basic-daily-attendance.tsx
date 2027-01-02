@@ -3,6 +3,7 @@ import { ReportCsv } from './basic-report-csv';
 import { useEffect, useRef, useState, type ReactElement, type FormEvent } from 'react';
 import { SchoolPrintHeader, usePrintBrand } from './basic-school-branding';
 import { newOperatorIdempotencyKey } from './production-operator-command';
+import { useConfirmDialog } from './confirm-dialog';
 import './basic-daily-attendance.css';
 const endpoint = '/auth/v1/attendance/daily';
 type Mark = 'present' | 'absent' | 'excused';
@@ -20,6 +21,7 @@ interface Student {
   roll: number | null;
   mark: Mark | null;
   version: number;
+  guardianPhone?: string | null;
 }
 interface Register {
   ok: true;
@@ -54,6 +56,14 @@ interface Monthly {
   }[];
 }
 const labels: Record<Mark, string> = { present: 'উপস্থিত', absent: 'অনুপস্থিত', excused: 'ছুটি' };
+const shortPills: Record<Mark, string> = { present: 'উ', absent: 'অ', excused: 'ছু' };
+function normalizeBdWhatsappPhone(raw?: string | null): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) return digits;
+  if (digits.startsWith('01') && digits.length === 11) return '88' + digits;
+  return digits;
+}
 const commands = {
   save: 'attendance.daily.save',
   submit: 'attendance.daily.submit',
@@ -136,6 +146,7 @@ export function BasicDailyAttendance(): ReactElement {
   const [correctMark, setCorrectMark] = useState<Mark>('present');
   const [reason, setReason] = useState('');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'absent' | 'unmarked'>('all');
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const busy = useRef(false);
   const retry = useRef<{ action: Action; body: string; key: string } | undefined>(undefined);
   useEffect(() => {
@@ -262,7 +273,19 @@ export function BasicDailyAttendance(): ReactElement {
       setMessage('আগের অনুরোধ পুনরায় যাচাই করুন।');
       return;
     }
-    if (dirty && !window.confirm('সংরক্ষণ না করা পরিবর্তন বাদ দেবেন?')) return;
+    if (dirty) {
+      void confirm({
+        title: 'অসংরক্ষিত পরিবর্তন',
+        message: 'সংরক্ষণ না করা পরিবর্তন বাদ দেবেন?',
+        tone: 'danger',
+      }).then((ok) => {
+        if (ok) {
+          setMessage('');
+          change();
+        }
+      });
+      return;
+    }
     setMessage('');
     change();
   }
@@ -415,7 +438,7 @@ export function BasicDailyAttendance(): ReactElement {
                 setDirty(true);
               }}
             >
-              সবাই উপস্থিত চিহ্নিত করুন
+              সবাই উপস্থিত ধরে শুরু করুন
             </button>
           ) : null}
           <div className="operator-register__table daily-attendance-roster">
@@ -435,52 +458,79 @@ export function BasicDailyAttendance(): ReactElement {
                     if (rosterFilter === 'unmarked') return m === undefined;
                     return true;
                   })
-                  .map((s) => (
-                  <tr key={s.studentId}>
-                    <td data-field="রোল">{s.roll ?? '—'}</td>
-                    <td data-field="শিক্ষার্থী">{s.name}</td>
-                    <td data-field="হাজিরা">
-                      {editable ? (
-                        <div
-                          className="management-attendance-options"
-                          role="group"
-                          aria-label={s.name + ' হাজিরা'}
-                        >
-                          {Object.entries(labels).map(([value, label]) => (
-                            <button
-                              key={value}
-                              data-mark={value}
-                              type="button"
-                              disabled={pending}
-                              aria-pressed={marks[s.studentId] === value}
-                              onClick={() => {
-                                setMarks((m) => ({ ...m, [s.studentId]: value as Mark }));
-                                setDirty(true);
+                  .map((s) => {
+                    const activeMark = editable ? marks[s.studentId] : s.mark ?? undefined;
+                    const waPhone = normalizeBdWhatsappPhone(s.guardianPhone);
+                    const waText = `${brand?.school || 'স্কুল'} · অনুপস্থিতি বার্তা\nসম্মানিত অভিভাবক, আজ (${register.date}) আপনার সন্তান ${s.name}${s.roll !== null ? ` (রোল ${s.roll.toLocaleString('bn-BD')})` : ''} অনুপস্থিত ছিল।`;
+                    const waHref = `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`;
+                    return (
+                      <tr key={s.studentId}>
+                        <td data-field="রোল">{s.roll ?? '—'}</td>
+                        <td data-field="শিক্ষার্থী">
+                          {s.name}
+                          {activeMark === 'absent' ? (
+                            <a
+                              href={waHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="daily-attendance-wa-link"
+                              style={{
+                                marginLeft: 8,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                color: '#047857',
+                                textDecoration: 'none',
                               }}
+                              title="WhatsApp-এ অভিভাবককে জানান"
                             >
-                              {label}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            disabled={pending}
-                            aria-pressed={!marks[s.studentId]}
-                            onClick={() => {
-                              setMarks((m) => ({ ...m, [s.studentId]: undefined }));
-                              setDirty(true);
-                            }}
-                          >
-                            চিহ্নিত হয়নি
-                          </button>
-                        </div>
-                      ) : s.mark ? (
-                        labels[s.mark]
-                      ) : (
-                        'চিহ্নিত হয়নি'
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                              WhatsApp ↗
+                            </a>
+                          ) : null}
+                        </td>
+                        <td data-field="হাজিরা">
+                          {editable ? (
+                            <div
+                              className="management-attendance-options"
+                              role="group"
+                              aria-label={s.name + ' হাজিরা'}
+                            >
+                              {(Object.entries(labels) as [Mark, string][]).map(([value, label]) => (
+                                <button
+                                  key={value}
+                                  data-mark={value}
+                                  type="button"
+                                  disabled={pending}
+                                  aria-label={label}
+                                  aria-pressed={marks[s.studentId] === value}
+                                  onClick={() => {
+                                    setMarks((m) => ({ ...m, [s.studentId]: value }));
+                                    setDirty(true);
+                                  }}
+                                >
+                                  <strong aria-hidden="true">{shortPills[value]}</strong> · {label}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                disabled={pending}
+                                aria-pressed={!marks[s.studentId]}
+                                onClick={() => {
+                                  setMarks((m) => ({ ...m, [s.studentId]: undefined }));
+                                  setDirty(true);
+                                }}
+                              >
+                                চিহ্নিত হয়নি
+                              </button>
+                            </div>
+                          ) : s.mark ? (
+                            labels[s.mark]
+                          ) : (
+                            'চিহ্নিত হয়নি'
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -659,6 +709,7 @@ export function BasicDailyAttendance(): ReactElement {
           <p>সারাংশ পাওয়া যায়নি অথবা নির্বাচিত মাসে অনুমোদিত পরিসর নেই।</p>
         )}
       </section>
+      {confirmDialog}
     </section>
   );
 }

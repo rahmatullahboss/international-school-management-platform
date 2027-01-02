@@ -16,6 +16,14 @@ import {
   type OutboxEntry,
 } from './offline-local-db';
 import { triggerLocalOutboxSync } from './offline-fetch-bridge';
+import { readBasicJson } from './basic-json';
+import { money } from './management-money';
+import { endpoint as financeSummaryEndpoint, type Totals } from './finance-summary-shared';
+import {
+  getTerminology,
+  useInstitutionMode,
+  useUiLocale,
+} from './school-terminology';
 import './management-shell.css';
 
 export interface ManagementLink {
@@ -84,6 +92,9 @@ export function ManagementShell({
   const [syncing, setSyncing] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [uiLocale, setUiLocale] = useUiLocale();
+  const institutionMode = useInstitutionMode();
+  const terms = getTerminology(institutionMode, uiLocale);
   const cmdInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -180,14 +191,16 @@ export function ManagementShell({
   const logo = brandLogo(brand);
   const current = links.find((link) => link.href === path);
   const shortcuts = managementMobileShortcuts(home, links);
+  const pendingOutboxCount = outbox.filter((item) => item.status !== 'conflict').length;
+  const conflictOutboxCount = outbox.filter((item) => item.status === 'conflict').length;
   return (
     <div
       className={'management-shell' + (collapsed ? ' is-collapsed' : '')}
-      lang="bn"
+      lang={uiLocale}
       data-palette={palette}
     >
       <a className="management-skip" href="#management-content">
-        মূল কাজে যান
+        {uiLocale === 'en' ? 'Skip to main workspace' : 'মূল কাজে যান'}
       </a>
       <header className="management-topbar">
         <button
@@ -201,7 +214,7 @@ export function ManagementShell({
             setOpen((v) => !v);
           }}
         >
-          মেনু
+          {uiLocale === 'en' ? 'Menu' : 'মেনু'}
         </button>
         <button
           className="management-desktop-menu"
@@ -210,7 +223,13 @@ export function ManagementShell({
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
         >
-          {collapsed ? 'মেনু দেখুন' : 'মেনু লুকান'}
+          {collapsed
+            ? uiLocale === 'en'
+              ? 'Show menu'
+              : 'মেনু দেখুন'
+            : uiLocale === 'en'
+              ? 'Hide menu'
+              : 'মেনু লুকান'}
         </button>
         <div className="management-identity">
           {logo ? (
@@ -223,7 +242,12 @@ export function ManagementShell({
             </span>
           )}
           <div>
-            <strong>{brand?.school || 'স্কুল ম্যানেজমেন্ট'}</strong>
+            <strong>
+              {brand?.school ||
+                (uiLocale === 'en'
+                  ? `${terms.institution} Management`
+                  : `${terms.institution} ম্যানেজমেন্ট`)}
+            </strong>
             <small>
               {brand?.campus ? brand.campus + ' · ' : ''}
               {role}
@@ -234,25 +258,50 @@ export function ManagementShell({
           <button
             className="management-cmd-trigger"
             type="button"
-            aria-label="দ্রুত কাজ খুঁজুন"
+            aria-label={uiLocale === 'en' ? 'Quick search' : 'দ্রুত কাজ খুঁজুন'}
             onClick={() => {
               setCmdOpen(true);
               setCmdQuery('');
             }}
           >
-            <span>দ্রুত খুঁজুন</span>
+            <span>{uiLocale === 'en' ? 'Quick find' : 'দ্রুত খুঁজুন'}</span>
             <kbd>Ctrl+K</kbd>
+          </button>
+          <button
+            className="management-lang-toggle"
+            type="button"
+            aria-label={uiLocale === 'en' ? 'Switch language to Bangla' : 'Switch language to English'}
+            onClick={() => setUiLocale(uiLocale === 'bn' ? 'en' : 'bn')}
+          >
+            {uiLocale === 'bn' ? 'বাং / EN' : 'EN / বাং'}
           </button>
           <span
             className="management-status-chip"
             data-online={networkState === 'offline' ? 'no' : 'yes'}
-            title={networkState === 'offline' ? 'অফলাইন লোকাল ডাটাবেস মোড' : 'অনলাইন সংযুক্ত'}
+            title={
+              networkState === 'offline'
+                ? 'অফলাইন লোকাল ডাটাবেস মোড'
+                : pendingOutboxCount > 0
+                  ? `${pendingOutboxCount}টি কাজ সিঙ্কের অপেক্ষায়`
+                  : 'অনলাইন সংযুক্ত'
+            }
           >
             <span className="management-status-dot" aria-hidden="true" />
-            <span>{networkState === 'offline' ? 'অফলাইন' : 'অনলাইন'}</span>
+            <span>
+              {networkState === 'offline'
+                ? uiLocale === 'en'
+                  ? 'Offline'
+                  : 'অফলাইন'
+                : uiLocale === 'en'
+                  ? 'Online'
+                  : 'অনলাইন'}
+              {pendingOutboxCount + conflictOutboxCount > 0
+                ? ` (${(pendingOutboxCount + conflictOutboxCount).toLocaleString(uiLocale === 'en' ? 'en-BD' : 'bn-BD')})`
+                : ''}
+            </span>
           </span>
           <button className="management-logout" type="button" onClick={signOut}>
-            লগ আউট
+            {uiLocale === 'en' ? 'Sign out' : 'লগ আউট'}
           </button>
         </div>
       </header>
@@ -567,6 +616,153 @@ export function managementReportLinks(links: readonly ManagementLink[]): Managem
   return keys.flatMap((key) => links.filter((link) => link.href.endsWith('/' + key)));
 }
 
+function ManagementExecutiveKpis({
+  links,
+  canReadCampus,
+  canReadFinance,
+  locale,
+}: {
+  links: readonly ManagementLink[];
+  canReadCampus: boolean;
+  canReadFinance: boolean;
+  locale: 'bn' | 'en';
+}) {
+  const [campus, setCampus] = useState<{
+    date?: string;
+    dueMinor?: string;
+    attendance?: { present: number; recorded: number };
+  }>();
+  const [finance, setFinance] = useState<{ reportDate?: string; totals?: Totals }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    if (canReadCampus) {
+      void fetch('/auth/v1/school/management-read', {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+        .then(async (r) => {
+          if (!r.ok) return;
+          const v = await readBasicJson<{
+            ok?: boolean;
+            date?: string;
+            dueMinor?: string;
+            attendance?: { present: number; recorded: number };
+          }>(r);
+          if (!controller.signal.aborted && v.ok) {
+            const next: {
+              date?: string;
+              dueMinor?: string;
+              attendance?: { present: number; recorded: number };
+            } = {};
+            if (typeof v.date === 'string') next.date = v.date;
+            if (typeof v.dueMinor === 'string') next.dueMinor = v.dueMinor;
+            if (v.attendance) next.attendance = v.attendance;
+            setCampus(next);
+          }
+        })
+        .catch(() => {});
+    }
+    if (canReadFinance) {
+      void fetch(financeSummaryEndpoint, {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+        .then(async (r) => {
+          if (!r.ok) return;
+          const v = await readBasicJson<{ ok?: boolean; reportDate?: string; totals?: Totals }>(r);
+          if (!controller.signal.aborted && v.ok && v.totals) {
+            const next: { reportDate?: string; totals?: Totals } = { totals: v.totals };
+            if (typeof v.reportDate === 'string') next.reportDate = v.reportDate;
+            setFinance(next);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [canReadCampus, canReadFinance]);
+
+  const findHref = (suffix: string) => links.find((v) => v.href.endsWith('/' + suffix))?.href;
+  const att = campus?.attendance;
+  const attPct =
+    att && att.recorded > 0 ? Math.round((att.present / att.recorded) * 100) + '%' : '—';
+  const attSub =
+    att && att.recorded > 0
+      ? locale === 'en'
+        ? `${att.present}/${att.recorded} present`
+        : `${att.present.toLocaleString('bn-BD')}/${att.recorded.toLocaleString('bn-BD')} উপস্থিত`
+      : locale === 'en'
+        ? 'No finalized record today'
+        : 'আজকের চূড়ান্ত রেকর্ড নেই';
+  const collectionValue = finance?.totals ? money(finance.totals.feeCollectionsMinor) : '—';
+  const expenseValue = finance?.totals ? money(finance.totals.cashExpensesMinor) : '—';
+  const netCashSub = finance?.totals
+    ? (locale === 'en' ? 'Net cash: ' : 'নিট নগদ: ') +
+      money(String(BigInt(finance.totals.cashInMinor) - BigInt(finance.totals.cashOutMinor)))
+    : locale === 'en'
+      ? 'Today cashbook'
+      : 'আজকের ক্যাশবুক';
+  const dueValue = campus?.dueMinor !== undefined ? money(campus.dueMinor) : '—';
+  const stamp = finance?.reportDate ?? campus?.date ?? '';
+
+  const cards = [
+    {
+      label: locale === 'en' ? "Today's Attendance" : 'আজকের হাজিরা',
+      value: attPct,
+      sub: attSub,
+      href: findHref('attendance'),
+      tone: 'positive' as const,
+    },
+    {
+      label: locale === 'en' ? "Today's Collection" : 'আজকের ফি ও অনুদান আদায়',
+      value: collectionValue,
+      sub: stamp || (locale === 'en' ? 'BDT counter' : 'আজকের কাউন্টার'),
+      href: findHref('cashier') ?? findHref('fees'),
+      tone: 'positive' as const,
+    },
+    {
+      label: locale === 'en' ? "Today's Expenses" : 'আজকের ব্যয় ও নিট নগদ',
+      value: expenseValue,
+      sub: netCashSub,
+      href: findHref('expenses'),
+      tone: 'attention' as const,
+    },
+    {
+      label: locale === 'en' ? 'Total Outstanding Dues' : 'মোট বকেয়া',
+      value: dueValue,
+      sub: stamp || (locale === 'en' ? 'Active dues' : 'সক্রিয় বকেয়া'),
+      href: findHref('cashier') ?? findHref('fees'),
+      tone: 'negative' as const,
+    },
+  ];
+  return (
+    <div
+      className="management-kpi-strip"
+      aria-label={locale === 'en' ? 'Executive KPIs' : 'দৈনিক মূল সূচক'}
+    >
+      {cards.map((card) => {
+        const inner = (
+          <>
+            <span className="management-kpi-label">{card.label}</span>
+            <strong className="management-kpi-value">{card.value}</strong>
+            <small className="management-kpi-sub">{card.sub}</small>
+          </>
+        );
+        return card.href ? (
+          <a key={card.label} href={card.href} className="management-kpi-card" data-tone={card.tone}>
+            {inner}
+          </a>
+        ) : (
+          <div key={card.label} className="management-kpi-card" data-tone={card.tone}>
+            {inner}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ManagementHome({
   links,
   home,
@@ -578,14 +774,37 @@ export function ManagementHome({
   capabilities?: readonly string[];
   assurance?: 'aal1' | 'aal2';
 }) {
+  const [uiLocale] = useUiLocale();
+  const institutionMode = useInstitutionMode();
+  const terms = getTerminology(institutionMode, uiLocale);
   const allowed = links.filter((link) => link.href !== home);
   const finance = allowed.find((link) => link.href === home + '/expenses');
-  const priority = managementMobileShortcuts(home, allowed);
+  const quickActionDefs = [
+    {
+      key: 'attendance',
+      label: uiLocale === 'en' ? 'Take Attendance' : 'হাজিরা নিন',
+    },
+    {
+      key: 'cashier',
+      label: uiLocale === 'en' ? 'Collect Fee' : 'ফি আদায়',
+    },
+    {
+      key: 'students',
+      label: uiLocale === 'en' ? `New ${terms.studentLabel}` : `নতুন ${terms.studentLabel}`,
+    },
+  ];
+  const quickActions = quickActionDefs
+    .map((item) => {
+      const match = allowed.find((link) => link.href === home + '/' + item.key);
+      return match ? { href: match.href, label: item.label } : undefined;
+    })
+    .filter((v): v is { href: string; label: string } => Boolean(v));
+  const priority = quickActions.length > 0 ? quickActions : managementMobileShortcuts(home, allowed);
   const nonPriority = allowed.filter((link) => !priority.some((item) => item.href === link.href));
   const reports = managementReportLinks(allowed);
   const remaining = nonPriority.filter((link) => !reports.some((item) => item.href === link.href));
   const showCampus = canReadCampusSummary(capabilities, assurance);
-  const todayLabel = new Intl.DateTimeFormat('bn-BD', {
+  const todayLabel = new Intl.DateTimeFormat(uiLocale === 'en' ? 'en-BD' : 'bn-BD', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -595,16 +814,29 @@ export function ManagementHome({
       <div className="management-home-hero">
         <div className="management-home-hero-copy">
           <span className="management-home-date">{todayLabel}</span>
-          <h1>স্কুল কার্যক্রম</h1>
+          <h1>
+            {uiLocale === 'en'
+              ? `${terms.institution} Operations`
+              : `${terms.institution} কার্যক্রম`}
+          </h1>
           <p>
             {home === '/finance'
-              ? 'ফি আদায়, রসিদ ও দৈনিক হিসাবের অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
+              ? uiLocale === 'en'
+                ? 'Open authorized fee collection, receipts, and daily accounts.'
+                : 'ফি আদায়, রসিদ ও দৈনিক হিসাবের অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
               : home === '/admissions'
-                ? 'ভর্তি ও শিক্ষার্থী ব্যবস্থাপনার অনুমোদিত কাজগুলো এখান থেকে খুলুন।'
-                : 'আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।'}
+                ? uiLocale === 'en'
+                  ? `Open authorized admission and ${terms.studentLabel.toLowerCase()} workflows.`
+                  : `ভর্তি ও ${terms.studentLabel} ব্যবস্থাপনার অনুমোদিত কাজগুলো এখান থেকে খুলুন।`
+                : uiLocale === 'en'
+                  ? 'Open your authorized daily operations from here.'
+                  : 'আপনার অনুমোদিত দৈনন্দিন কাজগুলো এখান থেকে খুলুন।'}
           </p>
         </div>
-        <div className="management-priority-actions" aria-label="দ্রুত কাজ">
+        <div
+          className="management-priority-actions"
+          aria-label={uiLocale === 'en' ? 'Quick actions' : 'দ্রুত কাজ'}
+        >
           {priority.map((link) => (
             <a key={link.href} href={link.href}>
               {link.label}
@@ -613,6 +845,14 @@ export function ManagementHome({
           ))}
         </div>
       </div>
+      {showCampus || finance ? (
+        <ManagementExecutiveKpis
+          links={allowed}
+          canReadCampus={showCampus}
+          canReadFinance={Boolean(finance)}
+          locale={uiLocale}
+        />
+      ) : null}
       {showCampus || finance ? (
         <div
           className={
@@ -689,15 +929,17 @@ export function ManagementHome({
 export function managementGroup(path: string): string {
   const key = path.split('/').pop();
   if (
-    ['students', 'student-lifecycle', 'enquiries', 'applications', 'interviews'].includes(key || '')
+    ['students', 'student-lifecycle', 'boarding', 'enquiries', 'applications', 'interviews'].includes(
+      key || '',
+    )
   )
     return 'শিক্ষার্থী';
   if (['fees', 'refunds', 'invoices', 'cashier'].includes(key || '')) return 'ফি ব্যবস্থাপনা';
   if (['attendance', 'staff-attendance'].includes(key || '')) return 'হাজিরা';
-  if (key === 'timetable') return 'একাডেমিক';
+  if (key === 'timetable' || key === 'hifz') return 'একাডেমিক';
   if (['exams', 'marks'].includes(key || '')) return 'পরীক্ষা ও ফলাফল';
   if (key === 'staff' || key === 'invitations') return 'শিক্ষক ও কর্মচারী';
-  if (key === 'expenses' || key === 'reconciliation') return 'হিসাব';
+  if (key === 'expenses' || key === 'donations' || key === 'reconciliation') return 'হিসাব';
   if (['settings', 'finance-setup'].includes(key || '')) return 'সেটিংস';
   return 'অন্যান্য';
 }

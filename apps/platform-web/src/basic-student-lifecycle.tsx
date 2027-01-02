@@ -1,6 +1,8 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { brandLogo, usePrintBrand } from './basic-school-branding';
+import { useConfirmDialog } from './confirm-dialog';
 import {
   bulkPromotionIdempotencyKey,
   bulkPromotionTargets,
@@ -53,6 +55,10 @@ export function BasicStudentLifecycle(): ReactElement {
   const [bulkRolls, setBulkRolls] = useState<Record<string, string>>({});
   const [bulkReason, setBulkReason] = useState('');
   const [bulkStatus, setBulkStatus] = useState('');
+  const [certStudent, setCertStudent] = useState<Student | null>(null);
+  const [certKind, setCertKind] = useState<'tc' | 'studentship'>('studentship');
+  const { brand } = usePrintBrand();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const retry = useRef<{ body: string; key: string } | undefined>(undefined);
   const editOpener = useRef<HTMLButtonElement | null>(null);
   const editForm = useRef<HTMLFormElement | null>(null);
@@ -166,12 +172,11 @@ export function BasicStudentLifecycle(): ReactElement {
       setBulkStatus(plan.error);
       return;
     }
-    if (
-      !window.confirm(
-        `${plan.entries.length} জন শিক্ষার্থীকে নতুন শ্রেণিতে প্রমোশন দেবেন? পুরোনো রেকর্ড ও বকেয়া অক্ষুণ্ণ থাকবে।`,
-      )
-    )
-      return;
+    const confirmed = await confirm({
+      title: 'একসাথে শ্রেণি প্রমোশন',
+      message: `${plan.entries.length} জন শিক্ষার্থীকে নতুন শ্রেণিতে প্রমোশন দেবেন? পুরোনো রেকর্ড ও বকেয়া অক্ষুণ্ণ থাকবে।`,
+    });
+    if (!confirmed) return;
     running.current = true;
     setBusy(true);
     setBulkStatus('');
@@ -237,16 +242,16 @@ export function BasicStudentLifecycle(): ReactElement {
       setRevision((x) => x + 1);
     }
   }
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!current || disabled) return;
     const v = Object.fromEntries(new FormData(e.currentTarget));
-    if (
-      !window.confirm(
-        'আজ থেকে পরিবর্তন কার্যকর হবে। পুরোনো রেকর্ড ও বকেয়া অক্ষুণ্ণ থাকবে। নিশ্চিত করবেন?',
-      )
-    )
-      return;
+    const confirmed = await confirm({
+      title: mode === 'withdraw' ? 'স্কুল ত্যাগ নিশ্চিতকরণ' : 'শ্রেণি পরিবর্তন নিশ্চিতকরণ',
+      message: 'আজ থেকে পরিবর্তন কার্যকর হবে। পুরোনো রেকর্ড ও বকেয়া অক্ষুণ্ণ থাকবে। নিশ্চিত করবেন?',
+      tone: mode === 'withdraw' ? 'danger' : 'primary',
+    });
+    if (!confirmed) return;
     void send(
       JSON.stringify({
         action: mode,
@@ -479,6 +484,15 @@ export function BasicStudentLifecycle(): ReactElement {
                       }}
                     >
                       পরিবর্তন
+                    </button>{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCertStudent(s);
+                        setCertKind(s.status === 'withdrawn' || s.leftOn ? 'tc' : 'studentship');
+                      }}
+                    >
+                      {s.status === 'withdrawn' || s.leftOn ? 'ছাড়পত্র (TC)' : 'প্রত্যয়নপত্র'}
                     </button>
                   </td>
                 </tr>
@@ -493,7 +507,7 @@ export function BasicStudentLifecycle(): ReactElement {
           tabIndex={-1}
           aria-label="শিক্ষার্থী অবস্থার পরিবর্তন"
           key={current.id + ':' + current.version + ':' + mode}
-          onSubmit={submit}
+          onSubmit={(e) => void submit(e)}
         >
           <fieldset disabled={disabled}>
             <legend>
@@ -548,6 +562,81 @@ export function BasicStudentLifecycle(): ReactElement {
           </fieldset>
         </form>
       ) : null}
+      {certStudent ? (
+        <article
+          className="basic-print-certificate"
+          aria-label={certKind === 'tc' ? 'ছাড়পত্র (Transfer Certificate)' : 'অধ্যয়নরত প্রত্যয়নপত্র'}
+          style={{
+            marginTop: '1.25rem',
+            padding: '1.5rem',
+            border: '2px double #0f172a',
+            borderRadius: '10px',
+            background: '#ffffff',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setCertKind('studentship')}
+                aria-pressed={certKind === 'studentship'}
+              >
+                প্রত্যয়নপত্র (Studentship)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCertKind('tc')}
+                aria-pressed={certKind === 'tc'}
+              >
+                ছাড়পত্র (TC)
+              </button>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button type="button" onClick={() => window.print()}>
+                প্রিন্ট করুন
+              </button>
+              <button type="button" onClick={() => setCertStudent(null)}>
+                বন্ধ করুন
+              </button>
+            </div>
+          </div>
+          <header style={{ textAlign: 'center', borderBottom: '1px solid #cbd5e1', paddingBottom: '0.75rem', marginBottom: '1rem' }}>
+            {brandLogo(brand) ? (
+              <img
+                src={brandLogo(brand)}
+                alt={brand?.school || 'প্রতিষ্ঠানের লোগো'}
+                style={{ maxHeight: '56px', marginBottom: '0.35rem' }}
+              />
+            ) : null}
+            <h3 style={{ margin: 0 }}>{brand?.school || 'শিক্ষা প্রতিষ্ঠান'}</h3>
+            {brand?.motto ? <p style={{ margin: '0.2rem 0 0', fontSize: '0.9rem' }}>{brand.motto}</p> : null}
+            <p style={{ margin: '0.2rem 0 0', fontSize: '0.85rem', color: '#475569' }}>
+              {[brand?.address, brand?.phone, brand?.schoolCode ? `কোড/EIIN: ${brand.schoolCode}` : '']
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <h4 style={{ margin: '0.75rem 0 0', textDecoration: 'underline' }}>
+              {certKind === 'tc'
+                ? 'ছাড়পত্র / TRANSFER CERTIFICATE (TC)'
+                : 'অধ্যয়নরত প্রত্যয়নপত্র / STUDENTSHIP CERTIFICATE'}
+            </h4>
+          </header>
+          <p style={{ lineHeight: 1.8 }}>
+            {certKind === 'tc'
+              ? `এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, ${certStudent.name} (আইডি: ${certStudent.number}, শ্রেণি/শাখা: ${certStudent.section}, রোল: ${certStudent.roll}) অত্র প্রতিষ্ঠানে ${certStudent.joinedOn} তারিখ থেকে অধ্যয়নরত ছিল। ${certStudent.leftOn ? `${certStudent.leftOn} তারিখে` : 'আজ'} তার প্রতিষ্ঠান ত্যাগ নথিভুক্ত হয়েছে। আমাদের জানামতে তার স্বভাব-চরিত্র উত্তম। বকেয়া পাওনা: ৳${(Number(certStudent.dueMinor) / 100).toFixed(2)}।`
+              : `এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, ${certStudent.name} (আইডি: ${certStudent.number}, শ্রেণি/শাখা: ${certStudent.section}, রোল: ${certStudent.roll}) অত্র প্রতিষ্ঠানের একজন নিয়মিত শিক্ষার্থী (${certStudent.joinedOn} থেকে অধ্যয়নরত)। আমাদের জানামতে তার স্বভাব-চরিত্র উত্তম এবং সে প্রতিষ্ঠানের নিয়ম-কানুন মেনে চলে।`}
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2.5rem', paddingTop: '0.75rem' }}>
+            <div>
+              <p style={{ margin: 0, fontSize: '0.85rem' }}>ইস্যুর তারিখ: {data?.date || new Date().toISOString().slice(0, 10)}</p>
+            </div>
+            <div style={{ textAlign: 'center', minWidth: '180px', borderTop: '1px solid #0f172a', paddingTop: '0.35rem' }}>
+              <p style={{ margin: 0, fontWeight: 600 }}>প্রতিষ্ঠান প্রধান</p>
+              <p style={{ margin: 0, fontSize: '0.82rem' }}>প্রধান শিক্ষক / মুহতামিম</p>
+            </div>
+          </div>
+        </article>
+      ) : null}
       <p role="status">{message}</p>
       {retry.current && !busy ? (
         <button
@@ -559,6 +648,7 @@ export function BasicStudentLifecycle(): ReactElement {
           আগের অনুরোধ যাচাই
         </button>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }

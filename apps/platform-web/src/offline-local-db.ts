@@ -15,7 +15,7 @@ export interface WorkspaceMetaRecord {
   readonly workspace: ProductionWorkspace;
   readonly scopeKey: string;
   readonly savedAt: number;
-  readonly lastSyncedAt?: number;
+  readonly lastSyncedAt?: number | undefined;
 }
 
 export interface SnapshotRecord {
@@ -38,8 +38,8 @@ export interface OutboxEntry {
   readonly createdAt: number;
   readonly status: OutboxStatus;
   readonly attempts: number;
-  readonly lastError?: string;
-  readonly httpStatus?: number;
+  readonly lastError?: string | undefined;
+  readonly httpStatus?: number | undefined;
 }
 
 export interface LocalDbStats {

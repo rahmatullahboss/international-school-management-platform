@@ -1,6 +1,7 @@
 import { ManagementReadStatus } from './management-read-status';
 import { readBasicJson } from './basic-json';
 import { BasicStaffAccess } from './basic-staff-access';
+import { useConfirmDialog } from './confirm-dialog';
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from 'react';
 const endpoint = '/auth/v1/school/staff';
 type State = {
@@ -31,6 +32,7 @@ export function BasicStaff({
   const [staffStatus, setStaffStatus] = useState('');
   const [data, setData] = useState<State>();
   const [selected, setSelected] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const editFormRef = useRef<HTMLFormElement>(null);
   const editOpenerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -118,36 +120,49 @@ export function BasicStaff({
       return;
     const reason = new FormData(event.currentTarget).get('reason');
     if (typeof reason !== 'string' || reason.trim().length < 3) return;
-    if (!window.confirm('স্থগিত কর্মচারীর লগইন পুনরায় চালু করবেন? আগের সেশন ফিরবে না।')) return;
-    void save(
-      JSON.stringify({
-        action: 'reactivate-login',
-        staffId: current.id,
-        version: current.version,
-        reason: reason.trim(),
-      }),
-    );
+    const body = JSON.stringify({
+      action: 'reactivate-login',
+      staffId: current.id,
+      version: current.version,
+      reason: reason.trim(),
+    });
+    void confirm({
+      title: 'লগইন পুনরায় চালু করবেন?',
+      message: 'স্থগিত কর্মচারীর লগইন পুনরায় চালু করবেন? আগের সেশন ফিরবে না।',
+    }).then((ok) => {
+      if (ok) void save(body);
+    });
   }
   function submit(e: FormEvent<HTMLFormElement>, action: string) {
     e.preventDefault();
     if (loading || pending.current || (action !== 'create' && assurance !== 'aal2')) return;
     const values = Object.fromEntries(new FormData(e.currentTarget));
-    if (
-      action === 'link' &&
-      !window.confirm('অনুমোদিত অ্যাকাউন্টটি এই কর্মচারীর সঙ্গে যুক্ত করবেন?')
-    )
+    if (action === 'link') {
+      const body = JSON.stringify({ action, ...values });
+      void confirm({
+        title: 'অ্যাকাউন্ট যুক্ত করবেন?',
+        message: 'অনুমোদিত অ্যাকাউন্টটি এই কর্মচারীর সঙ্গে যুক্ত করবেন?',
+      }).then((ok) => {
+        if (ok) void save(body);
+      });
       return;
+    }
     if (action === 'update') {
-      if (
-        !current ||
-        !window.confirm(
+      if (!current) return;
+      const body = JSON.stringify({
+        action,
+        staffId: current.id,
+        version: current.version,
+        ...values,
+      });
+      void confirm({
+        title: 'কর্মচারীর তথ্য পরিবর্তন',
+        message:
           'কর্মচারীর তথ্য পরিবর্তন করবেন? স্থগিত বা চাকরি শেষ করলে সংশ্লিষ্ট স্কুলের লগইন বন্ধ হবে।',
-        )
-      )
-        return;
-      void save(
-        JSON.stringify({ action, staffId: current.id, version: current.version, ...values }),
-      );
+        tone: 'danger',
+      }).then((ok) => {
+        if (ok) void save(body);
+      });
       return;
     }
     void save(JSON.stringify({ action, ...values }));
@@ -462,6 +477,7 @@ export function BasicStaff({
           আগের অনুরোধ যাচাই
         </button>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }

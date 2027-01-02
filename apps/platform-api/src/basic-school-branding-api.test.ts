@@ -32,6 +32,14 @@ describe('School branding', () => {
   it('accepts exact safe branding fields, denies spoofed scope and unsafe images', () => {
     expect(parseSchoolBrandingMutation(payload)).toBeDefined();
     expect(parseSchoolBrandingMutation({ ...payload, logo: null })).toBeDefined();
+    expect(
+      parseSchoolBrandingMutation({
+        ...payload,
+        institutionMode: 'qawmi_madrasa',
+        uiLocale: 'en',
+        approvalMode: 'solo',
+      }),
+    ).toBeDefined();
     for (const input of [
       { ...payload, campusId: 'x' },
       { ...payload, palette: 'url(https://bad.test)' },
@@ -39,6 +47,9 @@ describe('School branding', () => {
       { ...payload, email: 'not-email' },
       { ...payload, revision: -1 },
       { ...payload, address: 'a\nb' },
+      { ...payload, institutionMode: 'unknown_type' },
+      { ...payload, uiLocale: 'fr' },
+      { ...payload, approvalMode: 'bypass' },
     ])
       expect(parseSchoolBrandingMutation(input)).toBeUndefined();
   });

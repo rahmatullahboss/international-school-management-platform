@@ -186,8 +186,9 @@ describe('production gate rendering', () => {
 
     expect(rootMocks.createRoot).toHaveBeenCalledOnce();
     const html = renderedHtml();
-    expect(html).toContain('Sign in to continue');
-    expect(html).toContain('Checking sign-in availability');
+    expect(html).toContain('এগিয়ে যেতে লগইন করুন');
+    expect(html).toContain('লগইন সংযোগ যাচাই হচ্ছে');
+    expect(html).toContain('বাং / EN');
     expect(html).not.toContain('href="/auth/v1/login');
   });
 
@@ -196,10 +197,10 @@ describe('production gate rendering', () => {
     mountProductionGate('unavailable');
 
     const html = renderedHtml();
-    expect(html).toContain('Production sign-in is not configured yet');
-    expect(html).toContain('School sign-in is temporarily unavailable');
+    expect(html).toContain('লগইন সেবা এখনো চালু হয়নি');
+    expect(html).toContain('লগইন সাময়িকভাবে বন্ধ রয়েছে');
     expect(html).not.toContain('Sign in with school account');
-    expect(html).not.toContain('Open my authorized workspace');
+    expect(html).not.toContain('আমার অনুমোদিত ওয়ার্কস্পেস খুলুন');
   });
 
   it('renders denied access with a route back to the authorized workspace', () => {
@@ -207,10 +208,10 @@ describe('production gate rendering', () => {
     mountProductionGate('denied', workspace);
 
     const html = renderedHtml();
-    expect(html).toContain('This account cannot open that workspace');
-    expect(html).toContain('database role assignment');
+    expect(html).toContain('এই অ্যাকাউন্ট দিয়ে উক্ত ওয়ার্কস্পেস খোলা যাবে না');
+    expect(html).toContain('নির্ধারিত ভূমিকা অনুযায়ী নিয়ন্ত্রিত');
     expect(html).toContain('href="/admin"');
-    expect(html).toContain('Open my authorized workspace');
+    expect(html).toContain('আমার অনুমোদিত ওয়ার্কস্পেস খুলুন');
   });
 
   it('does not invent an authorized-workspace link when denied context has none', () => {

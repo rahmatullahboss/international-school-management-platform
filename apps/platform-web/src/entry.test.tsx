@@ -163,7 +163,7 @@ describe('production entry bootstrap', () => {
     await importEntry();
     await vi.waitFor(() => expect(rootMocks.render).toHaveBeenCalledOnce());
     const html = renderedHtml();
-    expect(html).toContain('এক প্ল্যাটফর্মে পুরো স্কুল পরিচালনা।');
+    expect(html).toContain('স্কুল, আলিয়া ও কওমি-হিফজ মাদ্রাসা—সব এক প্ল্যাটফর্মে।');
     expect(html).toContain('href="/login"');
     expect(gatewayMocks.resolveProductionWorkspace).not.toHaveBeenCalled();
     expect(gatewayMocks.mountProductionGate).not.toHaveBeenCalled();

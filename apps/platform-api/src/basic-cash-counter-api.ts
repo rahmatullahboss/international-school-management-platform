@@ -668,20 +668,30 @@ export function parseSchoolBrandingMutation(
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const { action, ...p } = value as Record<string, unknown>;
   const limits = { address: 240, phone: 40, email: 120, schoolCode: 40, motto: 100 };
+  const requiredKeys = [
+    'revision',
+    'address',
+    'phone',
+    'email',
+    'schoolCode',
+    'motto',
+    'palette',
+    'inkSaver',
+    'logo',
+  ];
+  const allowedKeys = new Set([...requiredKeys, 'institutionMode', 'uiLocale', 'approvalMode']);
+  const keys = Object.keys(p);
   if (
     action !== 'save' ||
-    Object.keys(p).length !== 9 ||
-    ![
-      'revision',
-      'address',
-      'phone',
-      'email',
-      'schoolCode',
-      'motto',
-      'palette',
-      'inkSaver',
-      'logo',
-    ].every((k) => Object.hasOwn(p, k))
+    !requiredKeys.every((k) => Object.hasOwn(p, k)) ||
+    !keys.every((k) => allowedKeys.has(k))
+  )
+    return undefined;
+  if (
+    (Object.hasOwn(p, 'institutionMode') &&
+      !['school', 'alia_madrasa', 'qawmi_madrasa'].includes(String(p.institutionMode))) ||
+    (Object.hasOwn(p, 'uiLocale') && !['bn', 'en'].includes(String(p.uiLocale))) ||
+    (Object.hasOwn(p, 'approvalMode') && !['dual', 'solo'].includes(String(p.approvalMode)))
   )
     return undefined;
   if (
