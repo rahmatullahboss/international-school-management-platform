@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react';
+import { isCapacitorNative, resolveAndroidApkDownloadUrl } from './native-runtime';
 import './marketing-landing.css';
 
 type Language = 'bn' | 'en';
@@ -262,6 +263,17 @@ export function MarketingLanding(): ReactElement {
                 {language === 'bn' ? 'নতুন স্কুল নিবন্ধন' : 'Create School Account'}
                 <span aria-hidden="true"> →</span>
               </a>
+              {!isCapacitorNative() ? (
+                <a
+                  className="sm-button sm-button-secondary"
+                  href={resolveAndroidApkDownloadUrl()}
+                  download="ozzyl-school-android.apk"
+                  rel="noopener noreferrer"
+                >
+                  {language === 'bn' ? 'অ্যান্ড্রয়েড অ্যাপ (APK)' : 'Download Android App (APK)'}
+                  <span aria-hidden="true"> ↓</span>
+                </a>
+              ) : null}
               <a className="sm-button sm-button-secondary" href="#preview">
                 {t.primary}
                 <span aria-hidden="true"> ↘</span>
@@ -455,16 +467,43 @@ export function MarketingLanding(): ReactElement {
         <section className="sm-final" aria-labelledby="sm-final-title">
           <h2 id="sm-final-title">{t.finalTitle}</h2>
           <p>{t.finalText}</p>
-          <a className="sm-button sm-button-primary" href="/signup">
-            {language === 'bn' ? 'নতুন স্কুল নিবন্ধন' : 'Create School Account'}
-            <span aria-hidden="true"> →</span>
-          </a>
+          <div className="sm-hero-actions">
+            <a className="sm-button sm-button-primary" href="/signup">
+              {language === 'bn' ? 'নতুন স্কুল নিবন্ধন' : 'Create School Account'}
+              <span aria-hidden="true"> →</span>
+            </a>
+            {!isCapacitorNative() ? (
+              <a
+                className="sm-button sm-button-secondary"
+                href={resolveAndroidApkDownloadUrl()}
+                download="ozzyl-school-android.apk"
+                rel="noopener noreferrer"
+              >
+                {language === 'bn' ? 'অ্যান্ড্রয়েড অ্যাপ ডাউনলোড (APK)' : 'Download Android APK'}
+                <span aria-hidden="true"> ↓</span>
+              </a>
+            ) : null}
+          </div>
         </section>
       </main>
       <footer className="sm-footer">
         <span>School Platform</span>
         <p>{t.foot}</p>
-        <a href="/login">{t.demo} ↗</a>
+        <div>
+          {!isCapacitorNative() ? (
+            <>
+              <a
+                href={resolveAndroidApkDownloadUrl()}
+                download="ozzyl-school-android.apk"
+                rel="noopener noreferrer"
+              >
+                {language === 'bn' ? 'অ্যান্ড্রয়েড অ্যাপ (APK) ↓' : 'Android App (APK) ↓'}
+              </a>
+              {' · '}
+            </>
+          ) : null}
+          <a href="/login">{t.demo} ↗</a>
+        </div>
       </footer>
     </div>
   );

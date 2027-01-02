@@ -1,5 +1,6 @@
 import { StrictMode, Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
+import { isCapacitorNative, nativeBearerTokenGet, resolveApiUrl } from './native-runtime';
 import { useUiLocale } from './school-terminology';
 
 import './pilot.css';
@@ -64,6 +65,7 @@ function isWorkspaceResponse(value: unknown): value is WorkspaceResponse {
 }
 
 export function isProductionWebHost(): boolean {
+  if (isCapacitorNative()) return true;
   const hostname = window.location.hostname;
   return hostname === PRODUCTION_WEB_HOST || hostname === LEGACY_PRODUCTION_WEB_HOST;
 }
@@ -74,10 +76,12 @@ export async function resolveProductionWorkspace(): Promise<
   | { readonly state: 'unavailable' }
 > {
   try {
-    const response = await fetch('/auth/v1/workspace', {
+    const bearer = await nativeBearerTokenGet();
+    const response = await fetch(resolveApiUrl('/auth/v1/workspace'), {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
+      ...(bearer ? { headers: { authorization: `Bearer ${bearer}` } } : {}),
     });
     if (response.status === 401) return { state: 'anonymous' };
     if (!response.ok) return { state: 'unavailable' };
@@ -92,7 +96,7 @@ export async function resolveProductionWorkspace(): Promise<
 type LoginReadiness = 'checking' | 'native' | 'unavailable';
 async function checkLoginReadiness(signal: AbortSignal): Promise<LoginReadiness> {
   try {
-    const native = await fetch('/auth/v1/native/readiness', {
+    const native = await fetch(resolveApiUrl('/auth/v1/native/readiness'), {
       cache: 'no-store',
       credentials: 'include',
       signal,

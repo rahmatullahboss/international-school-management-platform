@@ -1,10 +1,14 @@
 import type { ProductionWorkspace } from './production-gateway';
 
 const DB_NAME = 'ozzyl_school_local_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_WORKSPACE = 'workspace_meta';
 const STORE_SNAPSHOTS = 'snapshots';
 const STORE_OUTBOX = 'outbox';
+const STORE_GATE_ROSTER = 'gate_roster';
+const STORE_GATE_PHOTOS = 'gate_photos';
+const STORE_GATE_SCANS = 'gate_scans_outbox';
+const STORE_GATE_META = 'gate_meta';
 const WORKSPACE_RECORD_ID = 'current';
 const MAX_SNAPSHOTS_PER_SCOPE = 250;
 
@@ -66,6 +70,51 @@ let activeSync: Promise<SyncResult> | undefined;
 const memoryWorkspace = new Map<string, WorkspaceMetaRecord>();
 const memorySnapshots = new Map<string, SnapshotRecord>();
 const memoryOutbox = new Map<string, OutboxEntry>();
+const memoryGateRoster = new Map<string, GateRosterPerson>();
+const memoryGatePhotos = new Map<string, GatePhotoRecord>();
+const memoryGateScans = new Map<string, GateScanOutboxItem>();
+const memoryGateMeta = new Map<string, GateMetaRecord>();
+
+export interface GateRosterPerson {
+  readonly qrCodePayload: string;
+  readonly personId: string;
+  readonly personType: 'student' | 'staff';
+  readonly name: string;
+  readonly roll: number | null;
+  readonly sectionLabel: string | null;
+  readonly birthMonthDay: string | null;
+  readonly photoId: string | null;
+  readonly photoVersion: string | null;
+}
+
+export interface GatePhotoRecord {
+  readonly key: string;
+  readonly dataUrl: string;
+  readonly updatedAt: number;
+}
+
+export interface GateScanOutboxItem {
+  readonly sourceEventKey: string;
+  readonly personId: string;
+  readonly personType: 'student' | 'staff';
+  readonly occurredAt: string;
+  readonly direction: 'in' | 'out' | 'auto';
+  readonly name: string;
+  readonly sectionLabel: string | null;
+  readonly roll: number | null;
+  readonly synced: boolean;
+  readonly createdAt: number;
+}
+
+export interface GateMetaRecord {
+  readonly id: string;
+  readonly schoolName: string;
+  readonly campusName: string;
+  readonly kioskLabel: string;
+  readonly etag?: string | undefined;
+  readonly rosterSyncedAt?: number | undefined;
+  readonly lastScanSyncAt?: number | undefined;
+}
 
 function notify(): void {
   for (const listener of listeners) {
@@ -114,6 +163,20 @@ function openDb(): Promise<IDBDatabase | null> {
           store.createIndex('by_status', 'status', { unique: false });
           store.createIndex('by_createdAt', 'createdAt', { unique: false });
         }
+        if (!db.objectStoreNames.contains(STORE_GATE_ROSTER)) {
+          const store = db.createObjectStore(STORE_GATE_ROSTER, { keyPath: 'qrCodePayload' });
+          store.createIndex('by_personId', 'personId', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_GATE_PHOTOS)) {
+          db.createObjectStore(STORE_GATE_PHOTOS, { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains(STORE_GATE_SCANS)) {
+          const store = db.createObjectStore(STORE_GATE_SCANS, { keyPath: 'sourceEventKey' });
+          store.createIndex('by_createdAt', 'createdAt', { unique: false });
+        }
+        if (!db.objectStoreNames.contains(STORE_GATE_META)) {
+          db.createObjectStore(STORE_GATE_META, { keyPath: 'id' });
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => resolve(null);
@@ -125,9 +188,16 @@ function openDb(): Promise<IDBDatabase | null> {
   return dbPromise;
 }
 
-function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
+interface MinimalIdbRequest {
+  readonly result: unknown;
+  readonly error: DOMException | null;
+  onsuccess: ((ev: Event) => unknown) | null;
+  onerror: ((ev: Event) => unknown) | null;
+}
+
+function idbRequest<T>(req: MinimalIdbRequest): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => resolve(req.result as T);
     req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
   });
 }
@@ -399,7 +469,7 @@ async function markLastSynced(scopeKey?: string): Promise<void> {
 
 export async function getLocalDbStats(scopeKey?: string): Promise<LocalDbStats> {
   const [meta, outbox] = await Promise.all([readWorkspaceMeta(), listOutboxEntries(scopeKey)]);
-  let snapshotCount = 0;
+  let snapshotCount: number;
   const db = await openDb();
   if (!db) {
     snapshotCount = [...memorySnapshots.values()].filter((s) =>
@@ -470,7 +540,7 @@ export function syncOutbox(
         if (response.status >= 400 && response.status < 500) {
           let reason: string | undefined;
           try {
-            const parsed = (await response.json()) as { reason?: string };
+            const parsed = JSON.parse(await response.text()) as { reason?: string };
             reason = parsed?.reason;
           } catch {
             // Non-JSON error body.
@@ -523,10 +593,168 @@ export function syncOutbox(
   return activeSync;
 }
 
+export async function saveGateRoster(
+  people: readonly GateRosterPerson[],
+  meta: Omit<GateMetaRecord, 'id'>,
+): Promise<void> {
+  const metaRecord: GateMetaRecord = { id: 'current', ...meta };
+  const db = await openDb();
+  if (!db) {
+    memoryGateRoster.clear();
+    for (const p of people) memoryGateRoster.set(p.qrCodePayload, p);
+    memoryGateMeta.set('current', metaRecord);
+    notify();
+    return;
+  }
+  const tx = db.transaction([STORE_GATE_ROSTER, STORE_GATE_META], 'readwrite');
+  const rosterStore = tx.objectStore(STORE_GATE_ROSTER);
+  rosterStore.clear();
+  for (const p of people) rosterStore.put(p);
+  tx.objectStore(STORE_GATE_META).put(metaRecord);
+  await idbTransactionDone(tx).catch(() => undefined);
+  notify();
+}
+
+export async function loadGateRoster(): Promise<{
+  readonly people: GateRosterPerson[];
+  readonly meta: GateMetaRecord | null;
+}> {
+  const db = await openDb();
+  if (!db) {
+    return {
+      people: [...memoryGateRoster.values()],
+      meta: memoryGateMeta.get('current') ?? null,
+    };
+  }
+  try {
+    const tx = db.transaction([STORE_GATE_ROSTER, STORE_GATE_META], 'readonly');
+    const [people, meta] = await Promise.all([
+      idbRequest<GateRosterPerson[]>(tx.objectStore(STORE_GATE_ROSTER).getAll()),
+      idbRequest<GateMetaRecord | undefined>(tx.objectStore(STORE_GATE_META).get('current')),
+    ]);
+    return { people: people ?? [], meta: meta ?? null };
+  } catch {
+    return { people: [], meta: null };
+  }
+}
+
+export async function putGatePhoto(key: string, dataUrl: string): Promise<void> {
+  const record: GatePhotoRecord = { key, dataUrl, updatedAt: Date.now() };
+  const db = await openDb();
+  if (!db) {
+    memoryGatePhotos.set(key, record);
+    return;
+  }
+  try {
+    const tx = db.transaction(STORE_GATE_PHOTOS, 'readwrite');
+    tx.objectStore(STORE_GATE_PHOTOS).put(record);
+    await idbTransactionDone(tx);
+  } catch {
+    // Ignore quota failures.
+  }
+}
+
+export async function getGatePhoto(key: string): Promise<string | null> {
+  const db = await openDb();
+  if (!db) return memoryGatePhotos.get(key)?.dataUrl ?? null;
+  try {
+    const tx = db.transaction(STORE_GATE_PHOTOS, 'readonly');
+    const rec = await idbRequest<GatePhotoRecord | undefined>(
+      tx.objectStore(STORE_GATE_PHOTOS).get(key),
+    );
+    return rec?.dataUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function enqueueGateScan(item: GateScanOutboxItem): Promise<void> {
+  const db = await openDb();
+  if (!db) {
+    memoryGateScans.set(item.sourceEventKey, item);
+    notify();
+    return;
+  }
+  const tx = db.transaction(STORE_GATE_SCANS, 'readwrite');
+  tx.objectStore(STORE_GATE_SCANS).put(item);
+  await idbTransactionDone(tx).catch(() => undefined);
+  notify();
+}
+
+export async function listGateScans(): Promise<GateScanOutboxItem[]> {
+  const db = await openDb();
+  let items: GateScanOutboxItem[];
+  if (!db) {
+    items = [...memoryGateScans.values()];
+  } else {
+    try {
+      const tx = db.transaction(STORE_GATE_SCANS, 'readonly');
+      items = await idbRequest<GateScanOutboxItem[]>(tx.objectStore(STORE_GATE_SCANS).getAll());
+    } catch {
+      items = [];
+    }
+  }
+  return items.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function markGateScansSynced(keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const keySet = new Set(keys);
+  const db = await openDb();
+  if (!db) {
+    for (const key of keySet) {
+      const existing = memoryGateScans.get(key);
+      if (existing) memoryGateScans.set(key, { ...existing, synced: true });
+    }
+    notify();
+    return;
+  }
+  try {
+    const tx = db.transaction(STORE_GATE_SCANS, 'readwrite');
+    const store = tx.objectStore(STORE_GATE_SCANS);
+    for (const key of keySet) {
+      const existing = await idbRequest<GateScanOutboxItem | undefined>(store.get(key));
+      if (existing) store.put({ ...existing, synced: true });
+    }
+    await idbTransactionDone(tx);
+    notify();
+  } catch {
+    // Best-effort sync marker update.
+  }
+}
+
+export async function clearGateScannerData(): Promise<void> {
+  memoryGateRoster.clear();
+  memoryGatePhotos.clear();
+  memoryGateScans.clear();
+  memoryGateMeta.clear();
+  const db = await openDb();
+  if (db) {
+    try {
+      const tx = db.transaction(
+        [STORE_GATE_ROSTER, STORE_GATE_PHOTOS, STORE_GATE_SCANS, STORE_GATE_META],
+        'readwrite',
+      );
+      tx.objectStore(STORE_GATE_ROSTER).clear();
+      tx.objectStore(STORE_GATE_PHOTOS).clear();
+      tx.objectStore(STORE_GATE_SCANS).clear();
+      tx.objectStore(STORE_GATE_META).clear();
+      await idbTransactionDone(tx);
+    } catch {
+      // Best-effort clear.
+    }
+  }
+  notify();
+}
+
 export function resetOfflineLocalDbForTests(): void {
   memoryWorkspace.clear();
   memorySnapshots.clear();
   memoryOutbox.clear();
+  memoryGateRoster.clear();
+  memoryGatePhotos.clear();
+  memoryGateScans.clear();
+  memoryGateMeta.clear();
   dbPromise = undefined;
   activeSync = undefined;
   listeners.clear();

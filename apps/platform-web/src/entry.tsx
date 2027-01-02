@@ -272,7 +272,9 @@ async function bootstrapProduction(): Promise<void> {
   await import('./main');
 }
 
-if (isProductionWebHost()) {
+if (normalizedPath === '/gate-scanner') {
+  void import('./gate-scanner').then(({ mountGateScanner }) => mountGateScanner());
+} else if (isProductionWebHost()) {
   if (normalizedPath === '/') {
     void import('./marketing-landing').then(({ MarketingLanding }) => {
       const root = document.getElementById('root');

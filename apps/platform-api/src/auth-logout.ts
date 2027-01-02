@@ -86,6 +86,8 @@ function normalizeConfiguredOrigins(value: string | undefined): readonly string[
   return [...unique];
 }
 
+export const CAPACITOR_ALLOWED_ORIGIN = 'https://app.school.ozzyl.local';
+
 export function hasValidAuthMutationOrigins(allowedOrigins: string | undefined): boolean {
   return normalizeConfiguredOrigins(allowedOrigins) !== undefined;
 }
@@ -96,7 +98,72 @@ export function isAllowedAuthMutationOrigin(
 ): boolean {
   const configured = normalizeConfiguredOrigins(allowedOrigins);
   if (configured === undefined || requestOrigin === undefined) return false;
-  return configured.includes(requestOrigin);
+  return requestOrigin === CAPACITOR_ALLOWED_ORIGIN || configured.includes(requestOrigin);
+}
+
+export function isAllowedCorsOrigin(
+  allowedOrigins: string | undefined,
+  requestOrigin: string | undefined,
+): boolean {
+  if (requestOrigin === undefined) return false;
+  if (requestOrigin === CAPACITOR_ALLOWED_ORIGIN) return true;
+  const configured = normalizeConfiguredOrigins(allowedOrigins);
+  return configured !== undefined && configured.includes(requestOrigin);
+}
+
+export const AUTH_CORS_ALLOW_HEADERS = [
+  'Content-Type',
+  'Authorization',
+  'Idempotency-Key',
+  'X-Gate-Token',
+].join(', ');
+
+export function handleAuthCorsPreflight(
+  request: Request,
+  allowedOrigins: string | undefined,
+): Response | undefined {
+  if (request.method !== 'OPTIONS') return undefined;
+  const pathname = new URL(request.url).pathname;
+  if (!pathname.startsWith('/auth/')) return undefined;
+  const origin = request.headers.get('origin') ?? undefined;
+  if (origin === undefined) return new Response(null, { status: 204 });
+  if (!isAllowedCorsOrigin(allowedOrigins, origin)) {
+    return new Response(JSON.stringify({ ok: false, reason: 'origin-denied' }), {
+      status: 403,
+      headers: { 'content-type': 'application/json; charset=utf-8', vary: 'Origin' },
+    });
+  }
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': AUTH_CORS_ALLOW_HEADERS,
+      'access-control-max-age': '600',
+      vary: 'Origin',
+    },
+  });
+}
+
+export function withAuthCorsHeaders(
+  response: Response,
+  request: Request,
+  allowedOrigins: string | undefined,
+): Response {
+  const origin = request.headers.get('origin') ?? undefined;
+  if (origin === undefined || !isAllowedCorsOrigin(allowedOrigins, origin)) return response;
+  const headers = new Headers(response.headers);
+  headers.set('access-control-allow-origin', origin);
+  headers.set('access-control-allow-credentials', 'true');
+  headers.set('access-control-allow-methods', 'GET, POST, OPTIONS');
+  headers.set('access-control-allow-headers', AUTH_CORS_ALLOW_HEADERS);
+  headers.append('vary', 'Origin');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function isJsonContentType(value: string | undefined): boolean {
@@ -156,7 +223,10 @@ export async function terminateBrowserSession(
   if (configuredOrigins === undefined) {
     return failure(503, 'logout_configuration_invalid', 'Browser logout is not configured.');
   }
-  if (input.origin === undefined || !configuredOrigins.includes(input.origin)) {
+  if (
+    input.origin === undefined ||
+    (input.origin !== CAPACITOR_ALLOWED_ORIGIN && !configuredOrigins.includes(input.origin))
+  ) {
     return failure(403, 'logout_origin_denied', 'The requesting origin is not permitted.');
   }
   if (!isJsonContentType(input.contentType)) {

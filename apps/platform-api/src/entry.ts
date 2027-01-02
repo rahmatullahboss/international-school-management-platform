@@ -25,7 +25,9 @@ import {
   type ProductionOperatorRouteReadBindings,
 } from './production-operator-route-read-api.js';
 import { handleBasicCashCounter } from './basic-cash-counter-api.js';
+import { handleBasicGateScanner } from './basic-gate-scanner-api.js';
 import { handleBasicOfficeStudents } from './basic-office-students-api.js';
+import { handleAuthCorsPreflight, withAuthCorsHeaders } from './auth-logout.js';
 import { runtimeInternalErrorResponse } from './runtime-error-boundary.js';
 
 interface WorkerEnvironment
@@ -68,47 +70,58 @@ const worker = {
     environment: WorkerEnvironment,
     executionContext: ExecutionContext,
   ): Promise<Response> {
+    const allowedOrigins =
+      typeof environment.AUTH_ALLOWED_ORIGINS === 'string'
+        ? environment.AUTH_ALLOWED_ORIGINS
+        : undefined;
+    const withCors = (response: Response): Response =>
+      withAuthCorsHeaders(response, request, allowedOrigins);
     try {
+      const preflight = handleAuthCorsPreflight(request, allowedOrigins);
+      if (preflight !== undefined) return preflight;
+
       environment = resolveDatabaseTransport(environment);
       const rateLimitResponse = await enforceProductionPreAuthRateLimit(request, environment);
-      if (rateLimitResponse !== undefined) return rateLimitResponse;
+      if (rateLimitResponse !== undefined) return withCors(rateLimitResponse);
 
       const databaseCredentialResponse = await enforceProductionDatabaseCredential(
         request,
         environment,
       );
-      if (databaseCredentialResponse !== undefined) return databaseCredentialResponse;
+      if (databaseCredentialResponse !== undefined) return withCors(databaseCredentialResponse);
 
       const nativeResponse = await handleSchoolNativeRequest(request, environment);
-      if (nativeResponse !== undefined) return nativeResponse;
+      if (nativeResponse !== undefined) return withCors(nativeResponse);
       const authResponse = await handleAuthLoginRequest(request, environment);
-      if (authResponse !== undefined) return authResponse;
+      if (authResponse !== undefined) return withCors(authResponse);
+      const gateScannerResponse = await handleBasicGateScanner(request, environment);
+      if (gateScannerResponse !== undefined) return withCors(gateScannerResponse);
       const officeStudentsResponse = await handleBasicOfficeStudents(request, environment);
-      if (officeStudentsResponse !== undefined) return officeStudentsResponse;
+      if (officeStudentsResponse !== undefined) return withCors(officeStudentsResponse);
       const cashCounterResponse = await handleBasicCashCounter(request, environment);
-      if (cashCounterResponse !== undefined) return cashCounterResponse;
+      if (cashCounterResponse !== undefined) return withCors(cashCounterResponse);
       const productionWorkQueueResponse = await handleProductionOperatorWorkQueueRequest(
         request,
         environment,
       );
-      if (productionWorkQueueResponse !== undefined) return productionWorkQueueResponse;
+      if (productionWorkQueueResponse !== undefined) return withCors(productionWorkQueueResponse);
       const productionRouteReadResponse = await handleProductionOperatorRouteReadRequest(
         request,
         environment,
       );
-      if (productionRouteReadResponse !== undefined) return productionRouteReadResponse;
+      if (productionRouteReadResponse !== undefined) return withCors(productionRouteReadResponse);
       const productionOperatorResponse = await handleProductionOperatorCommandRequest(
         request,
         environment,
       );
-      if (productionOperatorResponse !== undefined) return productionOperatorResponse;
+      if (productionOperatorResponse !== undefined) return withCors(productionOperatorResponse);
       const productionBoundary = enforceProductionPilotBoundary(request, environment);
-      if (productionBoundary !== undefined) return productionBoundary;
+      if (productionBoundary !== undefined) return withCors(productionBoundary);
       const operatorResponse = await handlePilotOperatorRequest(request, environment);
-      if (operatorResponse !== undefined) return operatorResponse;
-      return await coreWorker.fetch(request, environment, executionContext);
+      if (operatorResponse !== undefined) return withCors(operatorResponse);
+      return withCors(await coreWorker.fetch(request, environment, executionContext));
     } catch {
-      return runtimeInternalErrorResponse();
+      return withCors(runtimeInternalErrorResponse());
     }
   },
 

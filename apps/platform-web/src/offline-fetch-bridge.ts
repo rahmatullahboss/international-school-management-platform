@@ -1,4 +1,5 @@
 import type { ProductionWorkspace } from './production-gateway';
+import { isCapacitorNative, resolveApiUrl } from './native-runtime';
 import {
   clearAllLocalSchoolData,
   enqueueOfflineMutation,
@@ -172,6 +173,10 @@ export function installOfflineFetchBridge(workspace: ProductionWorkspace): () =>
   const bridgedFetch: typeof fetch = async (input, init) => {
     const relUrl = toRelativeAuthUrl(input);
     if (!relUrl) return rawFetch(input, init);
+    const targetInput: RequestInfo | URL =
+      isCapacitorNative() && typeof input === 'string' && input.startsWith('/')
+        ? resolveApiUrl(input)
+        : input;
 
     const method = (
       init?.method ??
@@ -184,7 +189,7 @@ export function installOfflineFetchBridge(workspace: ProductionWorkspace): () =>
         if (cached) return offlineSnapshotResponse(cached.data, cached.updatedAt);
       }
       try {
-        const response = await rawFetch(input, init);
+        const response = await rawFetch(targetInput, init);
         if (response.status === 401) {
           void clearAllLocalSchoolData();
           return response;
@@ -209,7 +214,7 @@ export function installOfflineFetchBridge(workspace: ProductionWorkspace): () =>
       const idempotencyKey = readHeader(input, init, 'idempotency-key');
       const body = typeof init?.body === 'string' ? init.body : null;
       if (!idempotencyKey || body === null) {
-        return rawFetch(input, init);
+        return rawFetch(targetInput, init);
       }
       const moduleLabel = resolveModuleLabel(relUrl);
       const summary = summarizeBody(body, moduleLabel);
@@ -228,7 +233,7 @@ export function installOfflineFetchBridge(workspace: ProductionWorkspace): () =>
       }
 
       try {
-        const response = await rawFetch(input, init);
+        const response = await rawFetch(targetInput, init);
         if (response.status === 401) {
           void clearAllLocalSchoolData();
         }
@@ -247,7 +252,7 @@ export function installOfflineFetchBridge(workspace: ProductionWorkspace): () =>
       }
     }
 
-    return rawFetch(input, init);
+    return rawFetch(targetInput, init);
   };
 
   window.fetch = bridgedFetch;

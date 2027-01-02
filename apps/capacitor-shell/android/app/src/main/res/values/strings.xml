@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ozzyl School</string>
+    <string name="title_activity_main">Ozzyl School</string>
+    <string name="package_name">com.ozzyl.school.staff</string>
+    <string name="custom_url_scheme">com.ozzyl.school.staff</string>
+</resources>

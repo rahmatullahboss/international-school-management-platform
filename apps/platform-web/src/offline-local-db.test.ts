@@ -25,7 +25,7 @@ const workspace: ProductionWorkspace = {
 };
 
 describe('offline local database and transactional outbox', () => {
-  const originalFetch = window.fetch;
+  const originalFetch = globalThis.fetch.bind(globalThis);
 
   beforeEach(() => {
     resetOfflineLocalDbForTests();
@@ -79,27 +79,35 @@ describe('offline local database and transactional outbox', () => {
 
   it('serves cached GET snapshots and queues idempotent POSTs when offline, then syncs FIFO', async () => {
     const sent: { url: string; key: string | null }[] = [];
-    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString();
+    const requestUrl = (input: RequestInfo | URL): string =>
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const mockFetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = requestUrl(input);
       if (init?.method === 'POST') {
         sent.push({ url, key: new Headers(init.headers).get('idempotency-key') });
         if (url.includes('expenses')) {
-          return new Response(JSON.stringify({ ok: false, reason: 'balance-conflict' }), {
-            status: 409,
-            headers: { 'content-type': 'application/json' },
-          });
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: false, reason: 'balance-conflict' }), {
+              status: 409,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
         }
-        return new Response(JSON.stringify({ ok: true }), {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true, students: [{ id: 'stu-1', name: 'আহমেদ' }] }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
-        });
-      }
-      return new Response(JSON.stringify({ ok: true, students: [{ id: 'stu-1', name: 'আহমেদ' }] }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+        }),
+      );
     });
-    window.fetch = mockFetch as unknown as typeof fetch;
+    window.fetch = mockFetch;
 
     const cleanup = installOfflineFetchBridge(workspace);
     try {
@@ -113,7 +121,7 @@ describe('offline local database and transactional outbox', () => {
       const offlineGet = await window.fetch('/auth/v1/office/students');
       expect(offlineGet.status).toBe(200);
       expect(offlineGet.headers.get('x-school-offline-snapshot')).toBe('1');
-      const offlineJson = (await offlineGet.json()) as { students: { name: string }[] };
+      const offlineJson = JSON.parse(await offlineGet.text()) as { students: { name: string }[] };
       expect(offlineJson.students[0]?.name).toBe('আহমেদ');
 
       const queuedAttendance = await window.fetch('/auth/v1/attendance/daily', {
@@ -133,19 +141,23 @@ describe('offline local database and transactional outbox', () => {
       expect((await listOutboxEntries()).length).toBe(2);
 
       // 3. Network returns -> syncOutbox replays FIFO with original idempotency keys
-      mockFetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input.toString();
+      mockFetch.mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = requestUrl(input);
         sent.push({ url, key: new Headers(init?.headers).get('idempotency-key') });
         if (url.includes('expenses')) {
-          return new Response(JSON.stringify({ ok: false, reason: 'balance-conflict' }), {
-            status: 409,
-            headers: { 'content-type': 'application/json' },
-          });
+          return Promise.resolve(
+            new Response(JSON.stringify({ ok: false, reason: 'balance-conflict' }), {
+              status: 409,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
         }
-        return new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
+        return Promise.resolve(
+          new Response(JSON.stringify({ ok: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+        );
       });
 
       const result = await triggerLocalOutboxSync();
@@ -176,8 +188,8 @@ describe('offline local database and transactional outbox', () => {
       summary: 'দৈনিক হাজিরা',
     });
 
-    const authFailFetch = vi.fn(async () => new Response('', { status: 401 }));
-    const res = await syncOutbox(authFailFetch as unknown as typeof fetch, scope);
+    const authFailFetch = vi.fn(() => Promise.resolve(new Response('', { status: 401 })));
+    const res = await syncOutbox(authFailFetch, scope);
     expect(res.authRequired).toBe(true);
     expect(res.remaining).toBe(1);
 

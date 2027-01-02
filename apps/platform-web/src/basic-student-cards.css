@@ -84,6 +84,74 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.id-card-qr-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  margin-block: 0.75rem;
+  font-size: 0.9rem;
+}
+.id-card-qr-toggle label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+.id-card-body {
+  width: 100%;
+}
+.id-card-body-with-qr {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 16mm;
+  gap: 1.5mm;
+  align-items: end;
+}
+.id-card-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+  color: #000000;
+}
+.id-card-qr--front svg {
+  width: 15.5mm;
+  height: 15.5mm;
+  display: block;
+}
+.id-card-qr--back {
+  margin-block: 3mm 2mm;
+}
+.id-card-qr--back svg {
+  width: 34mm;
+  height: 34mm;
+  display: block;
+}
+.id-card-qr-code-text {
+  font-size: 6.5pt;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.02em;
+  margin-top: 0.5mm;
+  color: #000000;
+}
+.basic-id-card--back {
+  justify-content: space-between;
+}
+.id-card-back-meta {
+  font-size: 8pt;
+  margin: 1mm 0 0;
+  text-align: center;
+}
+.basic-id-print-back-break {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  margin-top: 0.75rem;
+}
 @media print {
   @page basic-student-card-sheet {
     size: A4 portrait;
@@ -119,5 +187,13 @@
   }
   .basic-id-print-sheet[data-ready='no'] {
     display: none !important;
+  }
+  .basic-id-print-back-break {
+    grid-column: 1 / -1;
+    break-before: page;
+    display: grid;
+    grid-template-columns: repeat(3, 54mm);
+    gap: 3mm;
+    margin-top: 0;
   }
 }

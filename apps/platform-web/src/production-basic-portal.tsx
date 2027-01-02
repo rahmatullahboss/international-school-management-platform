@@ -37,6 +37,9 @@ function preloadTask(path: string) {
 const BasicDailyAttendance = lazyTask<object>('attendance', () =>
   import('./basic-daily-attendance').then((module) => ({ default: module.BasicDailyAttendance })),
 );
+const BasicGateKiosks = lazyTask<object>('gate-kiosks', () =>
+  import('./basic-gate-kiosks').then((module) => ({ default: module.BasicGateKiosks })),
+);
 const BasicExams = lazyTask<object>('exams', () =>
   import('./basic-exams').then((module) => ({ default: module.BasicExams })),
 );
@@ -184,6 +187,11 @@ const routes = [
     path: '/admin/attendance',
     label: 'হাজিরা অনুমোদন',
     permissions: ['attendance.daily.approve', 'attendance.take'],
+  },
+  {
+    path: '/admin/gate-kiosks',
+    label: 'গেট QR স্ক্যানার',
+    permissions: ['school.basic.setup', 'attendance.daily.approve'],
   },
   {
     path: '/admin/exams',
@@ -382,6 +390,8 @@ export function ProductionBasicPortal({
       />
     ) : path.endsWith('/attendance') ? (
       <BasicDailyAttendance />
+    ) : path.endsWith('/gate-kiosks') ? (
+      <BasicGateKiosks />
     ) : path.endsWith('/exams') ? (
       <BasicExams />
     ) : path.endsWith('/settings') ? (

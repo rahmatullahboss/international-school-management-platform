@@ -56,7 +56,10 @@
     "ci:local": "node scripts/local-ci.mjs",
     "ci:local:quick": "node scripts/local-ci.mjs --profile=quick",
     "ci:local:all": "node scripts/local-ci.mjs --profile=all",
-    "ci:local:mobile": "node scripts/local-ci.mjs --profile=mobile"
+    "ci:local:mobile": "node scripts/local-ci.mjs --profile=mobile",
+    "mobile:cap:sync": "npm run build --workspace=@school/platform-web && npm run cap:sync --workspace=@school/capacitor-shell",
+    "mobile:cap:android": "npm run cap:open:android --workspace=@school/capacitor-shell",
+    "mobile:cap:build-debug": "npm run mobile:cap:sync && npm run cap:build:debug --workspace=@school/capacitor-shell"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260727.1",

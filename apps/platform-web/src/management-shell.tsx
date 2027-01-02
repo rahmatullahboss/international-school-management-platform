@@ -935,7 +935,7 @@ export function managementGroup(path: string): string {
   )
     return 'শিক্ষার্থী';
   if (['fees', 'refunds', 'invoices', 'cashier'].includes(key || '')) return 'ফি ব্যবস্থাপনা';
-  if (['attendance', 'staff-attendance'].includes(key || '')) return 'হাজিরা';
+  if (['attendance', 'staff-attendance', 'gate-kiosks'].includes(key || '')) return 'হাজিরা';
   if (key === 'timetable' || key === 'hifz') return 'একাডেমিক';
   if (['exams', 'marks'].includes(key || '')) return 'পরীক্ষা ও ফলাফল';
   if (key === 'staff' || key === 'invitations') return 'শিক্ষক ও কর্মচারী';

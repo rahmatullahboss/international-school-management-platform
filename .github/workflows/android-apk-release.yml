@@ -1,0 +1,163 @@
+name: Build & Publish Android APK (Capacitor)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/platform-web/**'
+      - 'apps/capacitor-shell/**'
+      - '.github/workflows/android-apk-release.yml'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Optional Android versionName (defaults to 1.0.<run_number>)'
+        required: false
+        default: ''
+      release_tag:
+        description: 'Optional extra versioned GitHub Release tag (e.g. android-v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+
+      - name: Setup Java 21 for Android Gradle build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build web bundle and sync Capacitor Android shell
+        env:
+          VITE_API_ORIGIN: https://school.ozzyl.com
+          VITE_ANDROID_APK_URL: https://github.com/${{ github.repository }}/releases/download/android-latest/ozzyl-school-android.apk
+        run: npm run mobile:cap:sync
+
+      - name: Resolve Android version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_code="${GITHUB_RUN_NUMBER}"
+          if [[ -n "${{ github.event.inputs.version_name }}" ]]; then
+            version_name="${{ github.event.inputs.version_name }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
+            version_name="${GITHUB_REF#refs/tags/android-v}"
+          else
+            version_name="1.0.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "ANDROID_VERSION_CODE=${version_code}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=${version_name}" >> "$GITHUB_ENV"
+          echo "Building Ozzyl School Android v${version_name} (versionCode=${version_code})"
+
+      - name: Build Android APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x apps/capacitor-shell/android/gradlew
+          mkdir -p dist-apk
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" && -n "${ANDROID_KEYSTORE_PASSWORD:-}" && -n "${ANDROID_KEY_ALIAS:-}" && -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            keystore_file="$(mktemp /tmp/ozzyl-release-XXXXXX.jks)"
+            trap 'rm -f "$keystore_file"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
+            export ANDROID_KEYSTORE_PATH="$keystore_file"
+            (cd apps/capacitor-shell/android && ./gradlew assembleRelease --no-daemon)
+            apk_src="apps/capacitor-shell/android/app/build/outputs/apk/release/app-release.apk"
+            build_variant="signed-release"
+          else
+            echo "::notice::ANDROID_KEYSTORE_* secrets not configured; building installable debug APK."
+            (cd apps/capacitor-shell/android && ./gradlew assembleDebug --no-daemon)
+            apk_src="apps/capacitor-shell/android/app/build/outputs/apk/debug/app-debug.apk"
+            build_variant="debug"
+          fi
+
+          test -f "$apk_src"
+          cp "$apk_src" dist-apk/ozzyl-school-android.apk
+          (cd dist-apk && sha256sum ozzyl-school-android.apk > ozzyl-school-android.apk.sha256)
+          echo "APK_BUILD_VARIANT=${build_variant}" >> "$GITHUB_ENV"
+          ls -lh dist-apk/ozzyl-school-android.apk
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ozzyl-school-android-${{ env.ANDROID_VERSION_NAME }}
+          path: dist-apk/
+          retention-days: 30
+
+      - name: Publish rolling android-latest GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha_line="$(cat dist-apk/ozzyl-school-android.apk.sha256)"
+          notes_file="$(mktemp)"
+          trap 'rm -f "$notes_file"' EXIT
+          cat > "$notes_file" <<EOF
+          # Ozzyl School Android App (v${ANDROID_VERSION_NAME})
+
+          - **Direct Download**: \`ozzyl-school-android.apk\`
+          - **Build Variant**: \`${APK_BUILD_VARIANT}\`
+          - **Version Code**: \`${ANDROID_VERSION_CODE}\`
+          - **Commit**: \`${GITHUB_SHA}\`
+          - **SHA-256**: \`${sha_line}\`
+
+          Includes native Google ML Kit QR Gate Scanner, offline IndexedDB roster sync, Bengali/English TTS voice feedback, KeepAwake, and full Ozzyl School Staff Portal.
+          EOF
+
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release edit android-latest \
+              --title "Ozzyl School Android (Latest — v${ANDROID_VERSION_NAME})" \
+              --notes-file "$notes_file" \
+              --target "$GITHUB_SHA"
+            gh release upload android-latest \
+              dist-apk/ozzyl-school-android.apk \
+              dist-apk/ozzyl-school-android.apk.sha256 \
+              --clobber
+          else
+            gh release create android-latest \
+              dist-apk/ozzyl-school-android.apk \
+              dist-apk/ozzyl-school-android.apk.sha256 \
+              --title "Ozzyl School Android (Latest — v${ANDROID_VERSION_NAME})" \
+              --notes-file "$notes_file" \
+              --target "$GITHUB_SHA" \
+              --latest=false
+          fi
+
+          if [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
+            tag_name="${{ github.event.inputs.release_tag }}"
+            gh release create "$tag_name" \
+              dist-apk/ozzyl-school-android.apk \
+              dist-apk/ozzyl-school-android.apk.sha256 \
+              --title "Ozzyl School Android (${tag_name})" \
+              --notes-file "$notes_file"
+          fi

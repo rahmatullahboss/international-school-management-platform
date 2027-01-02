@@ -1,5 +1,5 @@
 import { readBasicJson } from './basic-json';
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import './basic-student-cards.css';
 import {
   SchoolPrintHeader,
@@ -7,7 +7,9 @@ import {
   usePrintBrand,
   type PrintBrand,
 } from './basic-school-branding';
+import { buildQrSvgData } from './qr-svg';
 const endpoint = '/auth/v1/office/student-cards';
+type QrPlacement = 'front' | 'back';
 interface Card {
   studentId: string;
   name: string;
@@ -17,6 +19,7 @@ interface Card {
   year: string;
   photoId: string | null;
   photoReady: boolean;
+  qrCodePayload?: string | null;
 }
 interface CardList {
   ok: true;
@@ -67,6 +70,40 @@ export async function normalizeCardPhoto(file: File): Promise<string> {
     bitmap.close();
   }
 }
+function StudentQrCode({
+  payload,
+  studentNumber,
+  name,
+  compact,
+}: {
+  payload: string;
+  studentNumber: string | null;
+  name: string;
+  compact?: boolean;
+}): ReactElement {
+  const qr = useMemo(() => {
+    try {
+      return buildQrSvgData(payload, 4);
+    } catch {
+      return null;
+    }
+  }, [payload]);
+  if (!qr) return <></>;
+  return (
+    <div className={compact ? 'id-card-qr id-card-qr--front' : 'id-card-qr id-card-qr--back'}>
+      <svg
+        viewBox={qr.viewBox}
+        role="img"
+        aria-label={name + '-এর গেট কিউআর কোড'}
+        shapeRendering="crispEdges"
+      >
+        <rect width={qr.size} height={qr.size} fill="#ffffff" />
+        <path d={qr.path} fill="#000000" />
+      </svg>
+      <span className="id-card-qr-code-text">{studentNumber ?? '—'}</span>
+    </div>
+  );
+}
 export function StudentIdCard({
   school,
   campus,
@@ -75,6 +112,7 @@ export function StudentIdCard({
   onReady,
   onError,
   brand,
+  qrPlacement = 'front',
 }: {
   school: string;
   campus: string;
@@ -83,7 +121,9 @@ export function StudentIdCard({
   onReady: () => void;
   onError: () => void;
   brand?: PrintBrand | undefined;
+  qrPlacement?: QrPlacement | undefined;
 }): ReactElement {
+  const qrPayload = card.qrCodePayload?.trim() || '';
   return (
     <article
       className="basic-id-card"
@@ -107,24 +147,66 @@ export function StudentIdCard({
         <div className="id-card-photo-missing">ছবি নেই</div>
       )}
       <strong className="id-card-name">{card.name || 'নাম নেই'}</strong>
-      <dl>
-        <div>
-          <dt>আইডি</dt>
-          <dd>{card.studentNumber ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>শ্রেণি</dt>
-          <dd>{card.section}</dd>
-        </div>
-        <div>
-          <dt>রোল</dt>
-          <dd>{card.roll ?? '—'}</dd>
-        </div>
-        <div>
-          <dt>শিক্ষাবর্ষ</dt>
-          <dd>{card.year}</dd>
-        </div>
-      </dl>
+      <div className={qrPlacement === 'front' && qrPayload ? 'id-card-body-with-qr' : 'id-card-body'}>
+        <dl>
+          <div>
+            <dt>আইডি</dt>
+            <dd>{card.studentNumber ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>শ্রেণি</dt>
+            <dd>{card.section}</dd>
+          </div>
+          <div>
+            <dt>রোল</dt>
+            <dd>{card.roll ?? '—'}</dd>
+          </div>
+          <div>
+            <dt>শিক্ষাবর্ষ</dt>
+            <dd>{card.year}</dd>
+          </div>
+        </dl>
+        {qrPlacement === 'front' && qrPayload ? (
+          <StudentQrCode
+            payload={qrPayload}
+            studentNumber={card.studentNumber}
+            name={card.name}
+            compact
+          />
+        ) : null}
+      </div>
+    </article>
+  );
+}
+export function StudentIdCardBack({
+  school,
+  card,
+  brand,
+}: {
+  school: string;
+  card: Card;
+  brand?: PrintBrand | undefined;
+}): ReactElement {
+  const qrPayload = card.qrCodePayload?.trim() || '';
+  return (
+    <article
+      className="basic-id-card basic-id-card--back"
+      aria-label={'আইডি কার্ড পেছনের পাতা ' + card.name}
+      style={brandStyle(brand)}
+    >
+      <header>
+        <strong>{school}</strong>
+        <b>গেট হাজিরা কিউআর</b>
+      </header>
+      {qrPayload ? (
+        <StudentQrCode payload={qrPayload} studentNumber={card.studentNumber} name={card.name} />
+      ) : (
+        <div className="id-card-photo-missing">QR নেই</div>
+      )}
+      <strong className="id-card-name">{card.name || 'নাম নেই'}</strong>
+      <p className="id-card-back-meta">
+        {card.section} · রোল {card.roll ?? '—'}
+      </p>
     </article>
   );
 }
@@ -135,6 +217,7 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
   const [student, setStudent] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
+  const [qrPlacement, setQrPlacement] = useState<QrPlacement>('front');
   const [revision, setRevision] = useState(0);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -353,6 +436,29 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
               </tbody>
             </table>
           </div>
+          <fieldset className="id-card-qr-toggle">
+            <legend>গেট কিউআর অবস্থান</legend>
+            <label>
+              <input
+                type="radio"
+                name="qrPlacement"
+                value="front"
+                checked={qrPlacement === 'front'}
+                onChange={() => setQrPlacement('front')}
+              />
+              কার্ডের সামনে QR
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="qrPlacement"
+                value="back"
+                checked={qrPlacement === 'back'}
+                onChange={() => setQrPlacement('back')}
+              />
+              পেছনের পাতায় QR (ডুপ্লেক্স প্রিন্ট)
+            </label>
+          </fieldset>
           <button
             type="button"
             disabled={!canPrint || pending}
@@ -375,6 +481,7 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
                   campus={list.campus}
                   card={c}
                   sectionId={section}
+                  qrPlacement={qrPlacement}
                   onReady={() => {
                     if (c.photoId) setLoaded((v) => ({ ...v, [c.photoId!]: true }));
                   }}
@@ -383,6 +490,18 @@ export function BasicStudentCards({ sections }: { sections: readonly Section[] }
                   }}
                 />
               ))}
+              {qrPlacement === 'back' ? (
+                <div className="basic-id-print-back-break" aria-label="পেছনের পাতার কিউআর শিট">
+                  {preview.map((c) => (
+                    <StudentIdCardBack
+                      key={c.studentId + ':back'}
+                      brand={brand}
+                      school={list.school}
+                      card={c}
+                    />
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </>

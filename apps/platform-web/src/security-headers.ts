@@ -47,7 +47,7 @@ export function applyWebSecurityHeaders(
   secured.headers.set('referrer-policy', 'no-referrer');
   secured.headers.set(
     'permissions-policy',
-    'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
   );
   secured.headers.set('x-xss-protection', '0');
   return secured;

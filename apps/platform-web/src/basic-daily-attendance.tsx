@@ -22,6 +22,7 @@ interface Student {
   mark: Mark | null;
   version: number;
   guardianPhone?: string | null;
+  gateArrivalAt?: string | null;
 }
 interface Register {
   ok: true;
@@ -428,18 +429,38 @@ export function BasicDailyAttendance(): ReactElement {
           })()}
           {!register.policyReady ? <p>হাজিরা নীতি সেটআপ প্রয়োজন।</p> : null}
           {editable ? (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                setMarks(
-                  Object.fromEntries(register.students.map((s) => [s.studentId, 'present'])),
-                );
-                setDirty(true);
-              }}
-            >
-              সবাই উপস্থিত ধরে শুরু করুন
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => {
+                  setMarks(
+                    Object.fromEntries(register.students.map((s) => [s.studentId, 'present'])),
+                  );
+                  setDirty(true);
+                }}
+              >
+                সবাই উপস্থিত ধরে শুরু করুন
+              </button>
+              {register.students.some((s) => Boolean(s.gateArrivalAt)) ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    setMarks((prev) => {
+                      const next = { ...prev };
+                      for (const s of register.students) {
+                        if (s.gateArrivalAt) next[s.studentId] = 'present';
+                      }
+                      return next;
+                    });
+                    setDirty(true);
+                  }}
+                >
+                  গেট স্ক্যান থেকে উপস্থিতি নিন
+                </button>
+              ) : null}
+            </div>
           ) : null}
           <div className="operator-register__table daily-attendance-roster">
             <table>
@@ -468,6 +489,23 @@ export function BasicDailyAttendance(): ReactElement {
                         <td data-field="রোল">{s.roll ?? '—'}</td>
                         <td data-field="শিক্ষার্থী">
                           {s.name}
+                          {s.gateArrivalAt ? (
+                            <span
+                              className="daily-attendance-gate-pill"
+                              style={{
+                                marginLeft: 8,
+                                display: 'inline-block',
+                                padding: '2px 7px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                background: '#d1fae5',
+                                color: '#065f46',
+                              }}
+                            >
+                              গেট স্ক্যান: {s.gateArrivalAt}
+                            </span>
+                          ) : null}
                           {activeMark === 'absent' ? (
                             <a
                               href={waHref}

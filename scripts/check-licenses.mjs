@@ -16,6 +16,7 @@ const allowedLicenses = new Set([
   'MIT',
   'MIT OR Apache-2.0',
   'MPL-2.0',
+  'Unlicense',
 ]);
 
 const lockfile = JSON.parse(await readFile('package-lock.json', 'utf8'));

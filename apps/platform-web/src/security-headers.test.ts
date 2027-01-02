@@ -43,7 +43,7 @@ describe('production web security headers', () => {
     expect(result.headers.get('x-frame-options')).toBe('DENY');
     expect(result.headers.get('referrer-policy')).toBe('no-referrer');
     expect(result.headers.get('permissions-policy')).toBe(
-      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
     );
     expect(result.headers.get('x-xss-protection')).toBe('0');
   });

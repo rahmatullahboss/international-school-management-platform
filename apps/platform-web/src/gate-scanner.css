@@ -1,0 +1,359 @@
+.gate-kiosk-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #0b1220;
+  color: #f8fafc;
+  font-family: system-ui, -apple-system, 'Noto Sans Bengali', sans-serif;
+}
+
+.gate-kiosk-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+}
+
+.gate-kiosk-brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gate-kiosk-brand strong {
+  font-size: 1rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gate-kiosk-brand span {
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.gate-kiosk-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.gate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+.gate-pill--online {
+  background: #064e3b;
+  color: #a7f3d0;
+}
+
+.gate-pill--offline {
+  background: #78350f;
+  color: #fde68a;
+}
+
+.gate-pill--pending {
+  background: #1d4ed8;
+  color: #dbeafe;
+}
+
+.gate-warning-banner {
+  background: #991b1b;
+  color: #fef2f2;
+  padding: 0.6rem 1rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.gate-kiosk-main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0.9rem;
+  max-width: 780px;
+  width: 100%;
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.gate-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 44dvh;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #020617;
+  border: 2px solid #334155;
+  display: grid;
+  place-items: center;
+}
+
+.gate-viewport video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gate-reticle {
+  position: absolute;
+  width: 56%;
+  max-width: 240px;
+  aspect-ratio: 1;
+  border: 3px solid #10b981;
+  border-radius: 1rem;
+  box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.35);
+  pointer-events: none;
+}
+
+.gate-result-card {
+  border-radius: 1rem;
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 104px;
+  border: 2px solid transparent;
+}
+
+.gate-result-card--idle {
+  background: #111c33;
+  border-color: #1e293b;
+  justify-content: center;
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.gate-result-card--success {
+  background: #064e3b;
+  border-color: #10b981;
+  color: #ecfdf5;
+}
+
+.gate-result-card--duplicate {
+  background: #78350f;
+  border-color: #f59e0b;
+  color: #fffbeb;
+}
+
+.gate-result-card--invalid {
+  background: #7f1d1d;
+  border-color: #ef4444;
+  color: #fef2f2;
+}
+
+.gate-result-photo {
+  width: 72px;
+  height: 86px;
+  border-radius: 0.65rem;
+  object-fit: cover;
+  background: #1e293b;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.gate-result-avatar-fallback {
+  width: 72px;
+  height: 86px;
+  border-radius: 0.65rem;
+  background: rgba(15, 23, 42, 0.55);
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.gate-result-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.gate-result-info h2 {
+  margin: 0 0 0.2rem;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.gate-result-info p {
+  margin: 0.15rem 0;
+  font-size: 0.95rem;
+  opacity: 0.95;
+}
+
+.gate-birthday-badge {
+  display: inline-block;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: #fef08a;
+  color: #713f12;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.gate-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.gate-btn {
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.6rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gate-btn:hover:not(:disabled) {
+  background: #334155;
+}
+
+.gate-btn--primary {
+  background: #059669;
+  border-color: #10b981;
+}
+
+.gate-btn--danger {
+  background: #991b1b;
+  border-color: #ef4444;
+}
+
+.gate-manual-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.gate-manual-form input {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  color: #f8fafc;
+  font-size: 0.95rem;
+}
+
+.gate-recent-list {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 0.85rem;
+  padding: 0.75rem;
+}
+
+.gate-recent-list h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  color: #94a3b8;
+}
+
+.gate-recent-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.gate-recent-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.45rem;
+  background: #111c33;
+}
+
+.gate-pair-card {
+  max-width: 480px;
+  margin: 3rem auto;
+  padding: 1.5rem;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 1rem;
+  display: grid;
+  gap: 0.9rem;
+}
+
+.gate-pair-card h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.gate-pair-card p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.gate-pair-card input {
+  background: #020617;
+  border: 1px solid #334155;
+  border-radius: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  color: #f8fafc;
+  font-size: 0.95rem;
+}
+
+/* Admin Gate Kiosk Manager styles */
+.gate-kiosk-manager {
+  display: grid;
+  gap: 1rem;
+}
+
+.gate-kiosk-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: end;
+}
+
+.gate-kiosk-pairing-box {
+  border: 2px solid #059669;
+  background: #ecfdf5;
+  color: #064e3b;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.gate-kiosk-pairing-qr svg {
+  width: 168px;
+  height: 168px;
+  display: block;
+  border: 1px solid #a7f3d0;
+  border-radius: 0.5rem;
+  background: #ffffff;
+}
+
+.gate-kiosk-steps {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
